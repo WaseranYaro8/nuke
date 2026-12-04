@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>NUKE</title>
 <link rel="icon" type="image/png" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/icon-180.png">
@@ -14,215 +14,47 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#060708">
 <style>
-
-:root{
-  --bg:#060708;
-  --panel:rgba(10,12,15,.58);
-  --panel2:rgba(7,9,11,.46);
-  --line:rgba(255,255,255,.08);
-  --line2:rgba(255,255,255,.13);
-  --text:#d7dbe0;
-  --muted:#6f757c;
-  --silver1:#ffffff;
-  --silver2:#c9ced4;
-  --silver3:#8f959c;
-  --danger:#d27d7d;
-  color-scheme:dark;
-}
+:root{--bg:#060708;--panel:rgba(10,12,15,.58);--panel2:rgba(7,9,11,.46);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.13);--text:#d7dbe0;--muted:#6f757c;--danger:#e29b9b;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
 html,body{height:100%}
-body{
-  background:#050607;
-  color:var(--text);
-  font:14px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-  min-height:100vh;
-  display:flex;
-  flex-direction:column;
-  -webkit-font-smoothing:antialiased;
-}
-header{
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  padding:calc(env(safe-area-inset-top) + 14px) 18px 14px;
-  border-bottom:1px solid var(--line);
-  background:linear-gradient(180deg, rgba(255,255,255,.035), rgba(255,255,255,0));
-  -webkit-backdrop-filter:blur(10px);
-  backdrop-filter:blur(10px);
-}
-header b{
-  display:flex;
-  align-items:center;
-  gap:10px;
-  font-size:18px;
-  letter-spacing:.34em;
-  font-weight:900;
-  background:linear-gradient(180deg, #fff 0%, #d2d7dc 42%, #8b9198 100%);
-  -webkit-background-clip:text;
-  background-clip:text;
-  color:transparent;
-  text-shadow:0 1px 0 rgba(0,0,0,.25);
-}
-header b img{
-  width:30px;
-  height:30px;
-  border-radius:8px;
-  object-fit:cover;
-  box-shadow:0 0 0 1px rgba(255,255,255,.12), 0 8px 20px rgba(0,0,0,.55);
-  filter:contrast(1.05) saturate(.8);
-}
-header span{
-  color:var(--muted);
-  font-size:12px;
-  letter-spacing:.08em;
-}
-nav{
-  display:flex;
-  border-bottom:1px solid rgba(255,255,255,.06);
-  background:rgba(255,255,255,.015);
-}
-.tab{
-  padding:10px 18px;
-  color:var(--muted);
-  cursor:pointer;
-  border-bottom:2px solid transparent;
-  font-size:13px;
-  user-select:none;
-  transition:.18s;
-}
+body{background:#050607;color:var(--text);font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:url("/bg.jpg") center 47% / cover no-repeat fixed}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(130% 90% at 50% 18%,transparent 38%,rgba(0,0,0,.6) 100%),linear-gradient(180deg,rgba(0,0,0,.42) 0%,rgba(0,0,0,.12) 34%,rgba(0,0,0,.5) 100%)}
+header{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 14px) 18px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0));backdrop-filter:blur(10px)}
+header b{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:.34em;font-weight:900;background:linear-gradient(180deg,#fff 0%,#d2d7dc 42%,#8b9198 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+header b img{width:30px;height:30px;border-radius:8px;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 8px 20px rgba(0,0,0,.55)}
+header span{color:var(--muted);font-size:12px;letter-spacing:.08em}
+nav{display:flex;border-bottom:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.015);overflow-x:auto}
+.tab{padding:10px 18px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;font-size:13px;user-select:none;white-space:nowrap;transition:.18s}
 .tab:hover{color:#b9bec4}
-.tab.act{
-  color:#f5f7f8;
-  border-color:#cfd4d9;
-  text-shadow:0 0 18px rgba(255,255,255,.18);
-}
-main,#gate{
-  flex:1;
-  width:100%;
-  max-width:680px;
-  margin:0 auto;
-  padding:18px 18px calc(env(safe-area-inset-bottom) + 18px);
-}
-.row{
-  display:flex;
-  gap:8px;
-  align-items:center;
-  flex-wrap:wrap;
-}
-input,textarea{
-  background:rgba(255,255,255,.035);
-  border:1px solid var(--line);
-  color:#eef1f4;
-  border-radius:8px;
-  padding:10px 12px;
-  font:14px ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace;
-  width:100%;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.03);
-  transition:.18s;
-}
+.tab.act{color:#f5f7f8;border-color:#cfd4d9;text-shadow:0 0 18px rgba(255,255,255,.18)}
+main,#gate{flex:1;width:100%;max-width:680px;margin:0 auto;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input,textarea{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef1f4;border-radius:8px;padding:10px 12px;font:14px ui-monospace,Menlo,Consolas,monospace;width:100%;transition:.18s}
 input::placeholder,textarea::placeholder{color:#596068}
-input:focus,textarea:focus{
-  outline:none;
-  border-color:#8d939a;
-  background:rgba(255,255,255,.055);
-  box-shadow:0 0 0 3px rgba(255,255,255,.055), inset 0 1px 0 rgba(255,255,255,.04);
-}
-button{
-  background:linear-gradient(180deg, #f7f8fa 0%, #c8cdd3 54%, #a8aeb5 100%);
-  color:#070809;
-  border:0;
-  border-radius:8px;
-  padding:10px 18px;
-  font-weight:800;
-  cursor:pointer;
-  white-space:nowrap;
-  font-size:13px;
-  letter-spacing:.02em;
-  box-shadow:0 1px 0 rgba(255,255,255,.55) inset, 0 8px 18px rgba(0,0,0,.35);
-  transition:.16s;
-}
+input:focus,textarea:focus{outline:none;border-color:#8d939a;background:rgba(255,255,255,.055);box-shadow:0 0 0 3px rgba(255,255,255,.055)}
+button{background:linear-gradient(180deg,#f7f8fa 0%,#c8cdd3 54%,#a8aeb5 100%);color:#070809;border:0;border-radius:8px;padding:10px 18px;font-weight:800;cursor:pointer;white-space:nowrap;font-size:13px;box-shadow:0 1px 0 rgba(255,255,255,.55) inset,0 8px 18px rgba(0,0,0,.35);transition:.16s}
 button:hover{filter:brightness(1.06);transform:translateY(-1px)}
 button:active{transform:translateY(0);filter:brightness(.96)}
 button:disabled{opacity:.38;cursor:default;transform:none;filter:none}
-button.gh{
-  background:linear-gradient(180deg, rgba(255,255,255,.075), rgba(255,255,255,.035));
-  color:#d5dae0;
-  border:1px solid var(--line2);
-  box-shadow:none;
-}
+button.gh{background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.035));color:#d5dae0;border:1px solid var(--line2);box-shadow:none}
 button.gh:hover{border-color:#596068;color:#fff}
 button.sm{padding:6px 12px;font-size:12px}
 button.dl{color:#e2a0a0;border-color:rgba(226,160,160,.22)}
-button.dl:hover{color:#f0b4b4;border-color:rgba(226,160,160,.45)}
-.ok{color:#e6ebf0}
-.err{color:#e29b9b}
+.ok{color:#e6ebf0}.err{color:var(--danger)}
 .msg{font-size:12px;color:var(--muted);min-height:18px}
-.card{
-  border:1px solid var(--line);
-  border-radius:14px;
-  padding:14px;
-  margin-top:12px;
-  background:linear-gradient(180deg, var(--panel), var(--panel2));
-  box-shadow:0 18px 40px rgba(0,0,0,.28);
-  -webkit-backdrop-filter:blur(8px);
-  backdrop-filter:blur(8px);
-}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;background:linear-gradient(180deg,var(--panel),var(--panel2));box-shadow:0 18px 40px rgba(0,0,0,.28);backdrop-filter:blur(8px)}
 .top{display:flex;gap:12px;align-items:center}
-.top img{
-  width:64px;
-  height:64px;
-  border-radius:12px;
-  background:#0d0f12;
-  object-fit:cover;
-  box-shadow:0 0 0 1px rgba(255,255,255,.08), 0 10px 24px rgba(0,0,0,.45);
-}
-.nm{color:#f3f5f7;font-weight:850;font-size:16px;letter-spacing:.02em}
-.sub{color:var(--muted);font-size:12px;font-family:ui-monospace,monospace;letter-spacing:.02em}
-.dot{
-  display:inline-block;
-  width:8px;
-  height:8px;
-  border-radius:50%;
-  background:#4a5057;
-  margin-right:6px;
-  box-shadow:0 0 0 1px rgba(255,255,255,.06);
-}
-.dot.on{
-  background:#eef2f6;
-  box-shadow:0 0 12px rgba(255,255,255,.35), 0 0 0 1px rgba(255,255,255,.18);
-}
+.top img{width:64px;height:64px;border-radius:12px;background:#0d0f12;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 10px 24px rgba(0,0,0,.45)}
+.nm{color:#f3f5f7;font-weight:850;font-size:16px}
+.sub{color:var(--muted);font-size:12px;font-family:ui-monospace,monospace}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4a5057;margin-right:6px}
+.dot.on{background:#eef2f6;box-shadow:0 0 12px rgba(255,255,255,.35)}
 textarea{margin-top:12px;min-height:200px;resize:vertical}
-.snip{
-  background:rgba(0,0,0,.34);
-  border:1px solid rgba(255,255,255,.07);
-  border-radius:8px;
-  padding:10px 12px;
-  font:12px ui-monospace,monospace;
-  color:#aab0b7;
-  white-space:pre-wrap;
-  word-break:break-all;
-  margin-top:12px;
-}
-h2{
-  font-size:12px;
-  color:#81878e;
-  font-weight:800;
-  margin:20px 0 8px;
-  letter-spacing:.14em;
-  text-transform:uppercase;
-}
-.sc{
-  border:1px solid rgba(255,255,255,.07);
-  border-radius:12px;
-  padding:12px;
-  margin-bottom:8px;
-  background:linear-gradient(180deg, rgba(12,14,17,.5), rgba(8,10,12,.34));
-  transition:.16s;
-}
-.sc:hover{
-  border-color:rgba(255,255,255,.13);
-  box-shadow:0 12px 28px rgba(0,0,0,.22);
-}
+.snip{background:rgba(0,0,0,.34);border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:10px 12px;font:12px ui-monospace,monospace;color:#aab0b7;white-space:pre-wrap;word-break:break-all;margin-top:12px}
+h2{font-size:12px;color:#81878e;font-weight:800;margin:20px 0 8px;letter-spacing:.14em}
+.sc{border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:12px;margin-bottom:8px;background:linear-gradient(180deg,rgba(12,14,17,.5),rgba(8,10,12,.34));transition:.16s}
+.sc:hover{border-color:rgba(255,255,255,.13)}
 .sct{color:#eef1f4;font-weight:800}
 .scm{color:var(--muted);font-size:11px;font-family:ui-monospace,monospace;margin-top:2px}
 .scr{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
@@ -233,45 +65,28 @@ h2{
 .side{width:170px;flex-shrink:0;position:sticky;top:12px}
 .side .card{margin-top:0}
 .side .top{flex-direction:column;align-items:flex-start;gap:8px}
-.side img{
-  width:72px;
-  height:72px;
-  border-radius:12px;
-  background:#0d0f12;
-  object-fit:cover;
-  box-shadow:0 0 0 1px rgba(255,255,255,.08), 0 10px 24px rgba(0,0,0,.45);
-}
+.side img{width:72px;height:72px;border-radius:12px;background:#0d0f12;object-fit:cover}
 .pubmain{flex:1;min-width:0}
-@media(max-width:620px){
-  .pubwrap{flex-direction:column}
-  .side{width:100%;position:static}
-  .side .top{flex-direction:row;align-items:center}
-}
-footer{
-  padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);
-  border-top:1px solid rgba(255,255,255,.06);
-  color:#5d636a;
-  font-size:12px;
-  text-align:center;
-  background:linear-gradient(0deg, rgba(255,255,255,.025), transparent);
-}
-#app,#prev{display:none}
-body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:url("/bg.jpg") center 47% / cover no-repeat fixed;}
-body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(130% 90% at 50% 18%, transparent 38%, rgba(0,0,0,.6) 100%),linear-gradient(180deg, rgba(0,0,0,.42) 0%, rgba(0,0,0,.12) 34%, rgba(0,0,0,.5) 100%);}
-
-
+@media(max-width:620px){.pubwrap{flex-direction:column}.side{width:100%;position:static}.side .top{flex-direction:row;align-items:center}}
+footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid rgba(255,255,255,.06);color:#5d636a;font-size:12px;text-align:center}
+#app,#prev,#autoBox,#doneEdit,#editCancel{display:none}
+::selection{background:rgba(255,255,255,.18);color:#fff}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-track{background:#070809}
+::-webkit-scrollbar-thumb{background:#24282e;border-radius:999px;border:2px solid #070809}
+::-webkit-scrollbar-thumb:hover{background:#333941}
 .sw{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:#6f757c;user-select:none;margin-left:auto}
 .sw input{display:none}
 .sw span{width:34px;height:18px;border-radius:9px;background:#23262b;position:relative;transition:.18s;flex-shrink:0}
 .sw span::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#8f959c;transition:.18s}
 .sw input:checked+span{background:linear-gradient(180deg,#c8cdd3,#a8aeb5)}
 .sw input:checked+span::after{left:18px;background:#070809}
-::selection{background:rgba(255,255,255,.18);color:#fff}
-::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-track{background:#070809}
-::-webkit-scrollbar-thumb{background:#24282e;border-radius:999px;border:2px solid #070809}
-::-webkit-scrollbar-thumb:hover{background:#333941}
-
+.use{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;background:linear-gradient(180deg,var(--panel),var(--panel2))}
+.use h3{color:#eef1f4;font-size:14px;font-weight:800;margin-bottom:6px;letter-spacing:.04em}
+.use ol,.use ul{margin:0;padding-left:18px;color:#b9bec4;font-size:13px}
+.use li{margin:3px 0}
+.use code{background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.07);border-radius:4px;padding:1px 5px;font:12px ui-monospace,monospace;color:#d5dae0}
+.editing{border-color:#cfd4d9 !important;box-shadow:0 0 0 3px rgba(255,255,255,.08)}
 </style>
 </head>
 <body>
@@ -289,39 +104,54 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
  <div class="note">キーを発行してExecutorで実行するとリンクされる。キーはID専用。</div>
 </div>
 <div id="app">
-<nav><div class="tab act" id="tabPer">個人</div><div class="tab" id="tabPub">公開</div></nav>
+<nav><div class="tab act" id="tabPer">個人</div><div class="tab" id="tabPub">公開</div><div class="tab" id="tabUse">使い方</div></nav>
 <main>
 <div id="vPer">
  <div class="card" style="margin-top:0">
   <div class="top"><img id="dav" alt=""><div><div class="nm" id="ddn"></div><div class="sub" id="dun"></div><div class="sub" id="didn"></div><div class="sub"><span class="dot" id="dot"></span><span id="onst"></span></div></div></div>
   <div class="snip" id="snip"></div>
   <div class="row" style="margin-top:10px"><button id="snipCp" class="sm">コピー</button><button id="regen" class="gh sm">再発行</button><button id="out" class="gh sm">キー削除</button><label class="sw"><input type="checkbox" id="autoSw"><span></span>オート起動</label></div>
-  <div id="autoBox" style="display:none">
-   <div class="note">このスニペットをExecutorのAuto Run/Startupに1回貼れば、以後Roblox起動時に自動でリンク。キーはそのまま。テレポ時も自動再接続。再発行は手動でのみ。</div>
+  <div id="autoBox">
+   <div class="note">このスニペットをExecutorのAuto Run/Startupに1回貼れば、以後Roblox起動時に自動でリンク。キーはそのまま。再発行は手動でのみ。</div>
    <div class="snip" id="autoSnip"></div>
    <div class="row" style="margin-top:8px"><button id="autoCp" class="sm">Auto Run用コピー</button></div>
   </div>
  </div>
  <textarea id="code" placeholder="-- Luaを貼る" spellcheck="false"></textarea>
- <div class="row" style="margin-top:10px"><button id="send">実行</button><span class="msg" id="st"></span></div>
+ <div class="row" style="margin-top:10px"><button id="send">実行</button><button id="doneEdit" class="gh">編集完了</button><button id="editCancel" class="gh sm">やめる</button><span class="msg" id="st"></span></div>
+ <div class="row" style="margin-top:10px"><input id="svName" placeholder="セーブ名（40文字まで）" maxlength="40" autocomplete="off"><button id="svSave" class="gh">セーブ</button></div>
+ <div class="msg" id="svMsg"></div>
+ <h2>セーブ済み</h2>
+ <div id="svList"><div class="empty">まだ無い</div></div>
 </div>
 <div id="vPub" style="display:none">
  <div class="pubwrap">
   <div class="side">
    <div class="card">
-    <div class="top"><img id="sav" alt=""><div><div class="nm" id="sdn"></div><div class="sub" id="sun"></div><div class="sub" id="sidn"></div><div class="sub"><span class="dot" id="sdot"></span><span id="sonst"></span></div></div></div>
+    <div class="top"><img id="sav" alt=""><div><div class="nm" id="sdn"></div><div class="sub"><span class="dot" id="sdot"></span><span id="sonst"></span></div></div></div>
    </div>
+   <div class="note">公開名は自由。IDは出ない。</div>
   </div>
   <div class="pubmain">
-   <input id="ptitle" placeholder="タイトル (3~30文字)" autocomplete="off">
+   <input id="pname" placeholder="公開名（20文字まで）" maxlength="20" autocomplete="off">
+   <input id="ptitle" placeholder="タイトル" autocomplete="off" style="margin-top:8px">
    <textarea id="pcode" placeholder="-- 公開するLua" spellcheck="false" style="min-height:120px"></textarea>
    <div class="row" style="margin-top:10px"><button id="post">投稿</button><span class="msg" id="pst"></span><span style="flex:1"></span><button id="upd" class="gh sm">更新</button></div>
    <h2>スクリプト</h2>
    <div id="feed"><div class="empty">まだ無い</div></div>
    <div class="note">実行は自分のリンク先にだけ届く。自分の投稿は削除できる。</div>
-   <div class="note">ルール: スパム・悪口・荒らしは自動検知で削除＋利用停止。使い方: ID→キー発行→Executorで実行。</div>
+   <div class="note">ルール: スパム・悪口・荒らしは自動検知で削除＋利用停止。</div>
   </div>
  </div>
+</div>
+<div id="vUse" style="display:none">
+ <div class="use"><h3>1. はじめかた</h3><ol><li>自分のRoblox IDを入れて「開く」</li><li>アイコンと名前を確認して「キーを発行」</li><li>個人タブのスニペットをコピー</li><li>Executorで実行 → 「リンク中」になれば完了</li></ol></div>
+ <div class="use"><h3>2. オート起動</h3><ol><li>個人タブの「オート起動」をON</li><li>「Auto Run用コピー」を押す</li><li>ExecutorのAuto Run / Startupに1回貼る</li><li>以後Roblox起動だけで自動リンク。キーは変わらない</li></ol><div class="note">再発行は手動で押した時だけ。オートでは変わらない。</div></div>
+ <div class="use"><h3>3. Luaを実行</h3><ol><li>個人タブの欄にLuaを貼る</li><li>「実行」を押す</li><li>結果が右に表示される</li></ol></div>
+ <div class="use"><h3>4. セーブと編集</h3><ol><li>名前を入れて「セーブ」→ 一覧に保存</li><li>一覧の「編集」→ Luaが貼り場に出る</li><li>中身を書き換える</li><li>実行の右の「編集完了」で保存（その時だけ出るボタン）</li><li>「やめる」で編集を中止。「削除」でセーブを消す</li></ol></div>
+ <div class="use"><h3>5. 公開</h3><ol><li>公開名（20文字）とタイトルとLuaを入れる</li><li>「投稿」→ 一覧に出る</li><li>「実行」は自分のExecutorだけに届く</li><li>自分の投稿は「削除」できる</li></ol><div class="note">スパム・悪口・荒らしは自動で削除＋利用停止。IDは公開されない。</div></div>
+ <div class="use"><h3>6. キー管理</h3><ul><li>再発行 = 新しいキー。古いキーは無効</li><li>キー削除 = この端末からキーを消す</li><li>リロードしてもキー・ID・セーブは保持される</li></ul></div>
+ <div class="use"><h3>7. 困った時</h3><ul><li>リンクされない → Executorでスニペットを再実行</li><li>利用停止と出た → 規約違反。管理者に連絡</li><li>サイトが重い → 少々待てば自動で復旧する</li></ul></div>
 </div>
 </main>
 </div>
@@ -329,37 +159,33 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
 <script>
 const $=i=>document.getElementById(i);
 let key=localStorage.getItem("nuke_key")||"";
-let me=null,prev=null,busy=false;
+let me=null,prev=null,busy=false,editingId=null,saves=[];
 const ls=()=>"getgenv().NukeKey = \""+key+"\"\nloadstring(game:HttpGet(\""+location.origin+"/client.lua\"))()";
-function fillCard(p,d){
-  $(p+"av").src=d.icon||"";
-  $(p+"dn").textContent=d.display;
-  $(p+"un").textContent="@"+d.name;
-  $(p+"idn").textContent="ID: "+d.id;
-}
-function setOn(on){
-  $("dot").className="dot"+(on?" on":"");$("onst").textContent=on?"リンク中":"未リンク";
-  $("sdot").className="dot"+(on?" on":"");$("sonst").textContent=on?"リンク中":"未リンク";
-}
+function pubname(){return localStorage.getItem("nuke_pubname")||""}
+function fillCard(p,d){$(p+"av").src=d.icon||"";$(p+"dn").textContent=d.display;$(p+"un").textContent="@"+d.name;$(p+"idn").textContent="ID: "+d.id;}
+function setOn(on){$("dot").className="dot"+(on?" on":"");$("onst").textContent=on?"リンク中":"未リンク";$("sdot").className="dot"+(on?" on":"");$("sonst").textContent=on?"リンク中":"未リンク";}
+function renderSide(){$("sdn").textContent=pubname()||"公開名未設定"}
 function showGate(auto){$("gate").style.display="block";$("app").style.display="none";var id=localStorage.getItem("nuke_id");if(id&&!$("q").value){$("q").value=id;if(auto!==false)openUser();}}
 function tab(w){
   $("vPer").style.display=w==="per"?"block":"none";
   $("vPub").style.display=w==="pub"?"block":"none";
+  $("vUse").style.display=w==="use"?"block":"none";
   $("tabPer").className="tab"+(w==="per"?" act":"");
   $("tabPub").className="tab"+(w==="pub"?" act":"");
+  $("tabUse").className="tab"+(w==="use"?" act":"");
   if(w==="pub")feed();
+  if(w==="per")loadSaves();
 }
 $("tabPer").onclick=()=>tab("per");
 $("tabPub").onclick=()=>tab("pub");
+$("tabUse").onclick=()=>tab("use");
 async function openUser(){
   const q=$("q").value.trim();if(!q)return;
   $("qst").textContent="";
   try{
     const r=await fetch("/api/user?q="+encodeURIComponent(q));const d=await r.json();
     if(!r.ok){$("qst").textContent=d.err||"取得失敗";return}
-    prev=d;
-    fillCard("p",d);localStorage.setItem("nuke_id",String(d.id));
-    $("prev").style.display="block";
+    prev=d;fillCard("p",d);$("prev").style.display="block";localStorage.setItem("nuke_id",String(d.id));
   }catch(e){$("qst").textContent="取得失敗"}
 }
 $("qBtn").onclick=openUser;
@@ -371,8 +197,7 @@ async function makeKey(regen){
     const r=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id,regen:!!regen})});
     const d=await r.json();
     if(!r.ok){$("qst").textContent=d.err||"失敗";return}
-    key=d.key;localStorage.setItem("nuke_key",key);
-    await dash();
+    key=d.key;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));await dash();
   }catch(e){$("qst").textContent="通信失敗"}
 }
 $("mkBtn").onclick=()=>makeKey(false);
@@ -383,16 +208,11 @@ $("haveBtn").onclick=async()=>{
   try{
     const r=await fetch("/api/status?key="+encodeURIComponent(k));
     if(!r.ok){$("qst").textContent="キーが違う";return}
-    key=k;localStorage.setItem("nuke_key",key);await dash();
+    const d=await r.json();
+    key=k;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));await dash();
   }catch(e){$("qst").textContent="通信失敗"}
 };
-$("out").onclick=()=>{localStorage.removeItem("nuke_key");key="";me=null;$("code").value="";showGate(false)};
-$("autoSw").checked=localStorage.getItem("nuke_auto")==="1";
-function syncAuto(){$("autoBox").style.display=$("autoSw").checked?"block":"none";if($("autoSw").checked&&me)$("autoSnip").textContent=ls();}
-$("autoSw").onchange=()=>{localStorage.setItem("nuke_auto",$("autoSw").checked?"1":"0");syncAuto();};
-$("autoCp").onclick=()=>{navigator.clipboard.writeText($("autoSnip").textContent).then(()=>{$("autoCp").textContent="コピーした";setTimeout(()=>$("autoCp").textContent="Auto Run用コピー",1200)});};
-syncAuto();
-
+$("out").onclick=()=>{localStorage.removeItem("nuke_key");key="";me=null;$("code").value="";exitEdit();showGate(false)};
 $("snipCp").onclick=()=>{navigator.clipboard.writeText(ls()).then(()=>{$("snipCp").textContent="コピーした";setTimeout(()=>$("snipCp").textContent="コピー",1200)})};
 async function dash(){
   if(!key){showGate();return}
@@ -401,8 +221,9 @@ async function dash(){
     if(!r.ok){if(r.status===403){$("qst").textContent="利用停止: 規約違反";}key="";me=null;showGate();return}
     me=await r.json();localStorage.setItem("nuke_id",String(me.id));
     $("gate").style.display="none";$("app").style.display="block";
-    fillCard("d",me);fillCard("s",me);setOn(me.online);
+    fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
     $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
+    loadSaves();
   }catch(e){}
 }
 async function waitResult(t0,el){
@@ -427,35 +248,110 @@ $("send").onclick=async()=>{
     const r=await fetch("/api/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,code:code})});
     const d=await r.json();
     if(!r.ok){st.className="msg err";st.textContent=d.err||"失敗"}
-    else{
-      st.textContent=d.online?"送信した":"送信した（未リンク・120秒保持）";
-      await waitResult(d.t,st);
-    }
+    else{st.textContent=d.online?"送信した":"送信した（未リンク・120秒保持）";await waitResult(d.t,st)}
   }catch(e){st.className="msg err";st.textContent="通信失敗"}
   busy=false;$("send").disabled=false;
 };
+$("autoSw").checked=localStorage.getItem("nuke_auto")==="1";
+function syncAuto(){$("autoBox").style.display=$("autoSw").checked?"block":"none";if($("autoSw").checked&&me)$("autoSnip").textContent=ls();}
+$("autoSw").onchange=()=>{localStorage.setItem("nuke_auto",$("autoSw").checked?"1":"0");syncAuto();};
+$("autoCp").onclick=()=>{navigator.clipboard.writeText($("autoSnip").textContent).then(()=>{$("autoCp").textContent="コピーした";setTimeout(()=>$("autoCp").textContent="Auto Run用コピー",1200)});};
+syncAuto();
+function enterEdit(e){
+  editingId=e.id;
+  $("code").value=e.code;
+  $("svName").value=e.name;
+  $("code").classList.add("editing");
+  $("doneEdit").style.display="inline-block";
+  $("editCancel").style.display="inline-block";
+  $("svMsg").className="msg";$("svMsg").textContent="編集中: "+e.name;
+  $("code").scrollIntoView({behavior:"smooth",block:"center"});
+}
+function exitEdit(){
+  editingId=null;
+  $("code").classList.remove("editing");
+  $("doneEdit").style.display="none";
+  $("editCancel").style.display="none";
+  $("svMsg").textContent="";
+}
+$("editCancel").onclick=()=>{exitEdit();$("svMsg").className="msg";$("svMsg").textContent="編集を中止した"};
+$("doneEdit").onclick=async()=>{
+  if(!editingId)return;
+  const name=$("svName").value.trim(),code=$("code").value;
+  if(!code.trim()){$("svMsg").className="msg err";$("svMsg").textContent="Luaが空";return}
+  try{
+    const r=await fetch("/api/saved/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,id:editingId,name:name,code:code})});
+    const d=await r.json();
+    if(!r.ok){$("svMsg").className="msg err";$("svMsg").textContent=d.err||"失敗";return}
+    exitEdit();$("svMsg").className="msg ok";$("svMsg").textContent="保存した";
+    loadSaves();
+  }catch(e){$("svMsg").className="msg err";$("svMsg").textContent="通信失敗"}
+};
+$("svSave").onclick=async()=>{
+  const name=$("svName").value.trim(),code=$("code").value;
+  if(!name){$("svMsg").className="msg err";$("svMsg").textContent="セーブ名を入れろ";return}
+  if(!code.trim()){$("svMsg").className="msg err";$("svMsg").textContent="Luaが空";return}
+  try{
+    const r=await fetch("/api/saved",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,name:name,code:code})});
+    const d=await r.json();
+    if(!r.ok){$("svMsg").className="msg err";$("svMsg").textContent=d.err||"失敗";return}
+    $("svMsg").className="msg ok";$("svMsg").textContent="セーブした";
+    $("svName").value="";
+    loadSaves();
+  }catch(e){$("svMsg").className="msg err";$("svMsg").textContent="通信失敗"}
+};
+async function loadSaves(){
+  if(!key)return;
+  try{
+    const r=await fetch("/api/saved?key="+encodeURIComponent(key));
+    if(!r.ok)return;
+    const d=await r.json();saves=d.saves||[];renderSaves();
+  }catch(e){}
+}
+function renderSaves(){
+  const box=$("svList");box.innerHTML="";
+  if(!saves.length){box.innerHTML='<div class="empty">まだ無い</div>';return}
+  for(const e of saves){
+    const el=document.createElement("div");el.className="sc";
+    const t=document.createElement("div");t.className="sct";t.textContent=e.name;
+    const m=document.createElement("div");m.className="scm";m.textContent=(e.code.length/1024).toFixed(1)+"KB";
+    const row=document.createElement("div");row.className="scr";
+    const ed=document.createElement("button");ed.className="gh sm";ed.textContent="編集";
+    ed.onclick=()=>enterEdit(e);
+    const dl=document.createElement("button");dl.className="gh sm dl";dl.textContent="削除";
+    dl.onclick=async()=>{
+      if(!confirm("削除する?"))return;
+      try{
+        const r=await fetch("/api/saved/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,id:e.id})});
+        if(r.ok){if(editingId===e.id)exitEdit();loadSaves()}
+      }catch(err){}
+    };
+    row.append(ed,dl);el.append(t,m,row);box.append(el);
+  }
+}
+$("pname").value=pubname();
+$("pname").oninput=()=>{localStorage.setItem("nuke_pubname",$("pname").value.trim());renderSide()};
 async function post(){
-  const title=$("ptitle").value.trim(),code=$("pcode").value;
+  const title=$("ptitle").value.trim(),code=$("pcode").value,name=$("pname").value.trim();
   const pst=$("pst");pst.className="msg";
   if(!title||!code.trim()){pst.className="msg err";pst.textContent="タイトルとコードを入れろ";return}
+  if(name.length>20){pst.className="msg err";pst.textContent="公開名は20文字まで";return}
+  localStorage.setItem("nuke_pubname",name);renderSide();
   pst.textContent="投稿中";
   try{
-    const r=await fetch("/api/scripts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:title,code:code,key:key})});
+    const r=await fetch("/api/scripts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:title,code:code,key:key,name:name})});
     const d=await r.json();
     if(!r.ok){pst.className="msg err";pst.textContent=d.err||"失敗";return}
     pst.className="msg ok";pst.textContent="投稿した";
-    $("ptitle").value="";$("pcode").value="";
-    feed();
+    $("ptitle").value="";$("pcode").value="";feed();
   }catch(e){pst.className="msg err";pst.textContent="通信失敗"}
 }
 $("post").onclick=post;
 $("upd").onclick=()=>feed();
 function ago(ts){
   const s=Math.max(1,Math.floor(Date.now()/1000-ts));
-  if(s<60)return s+"秒前";
-  if(s<3600)return Math.floor(s/60)+"分前";
-  if(s<86400)return Math.floor(s/3600)+"時間前";
-  return Math.floor(s/86400)+"日前";
+  if(s<60)return s+"秒前";if(s<3600)return Math.floor(s/60)+"分前";
+  if(s<86400)return Math.floor(s/3600)+"時間前";return Math.floor(s/86400)+"日前";
 }
 async function getCode(sid){
   try{const r=await fetch("/api/script?sid="+sid);const d=await r.json();if(r.ok)return d.code}catch(e){}
@@ -463,21 +359,18 @@ async function getCode(sid){
 }
 async function feed(){
   try{
-    const r=await fetch("/api/scripts");const d=await r.json();
+    const r=await fetch("/api/scripts?key="+encodeURIComponent(key));const d=await r.json();
     const box=$("feed");box.innerHTML="";
     if(!d.scripts.length){box.innerHTML='<div class="empty">まだ無い</div>';return}
     for(const s of d.scripts){
       const el=document.createElement("div");el.className="sc";
       const t=document.createElement("div");t.className="sct";t.textContent=s.title;
-      const m=document.createElement("div");m.className="scm";m.textContent=ago(s.ts)+" / "+s.execs+"回 / "+(s.size/1024).toFixed(1)+"KB";
+      const m=document.createElement("div");m.className="scm";m.textContent=s.author+" / "+ago(s.ts)+" / "+s.execs+"回 / "+(s.size/1024).toFixed(1)+"KB";
       const row=document.createElement("div");row.className="scr";
       const cp=document.createElement("button");cp.className="gh sm";cp.textContent="コピー";
       const ex=document.createElement("button");ex.className="sm";ex.textContent="実行";
       const st=document.createElement("span");st.className="scs";
-      cp.onclick=async()=>{
-        const c=await getCode(s.sid);
-        if(c!=null){navigator.clipboard.writeText(c);cp.textContent="コピーした";setTimeout(()=>cp.textContent="コピー",1200)}
-      };
+      cp.onclick=async()=>{const c=await getCode(s.sid);if(c!=null){navigator.clipboard.writeText(c);cp.textContent="コピーした";setTimeout(()=>cp.textContent="コピー",1200)}};
       ex.onclick=async()=>{
         if(!key){st.className="scs err";st.textContent="先にリンクしろ";return}
         ex.disabled=true;st.className="scs";st.textContent="送信中";
@@ -490,19 +383,18 @@ async function feed(){
         ex.disabled=false;
       };
       row.append(cp,ex);
-      const del=document.createElement("button");del.className="gh sm dl";del.textContent="削除";
-      del.onclick=async()=>{
-        if(!confirm("削除する?"))return;
-        try{
-          const r=await fetch("/api/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sid:s.sid,key:key})});
-          if(r.ok){feed()}
-          else{const d=await r.json();st.className="scs err";st.textContent=d.err||"失敗"}
-        }catch(e){st.className="scs err";st.textContent="通信失敗"}
-      };
-      row.append(del);
-      row.append(st);
-      el.append(t,m,row);
-      box.append(el);
+      if(s.mine){
+        const del=document.createElement("button");del.className="gh sm dl";del.textContent="削除";
+        del.onclick=async()=>{
+          if(!confirm("削除する?"))return;
+          try{
+            const r=await fetch("/api/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sid:s.sid,key:key})});
+            if(r.ok){feed()}else{const d=await r.json();st.className="scs err";st.textContent=d.err||"失敗"}
+          }catch(e){st.className="scs err";st.textContent="通信失敗"}
+        };
+        row.append(del);
+      }
+      row.append(st);el.append(t,m,row);box.append(el);
     }
   }catch(e){}
 }

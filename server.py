@@ -17,9 +17,9 @@ else:
     DB = os.path.join(BASE_DIR, "db.json")
 
 TTL, ONLINE = 120, 15
-MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS = 5, 200000, 100000, 1000
+MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 5, 200000, 100000, 1000, 60
 L = threading.Lock()
-KEYS, BYID, SCRIPTS, BANS = {}, {}, [], {}
+KEYS, BYID, SCRIPTS, BANS, SAVES = {}, {}, [], {}, {}
 Q, SEEN, REP, UC, RL = {}, {}, {}, {}, {}
 DIRTY = [False]
 GIST_TOKEN = os.environ.get("GITHUB_TOKEN", "")
@@ -112,23 +112,25 @@ def gist_save(data):
               {"files": {"db.json": {"content": json.dumps(data)}}})
     except Exception: pass
 
+def snapshot():
+    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "bans": BANS, "saves": SAVES}
+
 def load():
-    global KEYS, BYID, SCRIPTS, BANS, Q
+    global KEYS, BYID, SCRIPTS, BANS, SAVES, Q
     d = gist_load()
     if d is None:
         try:
             with open(DB) as f: d = json.load(f)
         except Exception: d = {}
-    KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); BANS = d.get("bans", {})
+    KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); BANS = d.get("bans", {}); SAVES = d.get("saves", {})
     BYID = {v["id"]: k for k, v in KEYS.items()}
     now = time.time()
     Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in d.get("queue", {}).items() if k in KEYS}
 
 def save():
     os.makedirs(os.path.dirname(DB), exist_ok=True)
-    data = {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "bans": BANS}
     tmp = DB + ".tmp"
-    with open(tmp, "w") as f: json.dump(data, f)
+    with open(tmp, "w") as f: json.dump(snapshot(), f)
     os.replace(tmp, DB)
     DIRTY[0] = True
 
@@ -309,6 +311,13 @@ class H(BaseHTTPRequestHandler):
             with L: s = next((x for x in SCRIPTS if x["sid"] == sid), None)
             if not s: return self._j({"err": "無い"}, 404)
             self._j({"title": s["title"], "code": s["code"]})
+        elif p == "/api/saved":
+            k = q.get("key", [""])[0]
+            with L: v = KEYS.get(k)
+            if not v: return self._j({"err": "キーが違う"}, 404)
+            if banned(v["id"]): return self._j({"err": "利用停止"}, 403)
+            with L: lst = SAVES.get(str(v["id"]), [])
+            self._j({"saves": lst})
         elif p == "/api/admin":
             if not ADMIN_KEY or q.get("key", [""])[0] != ADMIN_KEY: return self._j({"err": "no"}, 403)
             act = q.get("act", [""])[0]
@@ -430,6 +439,44 @@ class H(BaseHTTPRequestHandler):
                 dq.append((now, s["code"])); Q[k] = dq; s["execs"] += 1; save()
                 on = now - SEEN.get(k, 0) < ONLINE
             self._j({"ok": True, "online": on, "t": now})
+        elif p in ("/api/saved", "/api/saved/update", "/api/saved/delete"):
+            if not rate(ip, "save", 20): return self._j({"err": "レート制限"}, 429)
+            k = str(d.get("key") or "")
+            with L: v = KEYS.get(k)
+            if not v: return self._j({"err": "キーが違う"}, 404)
+            uid = v["id"]
+            if banned(uid): return self._j({"err": "利用停止"}, 403)
+            uk = str(uid)
+            if p == "/api/saved":
+                name = str(d.get("name") or "").strip(); code = d.get("code") or ""
+                if not name or len(name) > 40: return self._j({"err": "名前不正（40文字まで）"}, 400)
+                if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
+                if len(code) > MAXCODE: return self._j({"err": "デカすぎ"}, 413)
+                with L:
+                    lst = SAVES.setdefault(uk, [])
+                    if len(lst) >= MAXSAVES: return self._j({"err": "セーブ上限"}, 429)
+                    eid = secrets.token_hex(4)
+                    lst.append({"id": eid, "name": name, "code": code, "ts": time.time()})
+                    save()
+                return self._j({"ok": True, "id": eid})
+            if p == "/api/saved/update":
+                eid = str(d.get("id") or ""); name = str(d.get("name") or "").strip(); code = d.get("code") or ""
+                if len(name) > 40: return self._j({"err": "名前不正"}, 400)
+                if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
+                if len(code) > MAXCODE: return self._j({"err": "デカすぎ"}, 413)
+                with L:
+                    e = next((x for x in SAVES.get(uk, []) if x["id"] == eid), None)
+                    if not e: return self._j({"err": "無い"}, 404)
+                    if name: e["name"] = name
+                    e["code"] = code; e["ts"] = time.time(); save()
+                return self._j({"ok": True})
+            eid = str(d.get("id") or "")
+            with L:
+                lst = SAVES.get(uk, [])
+                e = next((x for x in lst if x["id"] == eid), None)
+                if not e: return self._j({"err": "無い"}, 404)
+                lst.remove(e); save()
+            return self._j({"ok": True})
         else: self._j({"err": "not found"}, 404)
 
 def watchdog():
@@ -439,7 +486,7 @@ def watchdog():
         try:
             if DIRTY[0]:
                 DIRTY[0] = False
-                with L: data = {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "bans": BANS}
+                with L: data = snapshot()
                 gist_save(data)
             now = time.time()
             if now - last > 30:
