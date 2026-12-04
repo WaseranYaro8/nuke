@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NUKE</title>
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+body{background:#0a0b0d;color:#c9ccd1;font:14px/1.6 system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #1b1d21}
+header b{font-size:16px;letter-spacing:4px;color:#f2f3f5}
+header b i{display:inline-block;width:9px;height:9px;background:#ff3b3b;margin-right:8px;font-style:normal}
+header span{color:#5c6167;font-size:12px}
+nav{display:flex;border-bottom:1px solid #1b1d21}
+.tab{padding:10px 18px;color:#5c6167;cursor:pointer;border-bottom:2px solid transparent;font-size:13px;user-select:none}
+.tab.act{color:#f2f3f5;border-color:#ff3b3b}
+main,#gate{flex:1;width:100%;max-width:680px;margin:0 auto;padding:18px}
+.row{display:flex;gap:8px;align-items:center}
+input,textarea{background:#111215;border:1px solid #23262b;color:#e8eaed;border-radius:6px;padding:10px 12px;font:14px ui-monospace,monospace;width:100%}
+input:focus,textarea:focus{outline:none;border-color:#3a3f46}
+button{background:#e8eaed;color:#0a0b0d;border:0;border-radius:6px;padding:10px 18px;font-weight:600;cursor:pointer;white-space:nowrap;font-size:13px}
+button:hover{background:#fff}
+button:disabled{opacity:.4;cursor:default}
+button.gh{background:#16171a;color:#c9ccd1;border:1px solid #23262b}
+button.gh:hover{border-color:#3a3f46}
+button.sm{padding:6px 12px;font-size:12px}
+button.dl{color:#f85149}
+.ok{color:#3fb950}.err{color:#f85149}
+.msg{font-size:12px;color:#5c6167;min-height:18px}
+.card{border:1px solid #1b1d21;border-radius:10px;padding:14px;margin-top:12px}
+.top{display:flex;gap:12px;align-items:center}
+.top img{width:64px;height:64px;border-radius:10px;background:#1b1d21}
+.nm{color:#f2f3f5;font-weight:700;font-size:16px}
+.sub{color:#5c6167;font-size:12px;font-family:ui-monospace,monospace}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4a4f55;margin-right:6px}
+.dot.on{background:#3fb950}
+textarea{margin-top:12px;min-height:200px;resize:vertical}
+.snip{background:#111215;border:1px solid #23262b;border-radius:6px;padding:10px 12px;font:12px ui-monospace,monospace;color:#9da3aa;white-space:pre-wrap;word-break:break-all;margin-top:12px}
+h2{font-size:12px;color:#5c6167;font-weight:600;margin:20px 0 8px;letter-spacing:1px}
+.sc{border:1px solid #1b1d21;border-radius:8px;padding:12px;margin-bottom:8px}
+.sct{color:#e8eaed;font-weight:600}
+.scm{color:#5c6167;font-size:11px;font-family:ui-monospace,monospace;margin-top:2px}
+.scr{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
+.scs{font-size:12px;color:#5c6167}
+.empty{color:#3f444b;font-size:12px}
+.note{color:#5c6167;font-size:12px;margin-top:10px}
+.pubwrap{display:flex;gap:16px;align-items:flex-start}
+.side{width:170px;flex-shrink:0;position:sticky;top:12px}
+.side .card{margin-top:0}
+.side .top{flex-direction:column;align-items:flex-start;gap:8px}
+.side img{width:72px;height:72px;border-radius:10px;background:#1b1d21}
+.pubmain{flex:1;min-width:0}
+@media(max-width:620px){.pubwrap{flex-direction:column}.side{width:100%;position:static}.side .top{flex-direction:row;align-items:center}}
+footer{padding:14px 18px;border-top:1px solid #1b1d21;color:#5c6167;font-size:12px;text-align:center}
+#app,#prev{display:none}
+</style>
+</head>
+<body>
+<header><b><i></i>NUKE</b><span>ワセ / ヌケ</span></header>
+<div id="gate">
+ <h2 style="margin-top:0">自分のRoblox IDを入れる</h2>
+ <div class="row"><input id="q" placeholder="Roblox ID / ユーザー名" autocomplete="off"><button id="qBtn">開く</button></div>
+ <div class="msg err" id="qst"></div>
+ <div class="card" id="prev">
+  <div class="top"><img id="pav" alt=""><div><div class="nm" id="pdn"></div><div class="sub" id="pun"></div><div class="sub" id="pidn"></div></div></div>
+  <div class="row" style="margin-top:12px"><button id="mkBtn">キーを発行</button></div>
+ </div>
+ <h2>キーを持ってる</h2>
+ <div class="row"><input id="haveKey" placeholder="0000-0000-0000-0000" autocomplete="off"><button id="haveBtn" class="gh">参加</button></div>
+ <div class="note">キーを発行してExecutorで実行するとリンクされる。キーはID専用。</div>
+</div>
+<div id="app">
+<nav><div class="tab act" id="tabPer">個人</div><div class="tab" id="tabPub">公開</div></nav>
+<main>
+<div id="vPer">
+ <div class="card" style="margin-top:0">
+  <div class="top"><img id="dav" alt=""><div><div class="nm" id="ddn"></div><div class="sub" id="dun"></div><div class="sub" id="didn"></div><div class="sub"><span class="dot" id="dot"></span><span id="onst"></span></div></div></div>
+  <div class="snip" id="snip"></div>
+  <div class="row" style="margin-top:10px"><button id="snipCp" class="sm">コピー</button><button id="regen" class="gh sm">再発行</button><button id="out" class="gh sm">キー削除</button></div>
+ </div>
+ <textarea id="code" placeholder="-- Luaを貼る" spellcheck="false"></textarea>
+ <div class="row" style="margin-top:10px"><button id="send">実行</button><span class="msg" id="st"></span></div>
+</div>
+<div id="vPub" style="display:none">
+ <div class="pubwrap">
+  <div class="side">
+   <div class="card">
+    <div class="top"><img id="sav" alt=""><div><div class="nm" id="sdn"></div><div class="sub" id="sun"></div><div class="sub" id="sidn"></div><div class="sub"><span class="dot" id="sdot"></span><span id="sonst"></span></div></div></div>
+   </div>
+  </div>
+  <div class="pubmain">
+   <input id="ptitle" placeholder="タイトル (3~30文字)" autocomplete="off">
+   <textarea id="pcode" placeholder="-- 公開するLua" spellcheck="false" style="min-height:120px"></textarea>
+   <div class="row" style="margin-top:10px"><button id="post">投稿</button><span class="msg" id="pst"></span><span style="flex:1"></span><button id="upd" class="gh sm">更新</button></div>
+   <h2>スクリプト</h2>
+   <div id="feed"><div class="empty">まだ無い</div></div>
+   <div class="note">実行は自分のリンク先にだけ届く。自分の投稿は削除できる。</div>
+  </div>
+ </div>
+</div>
+</main>
+</div>
+<footer>ワセ × ヌケ</footer>
+<script>
+const $=i=>document.getElementById(i);
+let key=localStorage.getItem("nuke_key")||"";
+let me=null,prev=null,busy=false;
+const ls=()=>"getgenv().NukeKey = \""+key+"\"\nloadstring(game:HttpGet(\""+location.origin+"/client.lua\"))()";
+function fillCard(p,d){
+  $(p+"av").src=d.icon||"";
+  $(p+"dn").textContent=d.display;
+  $(p+"un").textContent="@"+d.name;
+  $(p+"idn").textContent="ID: "+d.id;
+}
+function setOn(on){
+  $("dot").className="dot"+(on?" on":"");$("onst").textContent=on?"リンク中":"未リンク";
+  $("sdot").className="dot"+(on?" on":"");$("sonst").textContent=on?"リンク中":"未リンク";
+}
+function showGate(){$("gate").style.display="block";$("app").style.display="none"}
+function tab(w){
+  $("vPer").style.display=w==="per"?"block":"none";
+  $("vPub").style.display=w==="pub"?"block":"none";
+  $("tabPer").className="tab"+(w==="per"?" act":"");
+  $("tabPub").className="tab"+(w==="pub"?" act":"");
+  if(w==="pub")feed();
+}
+$("tabPer").onclick=()=>tab("per");
+$("tabPub").onclick=()=>tab("pub");
+async function openUser(){
+  const q=$("q").value.trim();if(!q)return;
+  $("qst").textContent="";
+  try{
+    const r=await fetch("/api/user?q="+encodeURIComponent(q));const d=await r.json();
+    if(!r.ok){$("qst").textContent=d.err||"取得失敗";return}
+    prev=d;
+    fillCard("p",d);
+    $("prev").style.display="block";
+  }catch(e){$("qst").textContent="取得失敗"}
+}
+$("qBtn").onclick=openUser;
+$("q").onkeydown=e=>{if(e.key==="Enter")openUser()};
+async function makeKey(regen){
+  const id=regen?(me&&me.id):(prev&&prev.id);if(!id)return;
+  $("qst").textContent="";
+  try{
+    const r=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id,regen:!!regen})});
+    const d=await r.json();
+    if(!r.ok){$("qst").textContent=d.err||"失敗";return}
+    key=d.key;localStorage.setItem("nuke_key",key);
+    await dash();
+  }catch(e){$("qst").textContent="通信失敗"}
+}
+$("mkBtn").onclick=()=>makeKey(false);
+$("regen").onclick=()=>makeKey(true);
+$("haveBtn").onclick=async()=>{
+  const k=$("haveKey").value.trim();if(!k)return;
+  $("qst").textContent="";
+  try{
+    const r=await fetch("/api/status?key="+encodeURIComponent(k));
+    if(!r.ok){$("qst").textContent="キーが違う";return}
+    key=k;localStorage.setItem("nuke_key",key);await dash();
+  }catch(e){$("qst").textContent="通信失敗"}
+};
+$("out").onclick=()=>{localStorage.removeItem("nuke_key");key="";me=null;$("code").value="";showGate()};
+$("snipCp").onclick=()=>{navigator.clipboard.writeText(ls()).then(()=>{$("snipCp").textContent="コピーした";setTimeout(()=>$("snipCp").textContent="コピー",1200)})};
+async function dash(){
+  if(!key){showGate();return}
+  try{
+    const r=await fetch("/api/status?key="+encodeURIComponent(key));
+    if(!r.ok){localStorage.removeItem("nuke_key");key="";me=null;showGate();return}
+    me=await r.json();
+    $("gate").style.display="none";$("app").style.display="block";
+    fillCard("d",me);fillCard("s",me);setOn(me.online);
+    $("snip").textContent=ls();
+  }catch(e){}
+}
+async function waitResult(t0,el){
+  for(let i=0;i<12;i++){
+    await new Promise(s=>setTimeout(s,1000));
+    try{
+      const r=await fetch("/api/report?key="+encodeURIComponent(key));const d=await r.json();
+      if(d.t&&d.t>=t0){
+        if(d.ok){el.className="ok";el.textContent="実行された"}
+        else{el.className="err";el.textContent="エラー: "+(d.err||"不明")}
+        return;
+      }
+    }catch(e){}
+  }
+}
+$("send").onclick=async()=>{
+  if(!key||busy)return;
+  const code=$("code").value;if(!code.trim())return;
+  busy=true;$("send").disabled=true;
+  const st=$("st");st.className="msg";st.textContent="送信中";
+  try{
+    const r=await fetch("/api/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,code:code})});
+    const d=await r.json();
+    if(!r.ok){st.className="msg err";st.textContent=d.err||"失敗"}
+    else{
+      st.textContent=d.online?"送信した":"送信した（未リンク・120秒保持）";
+      await waitResult(d.t,st);
+    }
+  }catch(e){st.className="msg err";st.textContent="通信失敗"}
+  busy=false;$("send").disabled=false;
+};
+async function post(){
+  const title=$("ptitle").value.trim(),code=$("pcode").value;
+  const pst=$("pst");pst.className="msg";
+  if(!title||!code.trim()){pst.className="msg err";pst.textContent="タイトルとコードを入れろ";return}
+  pst.textContent="投稿中";
+  try{
+    const r=await fetch("/api/scripts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:title,code:code,key:key})});
+    const d=await r.json();
+    if(!r.ok){pst.className="msg err";pst.textContent=d.err||"失敗";return}
+    pst.className="msg ok";pst.textContent="投稿した";
+    $("ptitle").value="";$("pcode").value="";
+    feed();
+  }catch(e){pst.className="msg err";pst.textContent="通信失敗"}
+}
+$("post").onclick=post;
+$("upd").onclick=()=>feed();
+function ago(ts){
+  const s=Math.max(1,Math.floor(Date.now()/1000-ts));
+  if(s<60)return s+"秒前";
+  if(s<3600)return Math.floor(s/60)+"分前";
+  if(s<86400)return Math.floor(s/3600)+"時間前";
+  return Math.floor(s/86400)+"日前";
+}
+async function getCode(sid){
+  try{const r=await fetch("/api/script?sid="+sid);const d=await r.json();if(r.ok)return d.code}catch(e){}
+  return null;
+}
+async function feed(){
+  try{
+    const r=await fetch("/api/scripts");const d=await r.json();
+    const box=$("feed");box.innerHTML="";
+    if(!d.scripts.length){box.innerHTML='<div class="empty">まだ無い</div>';return}
+    for(const s of d.scripts){
+      const el=document.createElement("div");el.className="sc";
+      const t=document.createElement("div");t.className="sct";t.textContent=s.title;
+      const m=document.createElement("div");m.className="scm";m.textContent=ago(s.ts)+" / "+s.execs+"回 / "+(s.size/1024).toFixed(1)+"KB";
+      const row=document.createElement("div");row.className="scr";
+      const cp=document.createElement("button");cp.className="gh sm";cp.textContent="コピー";
+      const ex=document.createElement("button");ex.className="sm";ex.textContent="実行";
+      const st=document.createElement("span");st.className="scs";
+      cp.onclick=async()=>{
+        const c=await getCode(s.sid);
+        if(c!=null){navigator.clipboard.writeText(c);cp.textContent="コピーした";setTimeout(()=>cp.textContent="コピー",1200)}
+      };
+      ex.onclick=async()=>{
+        if(!key){st.className="scs err";st.textContent="先にリンクしろ";return}
+        ex.disabled=true;st.className="scs";st.textContent="送信中";
+        try{
+          const r=await fetch("/api/exec",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sid:s.sid,key:key})});
+          const d=await r.json();
+          if(!r.ok){st.className="scs err";st.textContent=d.err||"失敗"}
+          else{st.textContent="送信した";await waitResult(d.t,st)}
+        }catch(e){st.className="scs err";st.textContent="通信失敗"}
+        ex.disabled=false;
+      };
+      row.append(cp,ex);
+      const del=document.createElement("button");del.className="gh sm dl";del.textContent="削除";
+      del.onclick=async()=>{
+        if(!confirm("削除する?"))return;
+        try{
+          const r=await fetch("/api/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sid:s.sid,key:key})});
+          if(r.ok){feed()}
+          else{const d=await r.json();st.className="scs err";st.textContent=d.err||"失敗"}
+        }catch(e){st.className="scs err";st.textContent="通信失敗"}
+      };
+      row.append(del);
+      row.append(st);
+      el.append(t,m,row);
+      box.append(el);
+    }
+  }catch(e){}
+}
+setInterval(()=>{if(key)dash()},5000);
+setInterval(()=>{if(key&&$("vPub").style.display!=="none")feed()},15000);
+dash();
+</script>
+</body>
+</html>
