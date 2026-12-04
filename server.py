@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 import json, os, re, secrets, shutil, threading, time, urllib.parse, urllib.request, hashlib
-from collections import Counter
+from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("PORT", "8790"))
@@ -19,7 +19,7 @@ else:
 TTL, ONLINE = 120, 15
 MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 5, 200000, 100000, 1000, 60
 L = threading.Lock()
-KEYS, BYID, SCRIPTS, BANS, SAVES = {}, {}, [], {}, {}
+KEYS, BYID, SCRIPTS, BANS, SAVES, IPBANS = {}, {}, [], {}, {}, {}
 Q, SEEN, REP, UC, RL = {}, {}, {}, {}, {}
 DIRTY = [False]
 GIST_TOKEN = os.environ.get("GITHUB_TOKEN", "")
@@ -113,16 +113,17 @@ def gist_save(data):
     except Exception: pass
 
 def snapshot():
-    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "bans": BANS, "saves": SAVES}
+    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "bans": BANS, "saves": SAVES, "ipbans": IPBANS}
 
 def load():
-    global KEYS, BYID, SCRIPTS, BANS, SAVES, Q
+    global KEYS, BYID, SCRIPTS, BANS, SAVES, IPBANS, Q
     d = gist_load()
     if d is None:
         try:
             with open(DB) as f: d = json.load(f)
         except Exception: d = {}
-    KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); BANS = d.get("bans", {}); SAVES = d.get("saves", {})
+    KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); BANS = d.get("bans", {})
+    SAVES = d.get("saves", {}); IPBANS = d.get("ipbans", {})
     BYID = {v["id"]: k for k, v in KEYS.items()}
     now = time.time()
     Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in d.get("queue", {}).items() if k in KEYS}
@@ -134,18 +135,28 @@ def save():
     os.replace(tmp, DB)
     DIRTY[0] = True
 
-HATE = ["nigger","nigga","faggot","kys","kill yourself","kill urself","死ね","殺す","氏ね","シネ"]
-INSULT = ["fuck","shit","bitch","asshole","cunt","retard","whore","slut","bastard","dickhead",
+HATE = ["nigger","nigga","faggot","kys","kill yourself","kill urself","chink","gook","spic","tranny","rape",
+        "死ね","殺す","氏ね","シネ","レイプ","れいぷ","強姦"]
+INSULT = ["fuck","shit","bitch","asshole","cunt","retard","whore","slut","bastard","dickhead","idiot","moron",
+          "stupid","scum","trash","garbage","loser","dumbass","motherfucker",
           "くそ","クソ","糞","きもい","キモい","きしょ","キショ","うざい","ウザい","ばか","バカ","あほ","アホ",
           "ぶす","ブス","ださい","ダサい","くず","クズ","ゴミ","ごみ","カス","かす","ざこ","ザコ","雑魚",
-          "きえろ","消えろ","失せろ","うせろ","脳筋","無能","役立たず","くたばれ","クタバレ"]
-LINKRE = re.compile(r"(https?://|discord\.gg|\.gg/|t\.me/|bit\.ly|tinyurl)", re.I)
+          "きえろ","消えろ","失せろ","うせろ","脳筋","無能","役立たず","くたばれ","クタバレ",
+          "きちがい","キチガイ","基地外","気違い","うんこ","ウンコ","ちんこ","チンコ","まんこ","マンコ",
+          "くそったれ","クソッタレ","このやろ","このやろう","コノヤロウ","てめえ","テメエ","貴様","きさま","キサマ"]
+LINKRE = re.compile(r"(https?://|discord\.gg|discord\.com/invite|\.gg/|t\.me/|bit\.ly|tinyurl|guilded)", re.I)
 RUN = r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{9,}"
 RUNLONG = r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{19,}"
+ZERO = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+LEET = str.maketrans({"1":"i","3":"e","0":"o","@":"a","$":"s","5":"s","7":"t","!":"i"})
+
+def norm(t):
+    t = ZERO.sub("", t or "").lower().translate(LEET)
+    return re.sub(r"[\s\W_]+", "", t, flags=re.UNICODE)
 
 def _hits(t, words):
-    tl = t.lower()
-    return [w for w in words if w in tl]
+    n = norm(t)
+    return [w for w in words if w in n]
 
 def _spam_score(t):
     s = 0
@@ -155,6 +166,7 @@ def _spam_score(t):
         if toks and Counter(toks).most_common(1)[0][1] >= max(4, len(toks) * 0.6): s += 2
     letters = re.sub(r"[^a-zA-Z]", "", t)
     if letters and sum(1 for ch in letters if ch.isupper()) / len(letters) > 0.8 and len(letters) > 10: s += 1
+    if t and len(re.sub(r"[a-zA-Z0-9ぁ-んァ-ン一-龯\s]", "", t)) / max(1, len(t)) > 0.6: s += 1
     return s
 
 def moderate(title, name, code):
@@ -190,6 +202,23 @@ def ban(uid, reason, sev):
         BANS[uid] = {"until": until, "reason": reason, "t": time.time()}
         save()
 
+def ip_banned(ip):
+    with L:
+        u = IPBANS.get(ip, 0)
+        return u == 0 or u > time.time()
+
+def ip_ban(ip, secs):
+    with L:
+        IPBANS[ip] = (time.time() + secs) if secs else 0
+        save()
+
+def count(ip, bucket, window):
+    now = time.time()
+    with L:
+        kk = (ip, bucket); h = [t for t in RL.get(kk, []) if now - t < window]
+        h.append(now); RL[kk] = h
+        return len(h)
+
 def jreq(url, payload=None):
     data = json.dumps(payload).encode() if payload is not None else None
     r = urllib.request.Request(url, data=data, headers={"User-Agent": "Mozilla/5.0", "Content-Type": "application/json"})
@@ -223,7 +252,7 @@ def new_key():
 def rate(ip, bucket, n):
     now = time.time()
     with L:
-        if len(RL) > 2000:
+        if len(RL) > 3000:
             for k in [k for k, v in RL.items() if not v or now - v[-1] > 60]: RL.pop(k, None)
         kk = (ip, bucket); h = [t for t in RL.get(kk, []) if now - t < 60]
         if len(h) >= n:
@@ -322,7 +351,7 @@ class H(BaseHTTPRequestHandler):
             if not ADMIN_KEY or q.get("key", [""])[0] != ADMIN_KEY: return self._j({"err": "no"}, 403)
             act = q.get("act", [""])[0]
             with L:
-                if act == "bans": self._j({"bans": BANS})
+                if act == "bans": self._j({"bans": BANS, "ipbans": IPBANS})
                 elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
                 elif act == "sync": save(); self._j({"ok": True})
                 else: self._j({"keys": len(KEYS), "posts": len(SCRIPTS), "bans": len(BANS)})
@@ -334,14 +363,21 @@ class H(BaseHTTPRequestHandler):
         except Exception: return self._j({"err": "bad body"}, 400)
         if p == "/api/admin":
             if not ADMIN_KEY or str(d.get("key") or "") != ADMIN_KEY: return self._j({"err": "no"}, 403)
-            if str(d.get("act") or "") == "unban":
+            act = str(d.get("act") or "")
+            if act == "unban":
                 try: uid = int(d.get("id"))
                 except (TypeError, ValueError): return self._j({"err": "id"}, 400)
                 with L: BANS.pop(uid, None); save()
                 return self._j({"ok": True})
+            if act == "unbanip":
+                with L: IPBANS.pop(str(d.get("ip") or ""), None); save()
+                return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
+        if ip_banned(ip): return self._j({"err": "利用停止: スパムIP", "banned": True}, 403)
         if p == "/api/key":
             if not rate(ip, "key", 5): return self._j({"err": "レート制限"}, 429)
+            if count(ip, "key10", 600) > 12:
+                ip_ban(ip, 3600); return self._j({"err": "利用停止: キー乱造", "banned": True}, 403)
             try: uid = int(d.get("id"))
             except (TypeError, ValueError): return self._j({"err": "id不正"}, 400)
             if not 0 < uid < 10**12: return self._j({"err": "id不正"}, 400)
@@ -399,6 +435,7 @@ class H(BaseHTTPRequestHandler):
             flag, reason, sev = moderate(title, author, code)
             if flag:
                 ban(uid, reason, sev)
+                if count(ip, "flag", 600) >= 3: ip_ban(ip, 3600)
                 return self._j({"err": "利用停止: 規約違反 (" + reason + ")", "banned": True}, 403)
             if user_flood(uid, "post", 4):
                 ban(uid, "flood-post", "temp"); return self._j({"err": "利用停止: スパム", "banned": True}, 403)
@@ -438,6 +475,8 @@ class H(BaseHTTPRequestHandler):
                 if len(dq) >= MAXQ: return self._j({"err": "キュー満杯"}, 429)
                 dq.append((now, s["code"])); Q[k] = dq; s["execs"] += 1; save()
                 on = now - SEEN.get(k, 0) < ONLINE
+            if user_flood(v["id"], "exec", 20):
+                ban(v["id"], "flood-exec", "temp"); return self._j({"err": "利用停止: スパム", "banned": True}, 403)
             self._j({"ok": True, "online": on, "t": now})
         elif p in ("/api/saved", "/api/saved/update", "/api/saved/delete"):
             if not rate(ip, "save", 20): return self._j({"err": "レート制限"}, 429)
@@ -497,6 +536,17 @@ def watchdog():
                         SCRIPTS.remove(s)
                         o = s.get("owner")
                         if o: BANS[o] = {"until": 0, "reason": "sweep", "t": now}
+                    groups = defaultdict(list)
+                    for s in SCRIPTS:
+                        groups[hashlib.sha1(s["code"].encode()).hexdigest()].append(s)
+                    for h, ss in groups.items():
+                        owners = {x.get("owner") for x in ss}
+                        if len(owners) >= 3:
+                            for x in ss:
+                                SCRIPTS.remove(x)
+                                o = x.get("owner")
+                                if o: BANS[o] = {"until": 0, "reason": "raid", "t": now}
+                            bad = bad or ss
                     if bad: save()
                     if GIST_TOKEN and not SCRIPTS:
                         g = gist_load()

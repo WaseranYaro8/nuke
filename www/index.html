@@ -15,7 +15,7 @@
 <meta name="theme-color" content="#060708">
 <style>
 :root{--bg:#060708;--panel:rgba(10,12,15,.58);--panel2:rgba(7,9,11,.46);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.13);--text:#d7dbe0;--muted:#6f757c;--danger:#e29b9b;color-scheme:dark}
-*{box-sizing:border-box;margin:0}
+*{box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:#24282e #070809}
 html,body{height:100%}
 body{background:#050607;color:var(--text);font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
 body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:url("/bg.jpg") center 47% / cover no-repeat fixed}
@@ -161,6 +161,8 @@ const $=i=>document.getElementById(i);
 let key=localStorage.getItem("nuke_key")||"";
 let me=null,prev=null,busy=false,editingId=null,saves=[];
 const ls=()=>"getgenv().NukeKey = \""+key+"\"\nloadstring(game:HttpGet(\""+location.origin+"/client.lua\"))()";
+function cpFallback(text,done){var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){}document.body.removeChild(ta);}
+function cp(text,btn,label){var done=function(){btn.textContent="コピーした";setTimeout(function(){btn.textContent=label;},1200);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done).catch(function(){cpFallback(text,done);});}else{cpFallback(text,done);}}
 function pubname(){return localStorage.getItem("nuke_pubname")||""}
 function fillCard(p,d){$(p+"av").src=d.icon||"";$(p+"dn").textContent=d.display;$(p+"un").textContent="@"+d.name;$(p+"idn").textContent="ID: "+d.id;}
 function setOn(on){$("dot").className="dot"+(on?" on":"");$("onst").textContent=on?"リンク中":"未リンク";$("sdot").className="dot"+(on?" on":"");$("sonst").textContent=on?"リンク中":"未リンク";}
@@ -213,17 +215,17 @@ $("haveBtn").onclick=async()=>{
   }catch(e){$("qst").textContent="通信失敗"}
 };
 $("out").onclick=()=>{localStorage.removeItem("nuke_key");key="";me=null;$("code").value="";exitEdit();showGate(false)};
-$("snipCp").onclick=()=>{navigator.clipboard.writeText(ls()).then(()=>{$("snipCp").textContent="コピーした";setTimeout(()=>$("snipCp").textContent="コピー",1200)})};
+$("snipCp").onclick=()=>{cp(ls(),$("snipCp"),"コピー")};
 async function dash(){
   if(!key){showGate();return}
   try{
     const r=await fetch("/api/status?key="+encodeURIComponent(key));
-    if(!r.ok){if(r.status===403){$("qst").textContent="利用停止: 規約違反";}key="";me=null;showGate();return}
+    if(!r.ok){if(r.status===403){$("qst").textContent="利用停止: 規約違反";}me=null;showGate();return}
     me=await r.json();localStorage.setItem("nuke_id",String(me.id));
     $("gate").style.display="none";$("app").style.display="block";
     fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
     $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
-    loadSaves();
+    if($("vPer").style.display!=="none")loadSaves();
   }catch(e){}
 }
 async function waitResult(t0,el){
@@ -255,7 +257,7 @@ $("send").onclick=async()=>{
 $("autoSw").checked=localStorage.getItem("nuke_auto")==="1";
 function syncAuto(){$("autoBox").style.display=$("autoSw").checked?"block":"none";if($("autoSw").checked&&me)$("autoSnip").textContent=ls();}
 $("autoSw").onchange=()=>{localStorage.setItem("nuke_auto",$("autoSw").checked?"1":"0");syncAuto();};
-$("autoCp").onclick=()=>{navigator.clipboard.writeText($("autoSnip").textContent).then(()=>{$("autoCp").textContent="コピーした";setTimeout(()=>$("autoCp").textContent="Auto Run用コピー",1200)});};
+$("autoCp").onclick=()=>{cp($("autoSnip").textContent,$("autoCp"),"Auto Run用コピー");};
 syncAuto();
 function enterEdit(e){
   editingId=e.id;
@@ -300,6 +302,17 @@ $("svSave").onclick=async()=>{
     loadSaves();
   }catch(e){$("svMsg").className="msg err";$("svMsg").textContent="通信失敗"}
 };
+async function runSaved(e,btn,st){
+  if(!key){st.className="scs err";st.textContent="先にリンクしろ";return}
+  btn.disabled=true;st.className="scs";st.textContent="送信中";
+  try{
+    const r=await fetch("/api/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,code:e.code})});
+    const d=await r.json();
+    if(!r.ok){st.className="scs err";st.textContent=d.err||"失敗"}
+    else{st.textContent="送信した";await waitResult(d.t,st)}
+  }catch(err){st.className="scs err";st.textContent="通信失敗"}
+  btn.disabled=false;
+}
 async function loadSaves(){
   if(!key)return;
   try{
@@ -316,6 +329,9 @@ function renderSaves(){
     const t=document.createElement("div");t.className="sct";t.textContent=e.name;
     const m=document.createElement("div");m.className="scm";m.textContent=(e.code.length/1024).toFixed(1)+"KB";
     const row=document.createElement("div");row.className="scr";
+    const ex=document.createElement("button");ex.className="sm";ex.textContent="実行";
+    const sst=document.createElement("span");sst.className="scs";
+    ex.onclick=()=>runSaved(e,ex,sst);
     const ed=document.createElement("button");ed.className="gh sm";ed.textContent="編集";
     ed.onclick=()=>enterEdit(e);
     const dl=document.createElement("button");dl.className="gh sm dl";dl.textContent="削除";
@@ -326,7 +342,7 @@ function renderSaves(){
         if(r.ok){if(editingId===e.id)exitEdit();loadSaves()}
       }catch(err){}
     };
-    row.append(ed,dl);el.append(t,m,row);box.append(el);
+    row.append(ex,ed,dl,sst);el.append(t,m,row);box.append(el);
   }
 }
 $("pname").value=pubname();
@@ -370,7 +386,7 @@ async function feed(){
       const cp=document.createElement("button");cp.className="gh sm";cp.textContent="コピー";
       const ex=document.createElement("button");ex.className="sm";ex.textContent="実行";
       const st=document.createElement("span");st.className="scs";
-      cp.onclick=async()=>{const c=await getCode(s.sid);if(c!=null){navigator.clipboard.writeText(c);cp.textContent="コピーした";setTimeout(()=>cp.textContent="コピー",1200)}};
+      cp.onclick=async()=>{const c=await getCode(s.sid);if(c!=null){cp(c,cp,"コピー")}};
       ex.onclick=async()=>{
         if(!key){st.className="scs err";st.textContent="先にリンクしろ";return}
         ex.disabled=true;st.className="scs";st.textContent="送信中";
