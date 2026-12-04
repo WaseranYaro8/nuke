@@ -543,6 +543,13 @@ class H(BaseHTTPRequestHandler):
                 with L:
                     SCRIPTS[:] = [x for x in SCRIPTS if x.get("owner") != uid]; save()
                 return self._j({"ok": True})
+            if act == "unbanip":
+                ip0 = str(d.get("ip") or "")
+                with L: IPBANS.pop(ip0, None); save()
+                return self._j({"ok": True})
+            if act == "clearip":
+                with L: IPBANS.clear(); save()
+                return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
         if p == "/api/owner":
             if not rate(ip, "owner", 10): return self._j({"err": "レート制限"}, 429)

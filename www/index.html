@@ -177,12 +177,12 @@ select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef
  <div class="card" id="admDetail" style="display:none">
   <div class="nm" id="admName"></div>
   <div class="sub" id="admInfo"></div>
-  <div class="row" style="margin-top:10px"><select id="admHours"><option value="1">1時間</option><option value="24" selected>1日</option><option value="168">7日</option></select></div>
+  <div class="row" style="margin-top:10px"><input id="admIp" placeholder="IP手動指定" style="flex:1"><select id="admHours"><option value="1">1時間</option><option value="24" selected>1日</option><option value="168">7日</option></select></div>
   <div class="row" style="margin-top:8px">
    <button id="admIpban" class="gh sm">🌐 IP ban</button>
    <button id="admTimeout" class="gh sm">⏱ タイムアウト</button>
    <button id="admUntimeout" class="gh sm">🔓 停止解除</button>
-   <button id="admUnip" class="gh sm">🌐 IP解除</button>
+   <button id="admUnip" class="gh sm">🌐 IP解除</button><button id="admClearIp" class="gh sm">🧹 IP全解除</button>
    <button id="admUnbanUser" class="gh sm">🔓 この人のIP全解除</button>
    <button id="admRevoke" class="gh sm">⛔ キー失効</button>
    <button id="admDelposts" class="gh sm dl">🗑 投稿削除</button>
@@ -200,6 +200,7 @@ let key=localStorage.getItem("nuke_key")||"";
 let me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null,recovering=false;
 const ls=()=>"getgenv().NukeKey = \""+key+"\"\nloadstring(game:HttpGet(\""+location.origin+"/client.lua\"))()";
 function pubname(){return localStorage.getItem("nuke_pubname")||""}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function cpFallback(text,done){var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){}document.body.removeChild(ta);}
 function cp(text,btn,label){var done=function(){btn.textContent="コピーした";setTimeout(function(){btn.textContent=label;},1200);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done).catch(function(){cpFallback(text,done);});}else{cpFallback(text,done);}}
 function fillCard(p,d){$(p+"av").src=d.icon||"";$(p+"dn").textContent=d.display;$(p+"un").textContent="@"+d.name;$(p+"idn").textContent="ID: "+d.id;}
@@ -535,7 +536,7 @@ async function loadPlayers(){
   const box=$("admList");box.innerHTML='<div class="empty">読込中</div>';
   try{
     const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=players");const d=await r.json();
-    if(!r.ok){box.innerHTML='<div class="empty err">'+(d.err||"失敗")+'</div>';return}
+    if(!r.ok){box.innerHTML='<div class="empty err">'+esc(d.err||"失敗")+'</div>';return}
     admPlayers=d.players||[];admIpBans=d.ipbans||{};renderPlayers();renderIpBans();
   }catch(e){box.innerHTML='<div class="empty err">通信失敗</div>'}
 }
@@ -573,7 +574,7 @@ function selectPlayer(p){
     "📦 投稿: "+p.posts,
     "⏱ 公開停止: "+(p.pub>Date.now()/1000?new Date(p.pub*1000).toLocaleString("ja-JP"):"無し")
   ];
-  $("admInfo").innerHTML=lines.map(x=>"<div>"+x+"</div>").join("");
+  $("admInfo").innerHTML=lines.map(x=>"<div>"+esc(x)+"</div>").join("");
   $("admActMsg").textContent="";
   $("admDetail").scrollIntoView({behavior:"smooth",block:"center"});
 }
@@ -601,10 +602,11 @@ function renderIpBans(){
 }
 $("admUnbanUser").onclick=()=>{if(admSel)admAct("unbanuser",{id:admSel.id})};
 $("admRefresh").onclick=loadPlayers;
-$("admIpban").onclick=()=>{if(admSel&&admSel.ip)admAct("ipban",{ip:admSel.ip,hours:+$("admHours").value})};
+$("admIpban").onclick=()=>{const ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("ipban",{ip:ip,hours:+$("admHours").value})};
 $("admTimeout").onclick=()=>{if(admSel)admAct("timeout",{id:admSel.id,hours:+$("admHours").value})};
 $("admUntimeout").onclick=()=>{if(admSel)admAct("untimeout",{id:admSel.id})};
-$("admUnip").onclick=()=>{if(admSel&&admSel.ip)admAct("unbanip",{ip:admSel.ip})};
+$("admUnip").onclick=()=>{const ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("unbanip",{ip:ip})};
+$("admClearIp").onclick=()=>{if(confirm("IP banを全解除?"))admAct("clearip")};
 $("admRevoke").onclick=()=>{if(admSel&&confirm("キーを失効させる?"))admAct("revoke",{id:admSel.id})};
 $("admDelposts").onclick=()=>{if(admSel&&confirm("この人の投稿を全削除?"))admAct("delposts",{id:admSel.id})};
 let aid=localStorage.getItem("nuke_aid");
