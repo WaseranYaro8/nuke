@@ -116,7 +116,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
    <div class="snip" id="autoSnip"></div>
    <div class="row" style="margin-top:8px"><button id="autoCp" class="sm">Auto Run用コピー</button></div>
   </div>
-  <div class="row" id="ownerRow" style="margin-top:10px"><input id="ownerKey" type="password" placeholder="ADMIN_KEYでオーナー宣言"><button id="ownerClaim" class="gh sm">オーナー宣言</button><span class="msg" id="ownerMsg"></span></div>
+  <div class="row" id="ownerRow" style="margin-top:10px"><button id="ownerClaim" class="gh sm">オーナー宣言</button><span class="msg" id="ownerMsg"></span></div>
  </div>
  <textarea id="code" placeholder="-- Luaを貼る" spellcheck="false"></textarea>
  <div class="row" style="margin-top:10px"><button id="send">実行</button><button id="doneEdit" class="gh">編集完了</button><button id="editCancel" class="gh sm">やめる</button><span class="msg" id="st"></span></div>
@@ -155,10 +155,18 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
  <div class="use"><h3>6. オーナー</h3><ul><li>ADMIN_KEYでオーナー宣言（個人タブの欄）</li><li>オーナーは他人の投稿を編集・削除できる</li><li>オーナーは公開停止されない</li></ul></div>
  <div class="use"><h3>7. キー管理</h3><ul><li>再発行 = 新しいキー（現在のキーが必要）</li><li>キー削除 = この端末からキーを消す</li><li>リロードしてもキー・ID・セーブは保持</li></ul></div>
  <div class="use"><h3>8. 困った時</h3><ul><li>リンクされない → Executorでスニペット再実行</li><li>公開利用停止 → 個人タブは使える。管理者に連絡</li><li>サイトが重い → 少々待てば自動復旧</li></ul></div>
- <div class="use" id="ownerUse"><h3>9. オーナー宣言 / 管理</h3>
-  <div class="row"><input id="ownerKey2" type="password" placeholder="ADMIN_KEY"><button id="ownerClaim2" class="gh sm">オーナー宣言</button></div>
-  <div class="msg" id="ownerMsg2"></div>
-  <div class="note">オーナーは公開停止免除＋他人の投稿編集/削除。ADMIN_KEYはRenderのEnvironmentで設定。秘密にすること。</div>
+ <div class="use" id="ownerUse"><h3>9. オーナー / 管理</h3>
+  <div id="ownerClaimBox">
+   <div class="row"><button id="ownerClaim2" class="gh sm">オーナー宣言（初回のみ・キーで確定）</button></div>
+   <div class="msg" id="ownerMsg2"></div>
+   <div class="note">最初に宣言した人がオーナー。公開停止免除＋他人の投稿編集/削除。Renderの設定は不要。</div>
+  </div>
+  <div id="ownerAdminBox" style="display:none">
+   <div class="row"><button id="ajRejects" class="gh sm">拒否ログ</button><button id="ajBlocks" class="gh sm">公開停止一覧</button><button id="ajClear" class="gh sm">全停止解除</button></div>
+   <div class="row" style="margin-top:8px"><input id="unbanId" placeholder="解除するRoblox ID"><button id="ajUnban" class="gh sm">停止解除</button></div>
+   <pre class="snip" id="adminOut" style="max-height:220px;overflow:auto"></pre>
+  </div>
+  <div class="note">永続化（セーブ/公開の保持）には Render → nuke → Environment（Groupsではない）に GITHUB_TOKEN = GitHub PAT が必要。</div>
  </div>
 </div>
 </main>
@@ -234,7 +242,8 @@ async function dash(){
     fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
     $("ownerRow").style.display=me.owner?"none":"flex";
     $("ownerBadge").style.display=me.owner?"inline":"none";
-    $("ownerUse").style.display=me.owner?"none":"block";
+    $("ownerClaimBox").style.display=me.owner?"none":"block";
+    $("ownerAdminBox").style.display=me.owner?"block":"none";
     $("pubBlockNote").style.display=me.pubblocked?"block":"none";
     $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
     if($("vPer").style.display!=="none")loadSaves();
@@ -272,19 +281,30 @@ $("autoSw").onchange=()=>{localStorage.setItem("nuke_auto",$("autoSw").checked?"
 $("autoCp").onclick=()=>cp($("autoSnip").textContent,$("autoCp"),"Auto Run用コピー");
 syncAuto();
 async function claimOwner(inp,msg){
-  const ak=inp.value.trim();
-  if(!ak){msg.className="msg err";msg.textContent="ADMIN_KEYを入れろ";return}
   msg.className="msg";msg.textContent="確認中";
   try{
-    const r=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,admin:ak})});
+    const r=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,admin:inp?inp.value.trim():undefined})});
     const d=await r.json();
     if(!r.ok){msg.className="msg err";msg.textContent=d.err||"失敗";return}
-    inp.value="";msg.className="msg ok";msg.textContent="オーナーになった";
+    if(inp)inp.value="";
+    msg.className="msg ok";msg.textContent="オーナーになった";
     dash();
   }catch(e){msg.className="msg err";msg.textContent="通信失敗"}
 }
-$("ownerClaim").onclick=()=>claimOwner($("ownerKey"),$("ownerMsg"));
-$("ownerClaim2").onclick=()=>claimOwner($("ownerKey2"),$("ownerMsg2"));
+$("ownerClaim").onclick=()=>claimOwner(null,$("ownerMsg"));
+$("ownerClaim2").onclick=()=>claimOwner(null,$("ownerMsg2"));
+async function adminGet(act){
+  const out=$("adminOut");out.textContent="読込中";
+  try{const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act="+act);const d=await r.json();out.textContent=JSON.stringify(d,null,1);}catch(e){out.textContent="通信失敗"}
+}
+async function adminPost(act,extra){
+  const out=$("adminOut");out.textContent="実行中";
+  try{const r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))});const d=await r.json();out.textContent=JSON.stringify(d,null,1);}catch(e){out.textContent="通信失敗"}
+}
+$("ajRejects").onclick=()=>adminGet("rejects");
+$("ajBlocks").onclick=()=>adminGet("pubblock");
+$("ajClear").onclick=()=>{if(confirm("全公開停止を解除?"))adminPost("clearpub")};
+$("ajUnban").onclick=()=>{const id=parseInt($("unbanId").value,10);if(!id)return;adminPost("unbanpub",{id:id})};
 function enterEdit(e){
   editingId=e.id;
   $("code").value=e.code;

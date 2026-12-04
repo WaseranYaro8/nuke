@@ -254,6 +254,11 @@ def moderate(title, name, code):
     if sc >= 2: return True, "spam", "reject"
     return False, "", ""
 
+def _admin_ok(ak):
+    if ADMIN_KEY and ak == ADMIN_KEY: return True
+    if OWNER_ID is not None and ak and ak == BYID.get(OWNER_ID): return True
+    return False
+
 def is_owner(uid):
     return OWNER_ID is not None and uid == OWNER_ID
 
@@ -391,8 +396,7 @@ class H(BaseHTTPRequestHandler):
             with L: lst = SAVES.get(str(v["id"]), [])
             self._j({"saves": lst})
         elif p == "/api/admin":
-            if not ADMIN_KEY: return self._j({"err": "ADMIN_KEY未設定"}, 403)
-            if q.get("key", [""])[0] != ADMIN_KEY: return self._j({"err": "ADMIN_KEYが違う"}, 403)
+            if not _admin_ok(q.get("key", [""])[0]): return self._j({"err": "オーナーキーかADMIN_KEYが必要"}, 403)
             act = q.get("act", [""])[0]
             with L:
                 if act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID})
@@ -408,8 +412,7 @@ class H(BaseHTTPRequestHandler):
         try: d = self._body()
         except Exception: return self._j({"err": "bad body"}, 400)
         if p == "/api/admin":
-            if not ADMIN_KEY: return self._j({"err": "ADMIN_KEY未設定"}, 403)
-            if str(d.get("key") or "") != ADMIN_KEY: return self._j({"err": "ADMIN_KEYが違う"}, 403)
+            if not _admin_ok(str(d.get("key") or "")): return self._j({"err": "オーナーキーかADMIN_KEYが必要"}, 403)
             act = str(d.get("act") or "")
             if act == "unbanpub":
                 try: uid = int(d.get("id"))
@@ -421,12 +424,12 @@ class H(BaseHTTPRequestHandler):
                 return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
         if p == "/api/owner":
-            if not ADMIN_KEY: return self._j({"err": "ADMIN_KEY未設定: RenderのEnvironmentに追加して再デプロイ"}, 403)
-            if str(d.get("admin") or "") != ADMIN_KEY: return self._j({"err": "ADMIN_KEYが違う"}, 403)
             with L: v = KEYS.get(str(d.get("key") or ""))
             if not v: return self._j({"err": "キーが違う"}, 404)
-            with L: OWNER_ID = v["id"]; save()
-            return self._j({"ok": True, "owner": OWNER_ID})
+            if OWNER_ID is None or (ADMIN_KEY and str(d.get("admin") or "") == ADMIN_KEY):
+                with L: OWNER_ID = v["id"]; save()
+                return self._j({"ok": True, "owner": OWNER_ID})
+            return self._j({"err": "オーナー設定済み（変更はADMIN_KEY必要）"}, 403)
         if p == "/api/key":
             if not rate(ip, "key", 20): return self._j({"err": "レート制限"}, 429)
             try: uid = int(d.get("id"))
