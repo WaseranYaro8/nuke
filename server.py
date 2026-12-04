@@ -154,9 +154,17 @@ def norm(t):
     t = ZERO.sub("", t or "").lower().translate(LEET)
     return re.sub(r"[\s\W_]+", "", t, flags=re.UNICODE)
 
+JP = r"[ぁ-んァ-ン一-龯]"
 def _hits(t, words):
     n = norm(t)
-    return [w for w in words if w in n]
+    out = []
+    for w in words:
+        if re.search(JP, w):
+            if re.search(r"(?<!" + JP + r")" + re.escape(w) + r"(?!" + JP + r")", n):
+                out.append(w)
+        elif w in n:
+            out.append(w)
+    return out
 
 def _spam_score(t):
     s = 0
@@ -165,7 +173,7 @@ def _spam_score(t):
         toks = re.findall(r"\S+", t)
         if toks and Counter(toks).most_common(1)[0][1] >= max(4, len(toks) * 0.6): s += 2
     letters = re.sub(r"[^a-zA-Z]", "", t)
-    if letters and sum(1 for ch in letters if ch.isupper()) / len(letters) > 0.8 and len(letters) > 10: s += 1
+    if letters and len(letters) > 20 and sum(1 for ch in letters if ch.isupper()) / len(letters) > 0.8: s += 1
     if t and len(re.sub(r"[a-zA-Z0-9ぁ-んァ-ン一-龯\s]", "", t)) / max(1, len(t)) > 0.6: s += 1
     return s
 
@@ -174,10 +182,10 @@ def moderate(title, name, code):
     hate = _hits(text, HATE) + _hits(code or "", HATE)
     if hate: return True, "hate", "perm"
     ins = _hits(text, INSULT)
-    if len(ins) >= 2: return True, "insult", "perm"
-    if ins: return True, "insult", "temp"
+    if len(ins) >= 2: return True, "insult", "temp"
+    if ins: return True, "insult", "reject"
     sc = _spam_score(title or "") + _spam_score(name or "")
-    if LINKRE.search(text): sc += 2
+    if LINKRE.search(text): sc += 1
     if code:
         if lua_coherence(code):
             if re.search(r"(.)\1{199,}", code): sc += 2
@@ -186,31 +194,18 @@ def moderate(title, name, code):
             lines = [l.strip() for l in code.splitlines() if len(l.strip()) >= 8 and re.search(r"[a-zA-Zぁ-んァ-ン一-龯]", l)]
             if len(lines) >= 6 and Counter(lines).most_common(1)[0][1] >= max(5, len(lines) * 0.7): sc += 2
             if len(code) > 40 and not re.search(r"[A-Za-z]", code): sc += 2
-    if sc >= 3: return True, "spam", "perm"
-    if sc >= 2: return True, "spam", "temp"
+    if sc >= 4: return True, "spam", "perm"
+    if sc >= 3: return True, "spam", "temp"
+    if sc >= 2: return True, "spam", "reject"
     return False, "", ""
 
 def _strip_lua(code):
-    out = []; i = 0; n = len(code)
-    while i < n:
-        if code.startswith("--", i):
-            if code.startswith("--[[", i):
-                j = code.find("]]", i + 4); i = n if j < 0 else j + 2
-            else:
-                j = code.find("\n", i); i = n if j < 0 else j
-            out.append(" ")
-        elif code[i] in "\"'":
-            q = code[i]; i += 1
-            while i < n:
-                if code[i] == "\\": i += 2; continue
-                if code[i] == q: i += 1; break
-                i += 1
-            out.append(" ")
-        elif code.startswith("[[", i):
-            j = code.find("]]", i + 2); i = n if j < 0 else j + 2; out.append(" ")
-        else:
-            out.append(code[i]); i += 1
-    return "".join(out)
+    code = re.sub(r"--\[(=*)\[.*?\]\1\]", " ", code, flags=re.S)
+    code = re.sub(r"--[^\n]*", " ", code)
+    code = re.sub(r"\[(=*)\[.*?\]\1\]", " ", code, flags=re.S)
+    code = re.sub(r'"(?:\\.|[^"\\])*"', '""', code, flags=re.S)
+    code = re.sub(r"'(?:\\.|[^'\\])*'", "''", code, flags=re.S)
+    return code
 
 LUA_KW = re.compile(r"\b(local|function|end|if|then|else|elseif|for|while|do|repeat|until|return|break|and|or|not|nil|true|false|in)\b")
 
@@ -498,6 +493,11 @@ class H(BaseHTTPRequestHandler):
                 if ai_verdict(title, author, code) == "OK":
                     flag = False
             if flag:
+                if sev == "reject":
+                    if count("u%d" % uid, "offend", 3600) >= 3:
+                        ban(uid, reason, "temp")
+                        return self._j({"err": "利用停止: 規約違反の繰り返し", "banned": True}, 403)
+                    return self._j({"err": "投稿拒否: 規約違反 (" + reason + ")"}, 400)
                 ban(uid, reason, sev)
                 if count(ip, "flag", 600) >= 3: ip_ban(ip, 3600)
                 return self._j({"err": "利用停止: 規約違反 (" + reason + ")", "banned": True}, 403)
@@ -597,15 +597,15 @@ def watchdog():
                 with L:
                     bad = []
                     for sc0 in SCRIPTS:
-                        f0, r0, _ = moderate(sc0["title"], sc0["author"], sc0["code"])
+                        f0, r0, sv0 = moderate(sc0["title"], sc0["author"], sc0["code"])
                         if f0 and r0 == "spam" and lua_coherence(sc0["code"]):
                             if ai_verdict(sc0["title"], sc0["author"], sc0["code"]) == "OK":
                                 f0 = False
-                        if f0: bad.append(sc0)
-                    for s in bad:
+                        if f0: bad.append((sc0, sv0))
+                    for s, sv in bad:
                         SCRIPTS.remove(s)
                         o = s.get("owner")
-                        if o: BANS[o] = {"until": 0, "reason": "sweep", "t": now}
+                        if o and sv != "reject": BANS[o] = {"until": 0, "reason": "sweep", "t": now}
                     groups = defaultdict(list)
                     for s in SCRIPTS:
                         groups[hashlib.sha1(s["code"].encode()).hexdigest()].append(s)
