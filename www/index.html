@@ -108,9 +108,9 @@ select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef
 <main>
 <div id="vPer">
  <div class="card" style="margin-top:0">
-  <div class="top"><img id="dav" alt=""><div><div class="nm" id="ddn"></div><div class="sub" id="dun"></div><div class="sub" id="didn"></div><div class="sub"><span class="dot" id="dot"></span><span id="onst"></span><span class="sub" id="ownerBadge" style="display:none;margin-left:8px">OWNER</span></div></div></div>
+  <div class="top"><img id="dav" alt=""><div><div class="nm" id="ddn"></div><div class="sub" id="dun"></div><div class="sub" id="didn"></div><div class="sub"><span class="dot" id="dot"></span><span id="onst"></span><span class="sub" id="ownerBadge" style="display:none;margin-left:8px">OWNER</span></div><div class="sub" id="keyLine" style="margin-top:4px"></div></div></div>
   <div class="snip" id="snip"></div>
-  <div class="row" style="margin-top:10px"><button id="snipCp" class="sm">コピー</button><button id="regen" class="gh sm">再発行</button><button id="out" class="gh sm">キー削除</button><label class="sw"><input type="checkbox" id="autoSw"><span></span>オート起動</label></div>
+  <div class="row" style="margin-top:10px"><button id="snipCp" class="sm">コピー</button><button id="keyCp" class="gh sm">キーコピー</button><button id="regen" class="gh sm">再発行</button><button id="out" class="gh sm">キー削除</button><label class="sw"><input type="checkbox" id="autoSw"><span></span>オート起動</label></div>
   <div id="autoBox">
    <div class="note">このスニペットをExecutorのAuto Run/Startupに1回貼れば、以後Roblox起動時に自動でリンク。キーはそのまま。再発行は手動でのみ。</div>
    <div class="snip" id="autoSnip"></div>
@@ -197,7 +197,7 @@ select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef
 <script>
 const $=i=>document.getElementById(i);
 let key=localStorage.getItem("nuke_key")||"";
-let me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null;
+let me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null,recovering=false;
 const ls=()=>"getgenv().NukeKey = \""+key+"\"\nloadstring(game:HttpGet(\""+location.origin+"/client.lua\"))()";
 function pubname(){return localStorage.getItem("nuke_pubname")||""}
 function cpFallback(text,done){var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){}document.body.removeChild(ta);}
@@ -258,15 +258,29 @@ $("haveBtn").onclick=async()=>{
 };
 $("out").onclick=()=>{localStorage.removeItem("nuke_key");key="";me=null;$("code").value="";exitEdit();showGate(false)};
 $("snipCp").onclick=()=>cp(ls(),$("snipCp"),"コピー");
+$("keyCp").onclick=()=>cp(key,$("keyCp"),"キーコピー");
 async function dash(){
   if(!key){showGate();return}
   try{
     const r=await fetch("/api/status?key="+encodeURIComponent(key));
-    if(!r.ok){me=null;showGate();return}
+    if(!r.ok){
+      const sid=localStorage.getItem("nuke_id"),adm=localStorage.getItem("nuke_admin");
+      if(sid&&adm&&!recovering){
+        recovering=true;
+        try{
+          const rr=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:+sid,admin:adm})});
+          const dd=await rr.json();
+          if(rr.ok){key=dd.key;localStorage.setItem("nuke_key",key);recovering=false;return dash();}
+        }catch(e){}
+        recovering=false;
+      }
+      me=null;showGate();return
+    }
     me=await r.json();localStorage.setItem("nuke_id",String(me.id));
     $("gate").style.display="none";$("app").style.display="block";
     fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
     $("ownerBadge").style.display=me.owner?"inline":"none";
+    $("keyLine").textContent="キー: "+key;
     $("tabAdm").style.display=me.owner?"block":"none";
     if(!me.owner&&$("vAdm").style.display!=="none")tab("per");
     $("ownerCard").style.display=me.owner?"block":"none";
@@ -319,6 +333,7 @@ async function claimOwner(){
     const r=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,admin:code})});
     const d=await r.json();
     if(!r.ok){msg.className="msg err";msg.textContent=d.err||"失敗";return}
+    localStorage.setItem("nuke_admin",code);
     inp.value="";msg.className="msg ok";msg.textContent="オーナーになった";
     dash();
   }catch(e){msg.className="msg err";msg.textContent="通信失敗"}

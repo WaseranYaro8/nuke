@@ -559,7 +559,10 @@ class H(BaseHTTPRequestHandler):
             except (TypeError, ValueError): return self._j({"err": "id不正"}, 400)
             if not 0 < uid < 10**12: return self._j({"err": "id不正"}, 400)
             with L: oldk = BYID.get(uid)
-            if oldk and str(d.get("key") or "") != oldk:
+            admin_ok = bool(ADMIN_KEY) and str(d.get("admin") or "") == ADMIN_KEY
+            if uid == OWNER_ID and not admin_ok and str(d.get("key") or "") != oldk:
+                return self._j({"err": "オーナーは管理コードか現在のキーが必要"}, 403)
+            if oldk and str(d.get("key") or "") != oldk and not (uid == OWNER_ID and admin_ok):
                 return self._j({"err": "キーが必要: 現在のキーで再発行か「キーを持ってる」で参加"}, 403)
             regen = bool(d.get("regen"))
             try: info = resolve(str(uid))
