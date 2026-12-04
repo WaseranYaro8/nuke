@@ -340,7 +340,7 @@ function setOn(on){
   $("dot").className="dot"+(on?" on":"");$("onst").textContent=on?"リンク中":"未リンク";
   $("sdot").className="dot"+(on?" on":"");$("sonst").textContent=on?"リンク中":"未リンク";
 }
-function showGate(){$("gate").style.display="block";$("app").style.display="none";var id=localStorage.getItem("nuke_id");if(id&&!$("q").value)$("q").value=id;}
+function showGate(auto){$("gate").style.display="block";$("app").style.display="none";var id=localStorage.getItem("nuke_id");if(id&&!$("q").value){$("q").value=id;if(auto!==false)openUser();}}
 function tab(w){
   $("vPer").style.display=w==="per"?"block":"none";
   $("vPub").style.display=w==="pub"?"block":"none";
@@ -357,7 +357,7 @@ async function openUser(){
     const r=await fetch("/api/user?q="+encodeURIComponent(q));const d=await r.json();
     if(!r.ok){$("qst").textContent=d.err||"取得失敗";return}
     prev=d;
-    fillCard("p",d);
+    fillCard("p",d);localStorage.setItem("nuke_id",String(d.id));
     $("prev").style.display="block";
   }catch(e){$("qst").textContent="取得失敗"}
 }
@@ -385,7 +385,7 @@ $("haveBtn").onclick=async()=>{
     key=k;localStorage.setItem("nuke_key",key);await dash();
   }catch(e){$("qst").textContent="通信失敗"}
 };
-$("out").onclick=()=>{localStorage.removeItem("nuke_key");key="";me=null;$("code").value="";showGate()};
+$("out").onclick=()=>{localStorage.removeItem("nuke_key");key="";me=null;$("code").value="";showGate(false)};
 $("autoSw").checked=localStorage.getItem("nuke_auto")==="1";
 function syncAuto(){$("autoBox").style.display=$("autoSw").checked?"block":"none";if($("autoSw").checked&&me)$("autoSnip").textContent=ls();}
 $("autoSw").onchange=()=>{localStorage.setItem("nuke_auto",$("autoSw").checked?"1":"0");syncAuto();};
