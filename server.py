@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import json, os, re, secrets, shutil, threading, time, urllib.parse, urllib.request, hashlib
+import base64
 from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -25,8 +26,9 @@ OWNER_ID = None
 REJECT_LOG = []
 DIRTY = [False]
 GIST_TOKEN = os.environ.get("GITHUB_TOKEN", "")
-GIST_ID = os.environ.get("GIST_ID", "")
-GIST_DESC = "nuke-db"
+GH_OWNER = None
+GH_SHA = None
+GH_REPO = "nuke-db"
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
 
 LUA = r"""-- NUKE / ワセ・ヌケ
@@ -75,51 +77,67 @@ task.spawn(function()
 end)
 """
 
-def _greq(method, url, payload=None):
+def _ghreq(method, url, payload=None):
     data = json.dumps(payload).encode() if payload is not None else None
     r = urllib.request.Request(url, data=data, method=method,
         headers={"User-Agent": "nuke", "Authorization": "token " + GIST_TOKEN,
                  "Content-Type": "application/json", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(r, timeout=15) as x:
+    with urllib.request.urlopen(r, timeout=20) as x:
         return json.loads(x.read().decode())
 
-def _gid():
-    global GIST_ID
-    if GIST_ID or not GIST_TOKEN: return GIST_ID
+def _ghrepo():
+    global GH_OWNER
+    if not GIST_TOKEN: return None
+    if GH_OWNER: return GH_OWNER
     try:
-        for g in _greq("GET", "https://api.github.com/gists?per_page=100"):
-            if g.get("description") == GIST_DESC:
-                GIST_ID = g["id"]; return GIST_ID
-        r = _greq("POST", "https://api.github.com/gists",
-                  {"description": GIST_DESC, "public": False, "files": {"db.json": {"content": "{}"}}})
-        GIST_ID = r["id"]
-    except Exception: pass
-    return GIST_ID
+        GH_OWNER = _ghreq("GET", "https://api.github.com/user")["login"]
+    except Exception:
+        return None
+    try:
+        _ghreq("GET", "https://api.github.com/repos/%s/%s" % (GH_OWNER, GH_REPO))
+    except Exception:
+        try:
+            _ghreq("POST", "https://api.github.com/user/repos", {"name": GH_REPO, "private": True, "auto_init": True})
+        except Exception:
+            return None
+    return GH_OWNER
 
-def gist_load():
-    gid = _gid()
-    if not gid: return None
+def db_load():
+    global GH_SHA
+    own = _ghrepo()
+    if not own: return None
     try:
-        g = _greq("GET", "https://api.github.com/gists/" + gid)
-        f = g.get("files", {}).get("db.json")
-        if f and f.get("content"): return json.loads(f["content"])
-    except Exception: pass
-    return None
+        f = _ghreq("GET", "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO))
+        GH_SHA = f.get("sha")
+        return json.loads(base64.b64decode(f["content"]).decode())
+    except Exception:
+        return None
 
-def gist_save(data):
-    gid = _gid()
-    if not gid: return
+def db_save(data):
+    global GH_SHA
+    own = _ghrepo()
+    if not own: return
+    url = "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO)
+    body = {"message": "nuke db", "content": base64.b64encode(json.dumps(data).encode()).decode()}
+    if GH_SHA: body["sha"] = GH_SHA
     try:
-        _greq("PATCH", "https://api.github.com/gists/" + gid,
-              {"files": {"db.json": {"content": json.dumps(data)}}})
-    except Exception: pass
+        r = _ghreq("PUT", url, body)
+        GH_SHA = r["content"]["sha"]
+    except Exception:
+        try:
+            f = _ghreq("GET", url)
+            body["sha"] = f.get("sha")
+            r = _ghreq("PUT", url, body)
+            GH_SHA = r["content"]["sha"]
+        except Exception:
+            GH_SHA = None
 
 def snapshot():
     return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "saves": SAVES, "pubblock": PUBBLOCK, "owner": OWNER_ID}
 
 def load():
     global KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, OWNER_ID, Q
-    d = gist_load()
+    d = db_load()
     if d is None:
         try:
             with open(DB) as f: d = json.load(f)
@@ -569,13 +587,15 @@ class H(BaseHTTPRequestHandler):
 
 def watchdog():
     last = 0
+    lastflush = 0
     while True:
         time.sleep(2)
         try:
-            if DIRTY[0]:
+            if DIRTY[0] and time.time() - lastflush > 5:
                 DIRTY[0] = False
+                lastflush = time.time()
                 with L: data = snapshot()
-                gist_save(data)
+                db_save(data)
             now = time.time()
             if now - last > 30:
                 last = now
@@ -608,7 +628,7 @@ def watchdog():
                             bad = bad or ss
                     if bad: save()
                     if GIST_TOKEN and not SCRIPTS:
-                        g = gist_load()
+                        g = db_load()
                         if g and g.get("scripts"):
                             SCRIPTS.extend(g["scripts"]); save()
         except Exception:
