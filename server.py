@@ -2,8 +2,8 @@
 import json, os, re, secrets, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = 8790
-WWW = os.path.expanduser("~/nuke/www")
-DB = os.path.expanduser("~/.nuke/db.json")
+WWW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "www")
+DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "db.json")
 TTL, ONLINE = 120, 15
 MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS = 5, 200000, 100000, 300
 L = threading.Lock()
