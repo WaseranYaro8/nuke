@@ -319,6 +319,7 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;bac
    <h2>スクリプト</h2>
    <div id="feed"><div class="empty">まだ無い</div></div>
    <div class="note">実行は自分のリンク先にだけ届く。自分の投稿は削除できる。</div>
+   <div class="note">ルール: スパム・悪口・荒らしは自動検知で削除＋利用停止。使い方: ID→キー発行→Executorで実行。</div>
   </div>
  </div>
 </div>
@@ -397,7 +398,7 @@ async function dash(){
   if(!key){showGate();return}
   try{
     const r=await fetch("/api/status?key="+encodeURIComponent(key));
-    if(!r.ok){key="";me=null;showGate();return}
+    if(!r.ok){if(r.status===403){$("qst").textContent="利用停止: 規約違反";}key="";me=null;showGate();return}
     me=await r.json();localStorage.setItem("nuke_id",String(me.id));
     $("gate").style.display="none";$("app").style.display="block";
     fillCard("d",me);fillCard("s",me);setOn(me.online);

@@ -1,25 +1,32 @@
 #!/usr/bin/env python3
-import json, os, re, shutil, secrets, threading, time, urllib.parse, urllib.request
+import json, os, re, secrets, shutil, threading, time, urllib.parse, urllib.request, hashlib
+from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-PORT = 8790
-WWW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "www")
-_base = os.path.dirname(os.path.abspath(__file__))
+
+PORT = int(os.environ.get("PORT", "8790"))
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+WWW = os.path.join(BASE_DIR, "www")
 _pd = "/opt/data"
 if os.path.isdir(_pd):
     DB = os.path.join(_pd, "db.json")
-    _legacy = os.path.join(_base, "db.json")
-    if not os.path.exists(DB) and os.path.exists(_legacy):
-        try:
-            shutil.move(_legacy, DB)
-        except OSError:
-            pass
+    _leg = os.path.join(BASE_DIR, "db.json")
+    if not os.path.exists(DB) and os.path.exists(_leg):
+        try: shutil.move(_leg, DB)
+        except OSError: pass
 else:
-    DB = os.path.join(_base, "db.json")
+    DB = os.path.join(BASE_DIR, "db.json")
+
 TTL, ONLINE = 120, 15
-MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS = 5, 200000, 100000, 300
+MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS = 5, 200000, 100000, 1000
 L = threading.Lock()
-KEYS, BYID, SCRIPTS = {}, {}, []
+KEYS, BYID, SCRIPTS, BANS = {}, {}, [], {}
 Q, SEEN, REP, UC, RL = {}, {}, {}, {}, {}
+DIRTY = [False]
+GIST_TOKEN = os.environ.get("GITHUB_TOKEN", "")
+GIST_ID = os.environ.get("GIST_ID", "")
+GIST_DESC = "nuke-db"
+ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
+
 LUA = r"""-- NUKE / ワセ・ヌケ
 local BASE = "__BASE__"
 local key = (getgenv and getgenv().NukeKey) or NukeKey
@@ -65,132 +72,211 @@ task.spawn(function()
     end
 end)
 """
-def load():
-    global KEYS, BYID, SCRIPTS, Q
+
+def _greq(method, url, payload=None):
+    data = json.dumps(payload).encode() if payload is not None else None
+    r = urllib.request.Request(url, data=data, method=method,
+        headers={"User-Agent": "nuke", "Authorization": "token " + GIST_TOKEN,
+                 "Content-Type": "application/json", "Accept": "application/vnd.github+json"})
+    with urllib.request.urlopen(r, timeout=15) as x:
+        return json.loads(x.read().decode())
+
+def _gid():
+    global GIST_ID
+    if GIST_ID or not GIST_TOKEN: return GIST_ID
     try:
-        with open(DB) as f:
-            d = json.load(f)
-        KEYS = d.get("keys", {})
-        SCRIPTS = d.get("scripts", [])
-        BYID = {v["id"]: k for k, v in KEYS.items()}
-        now = time.time()
-        Q = {k: [(t, c) for t, c in v if now - t < TTL]
-             for k, v in d.get("queue", {}).items() if k in KEYS}
-    except Exception:
-        pass
+        for g in _greq("GET", "https://api.github.com/gists?per_page=100"):
+            if g.get("description") == GIST_DESC:
+                GIST_ID = g["id"]; return GIST_ID
+        r = _greq("POST", "https://api.github.com/gists",
+                  {"description": GIST_DESC, "public": False, "files": {"db.json": {"content": "{}"}}})
+        GIST_ID = r["id"]
+    except Exception: pass
+    return GIST_ID
+
+def gist_load():
+    gid = _gid()
+    if not gid: return None
+    try:
+        g = _greq("GET", "https://api.github.com/gists/" + gid)
+        f = g.get("files", {}).get("db.json")
+        if f and f.get("content"): return json.loads(f["content"])
+    except Exception: pass
+    return None
+
+def gist_save(data):
+    gid = _gid()
+    if not gid: return
+    try:
+        _greq("PATCH", "https://api.github.com/gists/" + gid,
+              {"files": {"db.json": {"content": json.dumps(data)}}})
+    except Exception: pass
+
+def load():
+    global KEYS, BYID, SCRIPTS, BANS, Q
+    d = gist_load()
+    if d is None:
+        try:
+            with open(DB) as f: d = json.load(f)
+        except Exception: d = {}
+    KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); BANS = d.get("bans", {})
+    BYID = {v["id"]: k for k, v in KEYS.items()}
+    now = time.time()
+    Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in d.get("queue", {}).items() if k in KEYS}
+
 def save():
     os.makedirs(os.path.dirname(DB), exist_ok=True)
+    data = {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "bans": BANS}
     tmp = DB + ".tmp"
-    with open(tmp, "w") as f:
-        json.dump({"keys": KEYS, "scripts": SCRIPTS, "queue": Q}, f)
+    with open(tmp, "w") as f: json.dump(data, f)
     os.replace(tmp, DB)
+    DIRTY[0] = True
+
+HATE = ["nigger","nigga","faggot","kys","kill yourself","kill urself","死ね","殺す","氏ね","シネ"]
+INSULT = ["fuck","shit","bitch","asshole","cunt","retard","whore","slut","bastard","dickhead",
+          "くそ","クソ","糞","きもい","キモい","きしょ","キショ","うざい","ウザい","ばか","バカ","あほ","アホ",
+          "ぶす","ブス","ださい","ダサい","くず","クズ","ゴミ","ごみ","カス","かす","ざこ","ザコ","雑魚",
+          "きえろ","消えろ","失せろ","うせろ","脳筋","無能","役立たず","くたばれ","クタバレ"]
+LINKRE = re.compile(r"(https?://|discord\.gg|\.gg/|t\.me/|bit\.ly|tinyurl)", re.I)
+RUN = r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{9,}"
+RUNLONG = r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{19,}"
+
+def _hits(t, words):
+    tl = t.lower()
+    return [w for w in words if w in tl]
+
+def _spam_score(t):
+    s = 0
+    if re.search(RUN, t): s += 2
+    if len(t) > 12:
+        toks = re.findall(r"\S+", t)
+        if toks and Counter(toks).most_common(1)[0][1] >= max(4, len(toks) * 0.6): s += 2
+    letters = re.sub(r"[^a-zA-Z]", "", t)
+    if letters and sum(1 for ch in letters if ch.isupper()) / len(letters) > 0.8 and len(letters) > 10: s += 1
+    return s
+
+def moderate(title, name, code):
+    text = (title or "") + " " + (name or "")
+    hate = _hits(text, HATE) + _hits(code or "", HATE)
+    if hate: return True, "hate", "perm"
+    ins = _hits(text, INSULT)
+    if len(ins) >= 2: return True, "insult", "perm"
+    if ins: return True, "insult", "temp"
+    sc = _spam_score(title or "") + _spam_score(name or "")
+    if LINKRE.search(text): sc += 2
+    if code:
+        if re.search(RUNLONG, code): sc += 2
+        lines = [l.strip() for l in code.splitlines() if len(l.strip()) >= 8 and re.search(r"[a-zA-Zぁ-んァ-ン一-龯]", l)]
+        if len(lines) >= 6 and Counter(lines).most_common(1)[0][1] >= max(5, len(lines) * 0.7): sc += 2
+    if sc >= 3: return True, "spam", "perm"
+    if sc >= 2: return True, "spam", "temp"
+    return False, "", ""
+
+def _banned(uid):
+    b = BANS.get(uid)
+    if not b: return False
+    u = b.get("until", 0)
+    return u == 0 or u > time.time()
+
+def banned(uid):
+    with L: return _banned(uid)
+
+def ban(uid, reason, sev):
+    with L:
+        prev = BANS.get(uid)
+        until = 0 if (sev == "perm" or (prev and prev.get("until", 0) > time.time())) else time.time() + 86400
+        BANS[uid] = {"until": until, "reason": reason, "t": time.time()}
+        save()
+
 def jreq(url, payload=None):
     data = json.dumps(payload).encode() if payload is not None else None
     r = urllib.request.Request(url, data=data, headers={"User-Agent": "Mozilla/5.0", "Content-Type": "application/json"})
     with urllib.request.urlopen(r, timeout=10) as x:
         return json.loads(x.read().decode())
+
 def resolve(q):
     q = q.strip()
-    if re.fullmatch(r"\d{1,12}", q):
-        uid = int(q)
+    if re.fullmatch(r"\d{1,12}", q): uid = int(q)
     else:
         d = jreq("https://users.roblox.com/v1/usernames/users", {"usernames": [q], "excludeBannedUsers": False})
-        if not d.get("data"):
-            return None
+        if not d.get("data"): return None
         uid = d["data"][0]["id"]
     c = UC.get(uid)
-    if c and time.time() - c["t"] < 600:
-        return c
+    if c and time.time() - c["t"] < 600: return c
     u = jreq("https://users.roblox.com/v1/users/%d" % uid)
     icon = ""
     try:
         t = jreq("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=420x420&format=Png&isCircular=false" % uid)
         icon = t["data"][0].get("imageUrl") or ""
-    except Exception:
-        pass
+    except Exception: pass
     info = {"id": uid, "name": u["name"], "display": u.get("displayName") or u["name"], "icon": icon, "t": time.time()}
     UC[uid] = info
     return info
+
 def new_key():
     while True:
         k = "-".join("%04d" % secrets.randbelow(10000) for _ in range(4))
-        if k not in KEYS:
-            return k
+        if k not in KEYS: return k
+
 def rate(ip, bucket, n):
     now = time.time()
     with L:
-        if len(RL) > 1000:
-            for k in [k for k, v in RL.items() if not v or now - v[-1] > 60]:
-                RL.pop(k, None)
-        kk = (ip, bucket)
-        h = [t for t in RL.get(kk, []) if now - t < 60]
+        if len(RL) > 2000:
+            for k in [k for k, v in RL.items() if not v or now - v[-1] > 60]: RL.pop(k, None)
+        kk = (ip, bucket); h = [t for t in RL.get(kk, []) if now - t < 60]
         if len(h) >= n:
-            RL[kk] = h
-            return False
-        h.append(now)
-        RL[kk] = h
-        return True
+            RL[kk] = h; return False
+        h.append(now); RL[kk] = h; return True
+
+def user_flood(uid, bucket, n):
+    now = time.time()
+    with L:
+        kk = ("u%d" % uid, bucket); h = [t for t in RL.get(kk, []) if now - t < 60]
+        h.append(now); RL[kk] = h
+        return len(h) > n
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def _j(self, obj, code=200):
-        b = json.dumps(obj).encode()
-        self.send_response(code)
+        b = json.dumps(obj).encode(); self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(b)))
-        self.end_headers()
-        self.wfile.write(b)
+        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def _file(self, path, ctype):
-        b = open(path, "rb").read()
-        self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(b)))
-        self.end_headers()
-        self.wfile.write(b)
+        b = open(path, "rb").read(); self.send_response(200)
+        self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
         if n > 1000000: raise ValueError
         return json.loads(self.rfile.read(n).decode() or "{}")
     def do_GET(self):
-        u = urllib.parse.urlparse(self.path)
-        q = urllib.parse.parse_qs(u.query)
-        p = u.path
-        if p in ("/", "/index.html"):
-            self._file(os.path.join(WWW, "index.html"), "text/html; charset=utf-8")
-        elif p == "/bg.jpg":
-            self._file(os.path.join(WWW, "bg.jpg"), "image/jpeg")
-        elif p == "/icon-180.png":
-            self._file(os.path.join(WWW, "icon-180.png"), "image/png")
-        elif p == "/icon-192.png":
-            self._file(os.path.join(WWW, "icon-192.png"), "image/png")
-        elif p == "/icon-512.png":
-            self._file(os.path.join(WWW, "icon-512.png"), "image/png")
-        elif p == "/manifest.json":
-            self._file(os.path.join(WWW, "manifest.json"), "application/manifest+json")
+        u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
+        if p in ("/", "/index.html"): self._file(os.path.join(WWW, "index.html"), "text/html; charset=utf-8")
         elif p == "/client.lua":
             host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ("127.0.0.1:%d" % PORT)
             proto = self.headers.get("X-Forwarded-Proto") or ("http" if host.startswith("127.0.0.1") or host.startswith("localhost") else "https")
             b = LUA.replace("__BASE__", proto + "://" + host).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(b)))
-            self.end_headers()
-            self.wfile.write(b)
+            self.send_response(200); self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Cache-Control", "no-store"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        elif p == "/icon-180.png": self._file(os.path.join(WWW, "icon-180.png"), "image/png")
+        elif p == "/icon-192.png": self._file(os.path.join(WWW, "icon-192.png"), "image/png")
+        elif p == "/icon-512.png": self._file(os.path.join(WWW, "icon-512.png"), "image/png")
+        elif p == "/manifest.json": self._file(os.path.join(WWW, "manifest.json"), "application/manifest+json")
+        elif p == "/bg.jpg": self._file(os.path.join(WWW, "bg.jpg"), "image/jpeg")
         elif p == "/api/user":
             try:
                 info = resolve(q.get("q", [""])[0])
                 if not info: return self._j({"err": "見つからない"}, 404)
                 self._j({k: info[k] for k in ("id", "name", "display", "icon")})
-            except Exception:
-                self._j({"err": "取得失敗"}, 502)
+            except Exception: self._j({"err": "取得失敗"}, 502)
         elif p == "/api/status":
             k = q.get("key", [""])[0]
             with L:
                 v = KEYS.get(k)
                 if not v: return self._j({"err": "キーが違う"}, 404)
                 on = time.time() - SEEN.get(k, 0) < ONLINE
+            if banned(v["id"]): return self._j({"err": "利用停止: 規約違反", "banned": True}, 403)
             self._j({"id": v["id"], "name": v["name"], "display": v["display"], "icon": v["icon"], "online": on})
         elif p == "/api/poll":
             k = q.get("key", [""])[0]
@@ -201,66 +287,84 @@ class H(BaseHTTPRequestHandler):
                 v = KEYS.get(k)
                 if not v: return self._j({"err": "キーが違う"}, 404)
                 if v["id"] != uid: return self._j({"err": "IDが違う"}, 403)
+                if _banned(uid): return self._j({"err": "利用停止"}, 403)
                 SEEN[k] = now
                 codes = [c for t, c in Q.get(k, []) if now - t < TTL]
-                if codes:
-                    Q[k] = []
-                    save()
+                if codes: Q[k] = []; save()
             self._j({"codes": codes})
         elif p == "/api/report":
             k = q.get("key", [""])[0]
             with L: r = REP.get(k)
             self._j(r or {"t": 0})
         elif p == "/api/scripts":
+            k = q.get("key", [""])[0]
             with L:
-                out = [{"sid": s["sid"], "title": s["title"], "ts": s["ts"], "execs": s["execs"], "size": len(s["code"])} for s in reversed(SCRIPTS)]
+                v = KEYS.get(k); uid = v["id"] if v else None
+                out = [{"sid": s["sid"], "title": s["title"], "author": s["author"],
+                        "mine": bool(uid is not None and s.get("owner") == uid),
+                        "ts": s["ts"], "execs": s["execs"], "size": len(s["code"])} for s in reversed(SCRIPTS)]
             self._j({"scripts": out})
         elif p == "/api/script":
             sid = q.get("sid", [""])[0]
             with L: s = next((x for x in SCRIPTS if x["sid"] == sid), None)
             if not s: return self._j({"err": "無い"}, 404)
-            self._j({"title": s["title"], "code": s["code"], "ts": s["ts"], "execs": s["execs"], "size": len(s["code"])})
-        else:
-            self._j({"err": "not found"}, 404)
+            self._j({"title": s["title"], "code": s["code"]})
+        elif p == "/api/admin":
+            if not ADMIN_KEY or q.get("key", [""])[0] != ADMIN_KEY: return self._j({"err": "no"}, 403)
+            act = q.get("act", [""])[0]
+            with L:
+                if act == "bans": self._j({"bans": BANS})
+                elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
+                elif act == "sync": save(); self._j({"ok": True})
+                else: self._j({"keys": len(KEYS), "posts": len(SCRIPTS), "bans": len(BANS)})
+        else: self._j({"err": "not found"}, 404)
     def do_POST(self):
         p = urllib.parse.urlparse(self.path).path
         ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
         try: d = self._body()
         except Exception: return self._j({"err": "bad body"}, 400)
+        if p == "/api/admin":
+            if not ADMIN_KEY or str(d.get("key") or "") != ADMIN_KEY: return self._j({"err": "no"}, 403)
+            if str(d.get("act") or "") == "unban":
+                try: uid = int(d.get("id"))
+                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
+                with L: BANS.pop(uid, None); save()
+                return self._j({"ok": True})
+            return self._j({"err": "act"}, 400)
         if p == "/api/key":
             if not rate(ip, "key", 5): return self._j({"err": "レート制限"}, 429)
             try: uid = int(d.get("id"))
             except (TypeError, ValueError): return self._j({"err": "id不正"}, 400)
             if not 0 < uid < 10**12: return self._j({"err": "id不正"}, 400)
+            if banned(uid): return self._j({"err": "利用停止: 規約違反", "banned": True}, 403)
             regen = bool(d.get("regen"))
             try: info = resolve(str(uid))
             except Exception: info = None
             if not info: return self._j({"err": "ユーザー取得失敗"}, 502)
             with L:
                 old = BYID.get(uid)
-                if old and not regen:
-                    k = old
+                if old and not regen: k = old
                 else:
-                    if old:
-                        KEYS.pop(old, None); Q.pop(old, None); SEEN.pop(old, None); REP.pop(old, None)
+                    if old: KEYS.pop(old, None); Q.pop(old, None); SEEN.pop(old, None); REP.pop(old, None)
                     k = new_key()
                     KEYS[k] = {"id": uid, "name": info["name"], "display": info["display"], "icon": info["icon"], "created": time.time()}
-                    BYID[uid] = k
-                    save()
+                    BYID[uid] = k; save()
             self._j({"key": k, "id": uid, "name": info["name"], "display": info["display"], "icon": info["icon"]})
         elif p == "/api/send":
             if not rate(ip, "send", 10): return self._j({"err": "レート制限"}, 429)
-            k = str(d.get("key") or "")
-            code = d.get("code") or ""
+            k = str(d.get("key") or ""); code = d.get("code") or ""
+            with L: v = KEYS.get(k)
+            if not v: return self._j({"err": "キーが違う"}, 404)
+            if banned(v["id"]): return self._j({"err": "利用停止"}, 403)
             if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
             if len(code) > MAXCODE: return self._j({"err": "デカすぎ"}, 413)
+            if user_flood(v["id"], "send", 20):
+                ban(v["id"], "flood-send", "temp"); return self._j({"err": "利用停止: スパム", "banned": True}, 403)
             now = time.time()
             with L:
-                if k not in KEYS: return self._j({"err": "キーが違う"}, 404)
                 dq = [x for x in Q.get(k, []) if now - x[0] < TTL]
                 if len(dq) >= MAXQ: return self._j({"err": "キュー満杯"}, 429)
-                dq.append((now, code)); Q[k] = dq
-                save()
+                dq.append((now, code)); Q[k] = dq; save()
                 on = now - SEEN.get(k, 0) < ONLINE
             self._j({"ok": True, "online": on, "t": now})
         elif p == "/api/report":
@@ -274,50 +378,91 @@ class H(BaseHTTPRequestHandler):
             k = str(d.get("key") or "")
             with L: v = KEYS.get(k)
             if not v: return self._j({"err": "先にリンクしろ"}, 401)
-            title = str(d.get("title") or "").strip()
-            code = d.get("code") or ""
-            if not title or len(title) < 3 or len(title) > 30: return self._j({"err": "タイトルは3~30文字"}, 400)
+            uid = v["id"]
+            if banned(uid): return self._j({"err": "利用停止: 規約違反", "banned": True}, 403)
+            title = str(d.get("title") or "").strip(); code = d.get("code") or ""
+            name = str(d.get("name") or "").strip()
+            if not title or len(title) > 60: return self._j({"err": "タイトル不正"}, 400)
+            if len(name) > 20: return self._j({"err": "名前長すぎ（20文字まで）"}, 400)
             if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
             if len(code) > MAXPUB: return self._j({"err": "デカすぎ"}, 413)
+            author = name or "匿名"
+            flag, reason, sev = moderate(title, author, code)
+            if flag:
+                ban(uid, reason, sev)
+                return self._j({"err": "利用停止: 規約違反 (" + reason + ")", "banned": True}, 403)
+            if user_flood(uid, "post", 4):
+                ban(uid, "flood-post", "temp"); return self._j({"err": "利用停止: スパム", "banned": True}, 403)
+            h = hashlib.sha1(code.encode()).hexdigest()
+            with L:
+                same = [s for s in SCRIPTS if hashlib.sha1(s["code"].encode()).hexdigest() == h]
+                dup = len([s for s in same if s.get("owner") == uid]) >= 2 or len(same) >= 4
+            if dup:
+                ban(uid, "dup-spam", "temp"); return self._j({"err": "利用停止: 重複スパム", "banned": True}, 403)
             with L:
                 sid = secrets.token_hex(4)
-                SCRIPTS.append({"sid": sid, "title": title, "author": "匿名", "owner": 0, "code": code, "ts": time.time(), "execs": 0})
-                del SCRIPTS[:-MAXSCRIPTS]
-                save()
+                SCRIPTS.append({"sid": sid, "title": title, "author": author, "owner": uid, "code": code, "ts": time.time(), "execs": 0})
+                del SCRIPTS[:-MAXSCRIPTS]; save()
             self._j({"ok": True, "sid": sid})
         elif p == "/api/delete":
             if not rate(ip, "delete", 10): return self._j({"err": "レート制限"}, 429)
-            sid = str(d.get("sid") or "")
-            k = str(d.get("key") or "")
+            sid = str(d.get("sid") or ""); k = str(d.get("key") or "")
             with L:
                 v = KEYS.get(k)
                 if not v: return self._j({"err": "キーが違う"}, 404)
                 s = next((x for x in SCRIPTS if x["sid"] == sid), None)
                 if not s: return self._j({"err": "スクリプトが無い"}, 404)
-                SCRIPTS.remove(s)
-                save()
+                if s.get("owner", 0) != v["id"]: return self._j({"err": "自分のじゃない"}, 403)
+                SCRIPTS.remove(s); save()
             self._j({"ok": True})
         elif p == "/api/exec":
             if not rate(ip, "send", 10): return self._j({"err": "レート制限"}, 429)
-            sid = str(d.get("sid") or "")
-            k = str(d.get("key") or "")
+            sid = str(d.get("sid") or ""); k = str(d.get("key") or "")
             now = time.time()
             with L:
-                if k not in KEYS: return self._j({"err": "キーが違う"}, 404)
+                v = KEYS.get(k)
+                if not v: return self._j({"err": "キーが違う"}, 404)
+                if _banned(v["id"]): return self._j({"err": "利用停止"}, 403)
                 s = next((x for x in SCRIPTS if x["sid"] == sid), None)
                 if not s: return self._j({"err": "スクリプトが無い"}, 404)
                 dq = [x for x in Q.get(k, []) if now - x[0] < TTL]
                 if len(dq) >= MAXQ: return self._j({"err": "キュー満杯"}, 429)
-                dq.append((now, s["code"])); Q[k] = dq
-                s["execs"] += 1
-                save()
+                dq.append((now, s["code"])); Q[k] = dq; s["execs"] += 1; save()
                 on = now - SEEN.get(k, 0) < ONLINE
             self._j({"ok": True, "online": on, "t": now})
-        else:
-            self._j({"err": "not found"}, 404)
+        else: self._j({"err": "not found"}, 404)
+
+def watchdog():
+    last = 0
+    while True:
+        time.sleep(2)
+        try:
+            if DIRTY[0]:
+                DIRTY[0] = False
+                with L: data = {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "bans": BANS}
+                gist_save(data)
+            now = time.time()
+            if now - last > 30:
+                last = now
+                with L:
+                    bad = [s for s in SCRIPTS if moderate(s["title"], s["author"], s["code"])[0]]
+                    for s in bad:
+                        SCRIPTS.remove(s)
+                        o = s.get("owner")
+                        if o: BANS[o] = {"until": 0, "reason": "sweep", "t": now}
+                    if bad: save()
+                    if GIST_TOKEN and not SCRIPTS:
+                        g = gist_load()
+                        if g and g.get("scripts"):
+                            SCRIPTS.extend(g["scripts"]); save()
+        except Exception:
+            pass
+
 def main():
     load()
-    print("NUKE http://127.0.0.1:%d" % PORT)
-    ThreadingHTTPServer(("0.0.0.0", int(os.environ.get("PORT", str(PORT)))), H).serve_forever()
+    threading.Thread(target=watchdog, daemon=True).start()
+    print("NUKE http://0.0.0.0:%d" % PORT)
+    ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
+
 if __name__ == "__main__":
     main()
