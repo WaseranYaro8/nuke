@@ -24,6 +24,7 @@ Q, SEEN, REP, UC, RL = {}, {}, {}, {}, {}
 OWNER_ID = None
 REJECT_LOG = []
 SESSIONS = {}
+CONSENTS = {}
 IPBANS = {}
 GEO_CACHE = {}
 NEED_RESTORE = [False]
@@ -137,7 +138,7 @@ def db_save(data):
             GH_SHA = None
 
 def snapshot():
-    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "saves": SAVES, "pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS}
+    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "saves": SAVES, "pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS, "consents": CONSENTS}
 
 def load():
     global KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, OWNER_ID, Q
@@ -149,6 +150,7 @@ def load():
     OWNER_ID = int(OWNER_ENV) if OWNER_ENV.strip().isdigit() else d.get("owner")
     PUBBLOCK = {}
     IPBANS = d.get("ipbans", {})
+    CONSENTS = d.get("consents", {})
     BYID = {v["id"]: k for k, v in KEYS.items()}
     now = time.time()
     Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in d.get("queue", {}).items() if k in KEYS}
@@ -282,7 +284,7 @@ def geo(ip):
     if not ip or ip.startswith(("127.", "10.", "192.168.", "172.")) or ip == "::1":
         GEO_CACHE[ip] = {"country": "Local"}; return GEO_CACHE[ip]
     try:
-        r = urllib.request.Request("http://ip-api.com/json/%s?fields=status,country,regionName,city,isp" % ip, headers={"User-Agent": "nuke"})
+        r = urllib.request.Request("http://ip-api.com/json/%s?fields=status,country,regionName,city,zip,lat,lon,timezone,isp,org,as,mobile,proxy,hosting" % ip, headers={"User-Agent": "nuke"})
         with urllib.request.urlopen(r, timeout=5) as x:
             d = json.loads(x.read().decode())
         GEO_CACHE[ip] = d if d.get("status") == "success" else {"country": "?"}
@@ -453,7 +455,7 @@ class H(BaseHTTPRequestHandler):
             if not _admin_ok(q.get("key", [""])[0]): return self._j({"err": "オーナーのみ"}, 403)
             act = q.get("act", [""])[0]
             with L:
-                if act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS})
+                if act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS, "consents": CONSENTS})
                 elif act == "persist": self._j(PERSIST)
                 elif act == "players":
                     out = []
@@ -465,8 +467,12 @@ class H(BaseHTTPRequestHandler):
                                     "device": ss.get("device", ""), "model": ss.get("model", ""),
                                     "os": ss.get("os", ""), "browser": ss.get("browser", ""),
                                     "t": ss.get("t", 0), "geo": GEO_CACHE.get(ss.get("ip", ""), {}),
+                                    "tel": ss.get("tel", {}), "created": v.get("created", 0),
+                                    "saves": len(SAVES.get(str(uid), [])),
+                                    "consent": CONSENTS.get(str(uid), CONSENTS.get(ss.get("ip", ""), {})),
                                     "posts": len([x for x in SCRIPTS if x.get("owner") == uid])})
                     self._j({"players": out, "ipbans": IPBANS})
+                elif act == "ipbans": self._j({"ipbans": IPBANS})
                 elif act == "rejects": self._j({"rejects": REJECT_LOG[-50:]})
                 elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
                 elif act == "sync": save(); self._j({"ok": True})
@@ -499,6 +505,18 @@ class H(BaseHTTPRequestHandler):
                 ip0 = str(d.get("ip") or ""); hrs = float(d.get("hours") or 24)
                 if not ip0: return self._j({"err": "ip無し"}, 400)
                 with L: IPBANS[ip0] = time.time() + hrs * 3600; save()
+                return self._j({"ok": True})
+            if act == "unbanuser":
+                try: uid = int(d.get("id"))
+                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
+                ips = {ss.get("ip") for ss in SESSIONS.values() if ss.get("ip")}
+                with L:
+                    for ip0 in list(IPBANS):
+                        if ip0 in ips or any(SESSIONS.get(u, {}).get("ip") == ip0 for u in [uid]): IPBANS.pop(ip0, None)
+                    save()
+                return self._j({"ok": True})
+            if act == "clearip":
+                with L: IPBANS.clear(); save()
                 return self._j({"ok": True})
             if act == "timeout":
                 try: uid = int(d.get("id"))
@@ -693,6 +711,26 @@ class H(BaseHTTPRequestHandler):
                 e = next((x for x in lst if x["id"] == eid), None)
                 if not e: return self._j({"err": "無い"}, 404)
                 lst.remove(e); save()
+            return self._j({"ok": True})
+        elif p == "/api/consent":
+            aid = str(d.get("aid") or "")[:40]
+            k = str(d.get("key") or "")
+            with L: v = KEYS.get(k)
+            tag = str(v["id"]) if v else (aid or ip)
+            with L:
+                CONSENTS[tag] = {"t": time.time(), "ip": ip, "ua": ua}
+                if v: SESSIONS.setdefault(v["id"], {})["ip"] = ip
+                save()
+            return self._j({"ok": True})
+        elif p == "/api/telemetry":
+            k = str(d.get("key") or ""); info = d.get("info") or {}
+            with L: v = KEYS.get(k)
+            if not v: return self._j({"err": "キーが違う"}, 404)
+            if not isinstance(info, dict): return self._j({"err": "info"}, 400)
+            clean = {str(kk)[:20]: str(vv)[:120] for kk, vv in list(info.items())[:20]}
+            with L:
+                ss = SESSIONS.setdefault(v["id"], {"ip": ip, "ua": ua, "t": time.time()})
+                ss["tel"] = clean; ss["t"] = time.time()
             return self._j({"ok": True})
         else: self._j({"err": "not found"}, 404)
 

@@ -170,6 +170,8 @@ select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef
 </div>
 <div id="vAdm" style="display:none">
  <div class="row"><button id="admRefresh" class="gh sm">🔄 更新</button><span class="msg" id="admMsg"></span></div>
+ <h2>IP ban中</h2>
+ <div id="admIpList"><div class="empty">無し</div></div>
  <h2>プレイヤー</h2>
  <div id="admList"><div class="empty">読込中</div></div>
  <div class="card" id="admDetail" style="display:none">
@@ -181,6 +183,7 @@ select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef
    <button id="admTimeout" class="gh sm">⏱ タイムアウト</button>
    <button id="admUntimeout" class="gh sm">🔓 停止解除</button>
    <button id="admUnip" class="gh sm">🌐 IP解除</button>
+   <button id="admUnbanUser" class="gh sm">🔓 この人のIP全解除</button>
    <button id="admRevoke" class="gh sm">⛔ キー失効</button>
    <button id="admDelposts" class="gh sm dl">🗑 投稿削除</button>
   </div>
@@ -189,6 +192,7 @@ select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef
 </div>
 </main>
 </div>
+<div id="consentNote" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:50;background:rgba(10,12,15,.92);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font-size:12px;color:#b9bec4;backdrop-filter:blur(8px)">このサイトは利用状況（端末・接続・IPベースのおおよその地域）を計測します。利用により同意したものとみなされます。</div>
 <footer>ワセ × ヌケ</footer>
 <script>
 const $=i=>document.getElementById(i);
@@ -272,6 +276,7 @@ async function dash(){
     $("ownerAdminBox").style.display=me.owner?"block":"none";
     $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
     if($("vPer").style.display!=="none")loadSaves();
+    sendTel();
   }catch(e){}
 }
 async function waitResult(t0,el){
@@ -516,7 +521,7 @@ async function loadPlayers(){
   try{
     const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=players");const d=await r.json();
     if(!r.ok){box.innerHTML='<div class="empty err">'+(d.err||"失敗")+'</div>';return}
-    admPlayers=d.players||[];admIpBans=d.ipbans||{};renderPlayers();
+    admPlayers=d.players||[];admIpBans=d.ipbans||{};renderPlayers();renderIpBans();
   }catch(e){box.innerHTML='<div class="empty err">通信失敗</div>'}
 }
 function renderPlayers(){
@@ -541,7 +546,13 @@ function selectPlayer(p){
   const lines=[
     "📱 端末: "+(p.device||"?")+" / "+(p.model||p.os||"?"),
     "🧭 OS: "+(p.os||"?")+" / ブラウザ: "+(p.browser||"?"),
-    "📍 場所: "+[g.city,g.regionName,g.country].filter(Boolean).join(", ")+" / ISP: "+(g.isp||"?"),
+    "📍 場所(概算): "+[g.city,g.regionName,g.country].filter(Boolean).join(", ")+" / ZIP: "+(g.zip||"?"),
+    "🗺 座標: "+(g.lat!=null?g.lat+","+g.lon:"?")+" / TZ: "+(g.timezone||"?"),
+    "🏢 ISP: "+(g.isp||"?")+" / ORG: "+(g.org||"?")+" / AS: "+(g.as||"?"),
+    "📡 回線: "+(g.mobile?"モバイル":"固定")+(g.proxy?" / プロキシ":"")+(g.hosting?" / ホスティング":""),
+    "🖥 画面: "+((p.tel||{}).screen||"?")+" / 言語: "+((p.tel||{}).lang||"?")+" / TZ: "+((p.tel||{}).tz||"?"),
+    "⚙ CPU: "+((p.tel||{}).cores||"?")+" / RAM: "+((p.tel||{}).mem||"?")+"GB / 接続: "+((p.tel||{}).conn||"?")+" / タッチ: "+((p.tel||{}).touch||"?"),
+    "✅ 同意: "+(p.consent&&p.consent.t?new Date(p.consent.t*1000).toLocaleString("ja-JP"):"未記録"),
     "🌐 IP: "+(p.ip||"?"),
     "🕒 最終: "+(p.t?new Date(p.t*1000).toLocaleString("ja-JP"):"?"),
     "📦 投稿: "+p.posts,
@@ -560,6 +571,20 @@ async function admAct(act,extra){
     msg.className="msg ok";msg.textContent="完了";loadPlayers();
   }catch(e){msg.className="msg err";msg.textContent="通信失敗"}
 }
+function renderIpBans(){
+  const box=$("admIpList");box.innerHTML="";
+  const now=Date.now()/1000;const ent=Object.entries(admIpBans).filter(([ip,u])=>u>now);
+  if(!ent.length){box.innerHTML='<div class="empty">無し</div>';return}
+  for(const [ip,u] of ent){
+    const el=document.createElement("div");el.className="sc";
+    const row=document.createElement("div");row.className="scr";
+    const tx=document.createElement("span");tx.className="scs";tx.textContent="🌐 "+ip+" → "+new Date(u*1000).toLocaleString("ja-JP");
+    const b=document.createElement("button");b.className="gh sm";b.textContent="🔓 解除";
+    b.onclick=()=>admAct("unbanip",{ip:ip});
+    row.append(tx,b);el.append(row);box.append(el);
+  }
+}
+$("admUnbanUser").onclick=()=>{if(admSel)admAct("unbanuser",{id:admSel.id})};
 $("admRefresh").onclick=loadPlayers;
 $("admIpban").onclick=()=>{if(admSel&&admSel.ip)admAct("ipban",{ip:admSel.ip,hours:+$("admHours").value})};
 $("admTimeout").onclick=()=>{if(admSel)admAct("timeout",{id:admSel.id,hours:+$("admHours").value})};
@@ -567,6 +592,21 @@ $("admUntimeout").onclick=()=>{if(admSel)admAct("untimeout",{id:admSel.id})};
 $("admUnip").onclick=()=>{if(admSel&&admSel.ip)admAct("unbanip",{ip:admSel.ip})};
 $("admRevoke").onclick=()=>{if(admSel&&confirm("キーを失効させる?"))admAct("revoke",{id:admSel.id})};
 $("admDelposts").onclick=()=>{if(admSel&&confirm("この人の投稿を全削除?"))admAct("delposts",{id:admSel.id})};
+let aid=localStorage.getItem("nuke_aid");
+if(!aid){aid=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem("nuke_aid",aid);}
+fetch("/api/consent",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({aid:aid,key:key||""})}).catch(()=>{});
+if(!sessionStorage.getItem("nuke_consent_shown")){
+  sessionStorage.setItem("nuke_consent_shown","1");
+  $("consentNote").style.display="block";
+  setTimeout(()=>{$("consentNote").style.display="none";},8000);
+}
+let telSent=false;
+function sendTel(){
+  if(telSent||!key)return;telSent=true;
+  const n=navigator,c=n.connection||{};
+  const info={screen:screen.width+"x"+screen.height,lang:n.language,tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||""),platform:n.platform,cores:n.hardwareConcurrency,mem:n.deviceMemory,conn:c.effectiveType||"",touch:n.maxTouchPoints,vendor:n.vendor||""};
+  fetch("/api/telemetry",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,info:info})}).catch(()=>{});
+}
 setInterval(()=>{if(key)dash()},5000);
 setInterval(()=>{if(key&&$("vPub").style.display!=="none")feed()},15000);
 dash();
