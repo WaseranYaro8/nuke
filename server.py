@@ -147,6 +147,14 @@ class H(BaseHTTPRequestHandler):
         p = u.path
         if p in ("/", "/index.html"):
             self._file(os.path.join(WWW, "index.html"), "text/html; charset=utf-8")
+        elif p == "/icon-180.png":
+            self._file(os.path.join(WWW, "icon-180.png"), "image/png")
+        elif p == "/icon-192.png":
+            self._file(os.path.join(WWW, "icon-192.png"), "image/png")
+        elif p == "/icon-512.png":
+            self._file(os.path.join(WWW, "icon-512.png"), "image/png")
+        elif p == "/manifest.json":
+            self._file(os.path.join(WWW, "manifest.json"), "application/manifest+json")
         elif p == "/client.lua":
             host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ("127.0.0.1:%d" % PORT)
             proto = self.headers.get("X-Forwarded-Proto") or ("http" if host.startswith("127.0.0.1") or host.startswith("localhost") else "https")
