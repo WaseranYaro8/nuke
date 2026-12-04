@@ -85,6 +85,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 .use h3{color:#eef1f4;font-size:14px;font-weight:800;margin-bottom:6px;letter-spacing:.04em}
 .use ol,.use ul{margin:0;padding-left:18px;color:#b9bec4;font-size:13px}
 .use li{margin:3px 0}
+select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef1f4;border-radius:8px;padding:8px 10px;font:13px system-ui,sans-serif}
 .editing{border-color:#cfd4d9 !important;box-shadow:0 0 0 3px rgba(255,255,255,.08)}
 </style>
 </head>
@@ -103,7 +104,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
  <div class="note">キーを発行してExecutorで実行するとリンクされる。キーはID専用。</div>
 </div>
 <div id="app">
-<nav><div class="tab act" id="tabPer">個人</div><div class="tab" id="tabPub">公開</div><div class="tab" id="tabUse">使い方</div></nav>
+<nav><div class="tab act" id="tabPer">個人</div><div class="tab" id="tabPub">公開</div><div class="tab" id="tabUse">使い方</div><div class="tab" id="tabAdm" style="display:none">管理</div></nav>
 <main>
 <div id="vPer">
  <div class="card" style="margin-top:0">
@@ -167,6 +168,25 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 
  </div>
 </div>
+<div id="vAdm" style="display:none">
+ <div class="row"><button id="admRefresh" class="gh sm">🔄 更新</button><span class="msg" id="admMsg"></span></div>
+ <h2>プレイヤー</h2>
+ <div id="admList"><div class="empty">読込中</div></div>
+ <div class="card" id="admDetail" style="display:none">
+  <div class="nm" id="admName"></div>
+  <div class="sub" id="admInfo"></div>
+  <div class="row" style="margin-top:10px"><select id="admHours"><option value="1">1時間</option><option value="24" selected>1日</option><option value="168">7日</option></select></div>
+  <div class="row" style="margin-top:8px">
+   <button id="admIpban" class="gh sm">🌐 IP ban</button>
+   <button id="admTimeout" class="gh sm">⏱ タイムアウト</button>
+   <button id="admUntimeout" class="gh sm">🔓 停止解除</button>
+   <button id="admUnip" class="gh sm">🌐 IP解除</button>
+   <button id="admRevoke" class="gh sm">⛔ キー失効</button>
+   <button id="admDelposts" class="gh sm dl">🗑 投稿削除</button>
+  </div>
+  <div class="msg" id="admActMsg"></div>
+ </div>
+</div>
 </main>
 </div>
 <footer>ワセ × ヌケ</footer>
@@ -186,6 +206,9 @@ function tab(w){
   $("vPer").style.display=w==="per"?"block":"none";
   $("vPub").style.display=w==="pub"?"block":"none";
   $("vUse").style.display=w==="use"?"block":"none";
+  $("vAdm").style.display=w==="adm"?"block":"none";
+  $("tabAdm").className="tab"+(w==="adm"?" act":"");
+  if(w==="adm")loadPlayers();
   $("tabPer").className="tab"+(w==="per"?" act":"");
   $("tabPub").className="tab"+(w==="pub"?" act":"");
   $("tabUse").className="tab"+(w==="use"?" act":"");
@@ -195,6 +218,7 @@ function tab(w){
 $("tabPer").onclick=()=>tab("per");
 $("tabPub").onclick=()=>tab("pub");
 $("tabUse").onclick=()=>tab("use");
+$("tabAdm").onclick=()=>tab("adm");
 async function openUser(){
   const q=$("q").value.trim();if(!q)return;
   $("qst").textContent="";
@@ -239,6 +263,8 @@ async function dash(){
     $("gate").style.display="none";$("app").style.display="block";
     fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
     $("ownerBadge").style.display=me.owner?"inline":"none";
+    $("tabAdm").style.display=me.owner?"block":"none";
+    if(!me.owner&&$("vAdm").style.display!=="none")tab("per");
     $("ownerCard").style.display=me.owner?"block":"none";
     $("ownerUse").style.display=(me.owner||me.ownerSet)?"none":"block";
     $("pubBlockNote").style.display=me.pubblocked?"block":"none";
@@ -484,6 +510,63 @@ async function feed(){
     }
   }catch(e){}
 }
+let admSel=null,admPlayers=[],admIpBans={};
+async function loadPlayers(){
+  const box=$("admList");box.innerHTML='<div class="empty">読込中</div>';
+  try{
+    const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=players");const d=await r.json();
+    if(!r.ok){box.innerHTML='<div class="empty err">'+(d.err||"失敗")+'</div>';return}
+    admPlayers=d.players||[];admIpBans=d.ipbans||{};renderPlayers();
+  }catch(e){box.innerHTML='<div class="empty err">通信失敗</div>'}
+}
+function renderPlayers(){
+  const box=$("admList");box.innerHTML="";
+  if(!admPlayers.length){box.innerHTML='<div class="empty">無し</div>';return}
+  const now=Date.now()/1000;
+  for(const p of admPlayers){
+    const el=document.createElement("div");el.className="sc";el.style.cursor="pointer";
+    const icon=p.device==="Mobile"?"📱":(p.device==="Tablet"?"📟":(p.device==="Executor"?"🎮":"🖥"));
+    const t=document.createElement("div");t.className="sct";t.textContent=icon+" "+p.display+" (@"+p.name+")";
+    const g=p.geo||{};
+    const tags=[p.model||p.os||p.device,g.city||g.country||"",p.online?"🟢オンライン":"⚪オフ",p.pub>now?"⏱停止中":"",(p.ip&&admIpBans[p.ip]>now)?"🌐IPban":""].filter(Boolean).join(" / ");
+    const m=document.createElement("div");m.className="scm";m.textContent=tags;
+    el.append(t,m);el.onclick=()=>selectPlayer(p);box.append(el);
+  }
+}
+function selectPlayer(p){
+  admSel=p;
+  $("admDetail").style.display="block";
+  $("admName").textContent=p.display+" (@"+p.name+") ID:"+p.id;
+  const g=p.geo||{};
+  const lines=[
+    "📱 端末: "+(p.device||"?")+" / "+(p.model||p.os||"?"),
+    "🧭 OS: "+(p.os||"?")+" / ブラウザ: "+(p.browser||"?"),
+    "📍 場所: "+[g.city,g.regionName,g.country].filter(Boolean).join(", ")+" / ISP: "+(g.isp||"?"),
+    "🌐 IP: "+(p.ip||"?"),
+    "🕒 最終: "+(p.t?new Date(p.t*1000).toLocaleString("ja-JP"):"?"),
+    "📦 投稿: "+p.posts,
+    "⏱ 公開停止: "+(p.pub>Date.now()/1000?new Date(p.pub*1000).toLocaleString("ja-JP"):"無し")
+  ];
+  $("admInfo").innerHTML=lines.map(x=>"<div>"+x+"</div>").join("");
+  $("admActMsg").textContent="";
+  $("admDetail").scrollIntoView({behavior:"smooth",block:"center"});
+}
+async function admAct(act,extra){
+  const msg=$("admActMsg");msg.className="msg";msg.textContent="実行中";
+  try{
+    const r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))});
+    const d=await r.json();
+    if(!r.ok){msg.className="msg err";msg.textContent=d.err||"失敗";return}
+    msg.className="msg ok";msg.textContent="完了";loadPlayers();
+  }catch(e){msg.className="msg err";msg.textContent="通信失敗"}
+}
+$("admRefresh").onclick=loadPlayers;
+$("admIpban").onclick=()=>{if(admSel&&admSel.ip)admAct("ipban",{ip:admSel.ip,hours:+$("admHours").value})};
+$("admTimeout").onclick=()=>{if(admSel)admAct("timeout",{id:admSel.id,hours:+$("admHours").value})};
+$("admUntimeout").onclick=()=>{if(admSel)admAct("untimeout",{id:admSel.id})};
+$("admUnip").onclick=()=>{if(admSel&&admSel.ip)admAct("unbanip",{ip:admSel.ip})};
+$("admRevoke").onclick=()=>{if(admSel&&confirm("キーを失効させる?"))admAct("revoke",{id:admSel.id})};
+$("admDelposts").onclick=()=>{if(admSel&&confirm("この人の投稿を全削除?"))admAct("delposts",{id:admSel.id})};
 setInterval(()=>{if(key)dash()},5000);
 setInterval(()=>{if(key&&$("vPub").style.display!=="none")feed()},15000);
 dash();

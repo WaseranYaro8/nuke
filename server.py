@@ -23,6 +23,10 @@ KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK = {}, {}, [], {}, {}
 Q, SEEN, REP, UC, RL = {}, {}, {}, {}, {}
 OWNER_ID = None
 REJECT_LOG = []
+SESSIONS = {}
+IPBANS = {}
+GEO_CACHE = {}
+NEED_RESTORE = [False]
 DIRTY = [False]
 GIST_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
@@ -133,22 +137,18 @@ def db_save(data):
             GH_SHA = None
 
 def snapshot():
-    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "saves": SAVES, "pubblock": PUBBLOCK, "owner": OWNER_ID}
+    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "saves": SAVES, "pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS}
 
 def load():
     global KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, OWNER_ID, Q
-    d = None
-    for _ in range(3):
-        d = db_load()
-        if d is not None: break
-        time.sleep(1)
-    if d is None:
-        try:
-            with open(DB) as f: d = json.load(f)
-        except Exception: d = {}
+    try:
+        with open(DB) as f: d = json.load(f)
+    except Exception: d = {}
+    NEED_RESTORE[0] = bool(GIST_TOKEN)
     KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); SAVES = d.get("saves", {})
     OWNER_ID = int(OWNER_ENV) if OWNER_ENV.strip().isdigit() else d.get("owner")
     PUBBLOCK = {}
+    IPBANS = d.get("ipbans", {})
     BYID = {v["id"]: k for k, v in KEYS.items()}
     now = time.time()
     Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in d.get("queue", {}).items() if k in KEYS}
@@ -258,6 +258,53 @@ def moderate(title, name, code):
     if sc >= 2: return True, "spam", "reject"
     return False, "", ""
 
+def parse_ua(ua):
+    ua = ua or ""
+    dev, osn, model, browser = "PC", "Unknown", "", "Unknown"
+    if "Roblox" in ua or "WinInet" in ua or "Hydra" in ua or "Delta" in ua: dev = "Executor"
+    if "Android" in ua:
+        osn = "Android"; dev = "Tablet" if "Tablet" in ua or ("Mobile" not in ua and "SM-" in ua) else "Mobile"
+        m = re.search(r"Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))", ua)
+        if m: model = m.group(1).strip()
+    elif "iPhone" in ua: osn, dev, model = "iOS", "Mobile", "iPhone"
+    elif "iPad" in ua: osn, dev, model = "iOS", "Tablet", "iPad"
+    elif "Windows" in ua: osn = "Windows"
+    elif "Mac OS" in ua: osn = "macOS"
+    elif "Linux" in ua: osn = "Linux"
+    for b in ["Edg", "Chrome", "Firefox", "Safari"]:
+        if b in ua:
+            browser = {"Edg": "Edge"}.get(b, b); break
+    if dev == "Executor": browser = "Roblox/Executor"
+    return {"device": dev, "os": osn, "model": model, "browser": browser}
+
+def geo(ip):
+    if ip in GEO_CACHE: return GEO_CACHE[ip]
+    if not ip or ip.startswith(("127.", "10.", "192.168.", "172.")) or ip == "::1":
+        GEO_CACHE[ip] = {"country": "Local"}; return GEO_CACHE[ip]
+    try:
+        r = urllib.request.Request("http://ip-api.com/json/%s?fields=status,country,regionName,city,isp" % ip, headers={"User-Agent": "nuke"})
+        with urllib.request.urlopen(r, timeout=5) as x:
+            d = json.loads(x.read().decode())
+        GEO_CACHE[ip] = d if d.get("status") == "success" else {"country": "?"}
+    except Exception:
+        GEO_CACHE[ip] = {"country": "?"}
+    return GEO_CACHE[ip]
+
+def touch(uid, ip, ua):
+    with L:
+        prev = SESSIONS.get(uid, {})
+        info = parse_ua(ua)
+        info.update({"ip": ip, "ua": ua, "t": time.time()})
+        if prev.get("ua") == ua and prev.get("ip") == ip:
+            prev["t"] = time.time(); SESSIONS[uid] = prev
+        else:
+            SESSIONS[uid] = info
+
+def ip_blocked(ip, uid):
+    if uid is not None and is_owner(uid): return False
+    with L:
+        return IPBANS.get(ip, 0) > time.time()
+
 def is_owner(uid):
     return OWNER_ID is not None and uid == OWNER_ID
 
@@ -333,6 +380,12 @@ class H(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(n).decode() or "{}")
     def do_GET(self):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
+        ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+        ua = self.headers.get("User-Agent", "")
+        if p.startswith("/api/"):
+            with L: vv = KEYS.get(q.get("key", [""])[0])
+            if vv: touch(vv["id"], ip, ua)
+            if ip_blocked(ip, vv["id"] if vv else None): return self._j({"err": "IP停止中"}, 403)
         if p in ("/", "/index.html"): self._file(os.path.join(WWW, "index.html"), "text/html; charset=utf-8")
         elif p == "/client.lua":
             host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ("127.0.0.1:%d" % PORT)
@@ -400,8 +453,20 @@ class H(BaseHTTPRequestHandler):
             if not _admin_ok(q.get("key", [""])[0]): return self._j({"err": "オーナーのみ"}, 403)
             act = q.get("act", [""])[0]
             with L:
-                if act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID})
+                if act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS})
                 elif act == "persist": self._j(PERSIST)
+                elif act == "players":
+                    out = []
+                    for k, v in KEYS.items():
+                        uid = v["id"]; ss = SESSIONS.get(uid, {})
+                        out.append({"id": uid, "name": v["name"], "display": v["display"],
+                                    "online": time.time() - SEEN.get(k, 0) < ONLINE,
+                                    "pub": PUBBLOCK.get(uid, 0), "ip": ss.get("ip", ""),
+                                    "device": ss.get("device", ""), "model": ss.get("model", ""),
+                                    "os": ss.get("os", ""), "browser": ss.get("browser", ""),
+                                    "t": ss.get("t", 0), "geo": GEO_CACHE.get(ss.get("ip", ""), {}),
+                                    "posts": len([x for x in SCRIPTS if x.get("owner") == uid])})
+                    self._j({"players": out, "ipbans": IPBANS})
                 elif act == "rejects": self._j({"rejects": REJECT_LOG[-50:]})
                 elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
                 elif act == "sync": save(); self._j({"ok": True})
@@ -413,6 +478,11 @@ class H(BaseHTTPRequestHandler):
         ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
         try: d = self._body()
         except Exception: return self._j({"err": "bad body"}, 400)
+        ua = self.headers.get("User-Agent", "")
+        if p.startswith("/api/") and p not in ("/api/admin", "/api/owner"):
+            with L: vv = KEYS.get(str(d.get("key") or ""))
+            if vv: touch(vv["id"], ip, ua)
+            if ip_blocked(ip, vv["id"] if vv else None): return self._j({"err": "IP停止中"}, 403)
         if p == "/api/admin":
             if not rate(ip, "admin", 30): return self._j({"err": "レート制限"}, 429)
             if not _admin_ok(str(d.get("key") or "")): return self._j({"err": "オーナーのみ"}, 403)
@@ -424,6 +494,36 @@ class H(BaseHTTPRequestHandler):
                 return self._j({"ok": True})
             if act == "clearpub":
                 with L: PUBBLOCK.clear(); save()
+                return self._j({"ok": True})
+            if act == "ipban":
+                ip0 = str(d.get("ip") or ""); hrs = float(d.get("hours") or 24)
+                if not ip0: return self._j({"err": "ip無し"}, 400)
+                with L: IPBANS[ip0] = time.time() + hrs * 3600; save()
+                return self._j({"ok": True})
+            if act == "timeout":
+                try: uid = int(d.get("id"))
+                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
+                hrs = float(d.get("hours") or 24)
+                with L: PUBBLOCK[uid] = time.time() + hrs * 3600; save()
+                return self._j({"ok": True})
+            if act == "untimeout":
+                try: uid = int(d.get("id"))
+                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
+                with L: PUBBLOCK.pop(uid, None); save()
+                return self._j({"ok": True})
+            if act == "revoke":
+                try: uid = int(d.get("id"))
+                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
+                with L:
+                    k = BYID.get(uid)
+                    if k: KEYS.pop(k, None); Q.pop(k, None); SEEN.pop(k, None)
+                    BYID.pop(uid, None); save()
+                return self._j({"ok": True})
+            if act == "delposts":
+                try: uid = int(d.get("id"))
+                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
+                with L:
+                    SCRIPTS[:] = [x for x in SCRIPTS if x.get("owner") != uid]; save()
                 return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
         if p == "/api/owner":
@@ -623,8 +723,12 @@ def watchdog():
                 db_save(data)
             if now - last > 30:
                 last = now
-                g = db_load() if (GIST_TOKEN and not KEYS and not SCRIPTS) else None
+                g = db_load() if NEED_RESTORE[0] else None
+                NEED_RESTORE[0] = False
                 refresh_persist()
+                for ss in list(SESSIONS.values()):
+                    ip0 = ss.get("ip")
+                    if ip0 and ip0 not in GEO_CACHE: geo(ip0)
                 with L:
                     bad = []
                     for sc0 in SCRIPTS:
@@ -664,7 +768,8 @@ def watchdog():
             pass
 
 def main():
-    load()
+    try: load()
+    except Exception: pass
     threading.Thread(target=watchdog, daemon=True).start()
     print("NUKE http://0.0.0.0:%d" % PORT)
     ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
