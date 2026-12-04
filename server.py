@@ -262,9 +262,7 @@ def is_owner(uid):
     return OWNER_ID is not None and uid == OWNER_ID
 
 def _admin_ok(ak):
-    if ADMIN_KEY and ak == ADMIN_KEY: return True
-    if OWNER_ID is not None and ak and ak == BYID.get(OWNER_ID): return True
-    return False
+    return OWNER_ID is not None and bool(ak) and ak == BYID.get(OWNER_ID)
 
 def pubblocked(uid):
     if is_owner(uid): return False
@@ -360,7 +358,7 @@ class H(BaseHTTPRequestHandler):
                 if not v: return self._j({"err": "キーが違う"}, 404)
                 on = time.time() - SEEN.get(k, 0) < ONLINE
             self._j({"id": v["id"], "name": v["name"], "display": v["display"], "icon": v["icon"],
-                     "online": on, "owner": is_owner(v["id"]), "pubblocked": pubblocked(v["id"])})
+                     "online": on, "owner": is_owner(v["id"]), "ownerSet": OWNER_ID is not None, "pubblocked": pubblocked(v["id"])})
         elif p == "/api/poll":
             k = q.get("key", [""])[0]
             try: uid = int(q.get("id", ["0"])[0])
@@ -398,7 +396,8 @@ class H(BaseHTTPRequestHandler):
             with L: lst = SAVES.get(str(v["id"]), [])
             self._j({"saves": lst})
         elif p == "/api/admin":
-            if not _admin_ok(q.get("key", [""])[0]): return self._j({"err": "オーナーキーか管理コードが必要"}, 403)
+            if not rate(ip, "admin", 30): return self._j({"err": "レート制限"}, 429)
+            if not _admin_ok(q.get("key", [""])[0]): return self._j({"err": "オーナーのみ"}, 403)
             act = q.get("act", [""])[0]
             with L:
                 if act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID})
@@ -424,7 +423,8 @@ class H(BaseHTTPRequestHandler):
         try: d = self._body()
         except Exception: return self._j({"err": "bad body"}, 400)
         if p == "/api/admin":
-            if not _admin_ok(str(d.get("key") or "")): return self._j({"err": "オーナーキーか管理コードが必要"}, 403)
+            if not rate(ip, "admin", 30): return self._j({"err": "レート制限"}, 429)
+            if not _admin_ok(str(d.get("key") or "")): return self._j({"err": "オーナーのみ"}, 403)
             act = str(d.get("act") or "")
             if act == "unbanpub":
                 try: uid = int(d.get("id"))
@@ -436,6 +436,8 @@ class H(BaseHTTPRequestHandler):
                 return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
         if p == "/api/owner":
+            if not rate(ip, "owner", 10): return self._j({"err": "レート制限"}, 429)
+            if OWNER_ID is not None: return self._j({"err": "オーナー設定済み（変更不可）"}, 403)
             if not ADMIN_KEY: return self._j({"err": "管理コード未設定"}, 403)
             if str(d.get("admin") or "") != ADMIN_KEY: return self._j({"err": "管理コードが違う"}, 403)
             with L: v = KEYS.get(str(d.get("key") or ""))

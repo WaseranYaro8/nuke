@@ -116,6 +116,13 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
    <div class="row" style="margin-top:8px"><button id="autoCp" class="sm">Auto Run用コピー</button></div>
   </div>
  </div>
+ <div class="card" id="ownerCard" style="display:none">
+  <h2 style="margin-top:0">管理</h2>
+
+   <div class="row"><button id="ajRejects" class="gh sm">拒否ログ</button><button id="ajBlocks" class="gh sm">公開停止一覧</button><button id="ajClear" class="gh sm">全停止解除</button><button id="ajPersist" class="gh sm">永続化確認</button></div>
+   <div class="row" style="margin-top:8px"><input id="unbanId" placeholder="解除するRoblox ID"><button id="ajUnban" class="gh sm">停止解除</button></div>
+   <pre class="snip" id="adminOut" style="max-height:220px;overflow:auto"></pre>
+ </div>
  <textarea id="code" placeholder="-- Luaを貼る" spellcheck="false"></textarea>
  <div class="row" style="margin-top:10px"><button id="send">実行</button><button id="doneEdit" class="gh">編集完了</button><button id="editCancel" class="gh sm">やめる</button><span class="msg" id="st"></span></div>
  <div class="row" style="margin-top:10px"><input id="svName" placeholder="セーブ名（40文字まで）" maxlength="40" autocomplete="off"><button id="svSave" class="gh">セーブ</button></div>
@@ -157,11 +164,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
    <div class="row"><input id="ownerKey2" type="password" placeholder="管理コード"><button id="ownerClaim2" class="gh sm">オーナーになる</button></div>
    <div class="msg" id="ownerMsg2"></div>
   </div>
-  <div id="ownerAdminBox">
-   <div class="row"><button id="ajRejects" class="gh sm">拒否ログ</button><button id="ajBlocks" class="gh sm">公開停止一覧</button><button id="ajClear" class="gh sm">全停止解除</button><button id="ajPersist" class="gh sm">永続化確認</button></div>
-   <div class="row" style="margin-top:8px"><input id="unbanId" placeholder="解除するRoblox ID"><button id="ajUnban" class="gh sm">停止解除</button></div>
-   <pre class="snip" id="adminOut" style="max-height:220px;overflow:auto"></pre>
-  </div>
+
  </div>
 </div>
 </main>
@@ -236,6 +239,8 @@ async function dash(){
     $("gate").style.display="none";$("app").style.display="block";
     fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
     $("ownerBadge").style.display=me.owner?"inline":"none";
+    $("ownerCard").style.display=me.owner?"block":"none";
+    $("ownerUse").style.display=(me.owner||me.ownerSet)?"none":"block";
     $("pubBlockNote").style.display=me.pubblocked?"block":"none";
     $("ownerClaimBox").style.display=me.owner?"none":"block";
     $("ownerAdminBox").style.display=me.owner?"block":"none";
