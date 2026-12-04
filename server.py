@@ -1,9 +1,20 @@
 #!/usr/bin/env python3
-import json, os, re, secrets, threading, time, urllib.parse, urllib.request
+import json, os, re, shutil, secrets, threading, time, urllib.parse, urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = 8790
 WWW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "www")
-DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), "db.json")
+_base = os.path.dirname(os.path.abspath(__file__))
+_pd = "/opt/data"
+if os.path.isdir(_pd):
+    DB = os.path.join(_pd, "db.json")
+    _legacy = os.path.join(_base, "db.json")
+    if not os.path.exists(DB) and os.path.exists(_legacy):
+        try:
+            shutil.move(_legacy, DB)
+        except OSError:
+            pass
+else:
+    DB = os.path.join(_base, "db.json")
 TTL, ONLINE = 120, 15
 MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS = 5, 200000, 100000, 300
 L = threading.Lock()
