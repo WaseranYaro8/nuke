@@ -108,7 +108,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 <main>
 <div id="vPer">
  <div class="card" style="margin-top:0">
-  <div class="top"><img id="dav" alt=""><div><div class="nm" id="ddn"></div><div class="sub" id="dun"></div><div class="sub" id="didn"></div><div class="sub"><span class="dot" id="dot"></span><span id="onst"></span></div></div></div>
+  <div class="top"><img id="dav" alt=""><div><div class="nm" id="ddn"></div><div class="sub" id="dun"></div><div class="sub" id="didn"></div><div class="sub"><span class="dot" id="dot"></span><span id="onst"></span><span class="sub" id="ownerBadge" style="display:none;margin-left:8px">OWNER</span></div></div></div>
   <div class="snip" id="snip"></div>
   <div class="row" style="margin-top:10px"><button id="snipCp" class="sm">コピー</button><button id="regen" class="gh sm">再発行</button><button id="out" class="gh sm">キー削除</button><label class="sw"><input type="checkbox" id="autoSw"><span></span>オート起動</label></div>
   <div id="autoBox">
@@ -116,7 +116,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
    <div class="snip" id="autoSnip"></div>
    <div class="row" style="margin-top:8px"><button id="autoCp" class="sm">Auto Run用コピー</button></div>
   </div>
-  <div class="row" id="ownerRow" style="margin-top:10px"><input id="ownerKey" type="password" placeholder="ADMIN_KEYでオーナー宣言"><button id="ownerClaim" class="gh sm">オーナー宣言</button></div>
+  <div class="row" id="ownerRow" style="margin-top:10px"><input id="ownerKey" type="password" placeholder="ADMIN_KEYでオーナー宣言"><button id="ownerClaim" class="gh sm">オーナー宣言</button><span class="msg" id="ownerMsg"></span></div>
  </div>
  <textarea id="code" placeholder="-- Luaを貼る" spellcheck="false"></textarea>
  <div class="row" style="margin-top:10px"><button id="send">実行</button><button id="doneEdit" class="gh">編集完了</button><button id="editCancel" class="gh sm">やめる</button><span class="msg" id="st"></span></div>
@@ -155,6 +155,11 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
  <div class="use"><h3>6. オーナー</h3><ul><li>ADMIN_KEYでオーナー宣言（個人タブの欄）</li><li>オーナーは他人の投稿を編集・削除できる</li><li>オーナーは公開停止されない</li></ul></div>
  <div class="use"><h3>7. キー管理</h3><ul><li>再発行 = 新しいキー（現在のキーが必要）</li><li>キー削除 = この端末からキーを消す</li><li>リロードしてもキー・ID・セーブは保持</li></ul></div>
  <div class="use"><h3>8. 困った時</h3><ul><li>リンクされない → Executorでスニペット再実行</li><li>公開利用停止 → 個人タブは使える。管理者に連絡</li><li>サイトが重い → 少々待てば自動復旧</li></ul></div>
+ <div class="use" id="ownerUse"><h3>9. オーナー宣言 / 管理</h3>
+  <div class="row"><input id="ownerKey2" type="password" placeholder="ADMIN_KEY"><button id="ownerClaim2" class="gh sm">オーナー宣言</button></div>
+  <div class="msg" id="ownerMsg2"></div>
+  <div class="note">オーナーは公開停止免除＋他人の投稿編集/削除。ADMIN_KEYはRenderのEnvironmentで設定。秘密にすること。</div>
+ </div>
 </div>
 </main>
 </div>
@@ -228,6 +233,8 @@ async function dash(){
     $("gate").style.display="none";$("app").style.display="block";
     fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
     $("ownerRow").style.display=me.owner?"none":"flex";
+    $("ownerBadge").style.display=me.owner?"inline":"none";
+    $("ownerUse").style.display=me.owner?"none":"block";
     $("pubBlockNote").style.display=me.pubblocked?"block":"none";
     $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
     if($("vPer").style.display!=="none")loadSaves();
@@ -264,16 +271,20 @@ function syncAuto(){$("autoBox").style.display=$("autoSw").checked?"block":"none
 $("autoSw").onchange=()=>{localStorage.setItem("nuke_auto",$("autoSw").checked?"1":"0");syncAuto();};
 $("autoCp").onclick=()=>cp($("autoSnip").textContent,$("autoCp"),"Auto Run用コピー");
 syncAuto();
-$("ownerClaim").onclick=async()=>{
-  const ak=$("ownerKey").value.trim();if(!ak)return;
+async function claimOwner(inp,msg){
+  const ak=inp.value.trim();
+  if(!ak){msg.className="msg err";msg.textContent="ADMIN_KEYを入れろ";return}
+  msg.className="msg";msg.textContent="確認中";
   try{
     const r=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,admin:ak})});
     const d=await r.json();
-    if(!r.ok){$("st").className="msg err";$("st").textContent=d.err||"失敗";return}
-    $("ownerKey").value="";$("st").className="msg ok";$("st").textContent="オーナーになった";
+    if(!r.ok){msg.className="msg err";msg.textContent=d.err||"失敗";return}
+    inp.value="";msg.className="msg ok";msg.textContent="オーナーになった";
     dash();
-  }catch(e){$("st").className="msg err";$("st").textContent="通信失敗"}
-};
+  }catch(e){msg.className="msg err";msg.textContent="通信失敗"}
+}
+$("ownerClaim").onclick=()=>claimOwner($("ownerKey"),$("ownerMsg"));
+$("ownerClaim2").onclick=()=>claimOwner($("ownerKey2"),$("ownerMsg2"));
 function enterEdit(e){
   editingId=e.id;
   $("code").value=e.code;

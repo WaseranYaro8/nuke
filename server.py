@@ -391,7 +391,8 @@ class H(BaseHTTPRequestHandler):
             with L: lst = SAVES.get(str(v["id"]), [])
             self._j({"saves": lst})
         elif p == "/api/admin":
-            if not ADMIN_KEY or q.get("key", [""])[0] != ADMIN_KEY: return self._j({"err": "no"}, 403)
+            if not ADMIN_KEY: return self._j({"err": "ADMIN_KEY未設定"}, 403)
+            if q.get("key", [""])[0] != ADMIN_KEY: return self._j({"err": "ADMIN_KEYが違う"}, 403)
             act = q.get("act", [""])[0]
             with L:
                 if act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID})
@@ -407,7 +408,8 @@ class H(BaseHTTPRequestHandler):
         try: d = self._body()
         except Exception: return self._j({"err": "bad body"}, 400)
         if p == "/api/admin":
-            if not ADMIN_KEY or str(d.get("key") or "") != ADMIN_KEY: return self._j({"err": "no"}, 403)
+            if not ADMIN_KEY: return self._j({"err": "ADMIN_KEY未設定"}, 403)
+            if str(d.get("key") or "") != ADMIN_KEY: return self._j({"err": "ADMIN_KEYが違う"}, 403)
             act = str(d.get("act") or "")
             if act == "unbanpub":
                 try: uid = int(d.get("id"))
@@ -419,7 +421,8 @@ class H(BaseHTTPRequestHandler):
                 return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
         if p == "/api/owner":
-            if not ADMIN_KEY or str(d.get("admin") or "") != ADMIN_KEY: return self._j({"err": "no"}, 403)
+            if not ADMIN_KEY: return self._j({"err": "ADMIN_KEY未設定: RenderのEnvironmentに追加して再デプロイ"}, 403)
+            if str(d.get("admin") or "") != ADMIN_KEY: return self._j({"err": "ADMIN_KEYが違う"}, 403)
             with L: v = KEYS.get(str(d.get("key") or ""))
             if not v: return self._j({"err": "キーが違う"}, 404)
             with L: OWNER_ID = v["id"]; save()
