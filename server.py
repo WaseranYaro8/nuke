@@ -147,6 +147,8 @@ class H(BaseHTTPRequestHandler):
         p = u.path
         if p in ("/", "/index.html"):
             self._file(os.path.join(WWW, "index.html"), "text/html; charset=utf-8")
+        elif p == "/bg.jpg":
+            self._file(os.path.join(WWW, "bg.jpg"), "image/jpeg")
         elif p == "/icon-180.png":
             self._file(os.path.join(WWW, "icon-180.png"), "image/png")
         elif p == "/icon-192.png":
