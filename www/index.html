@@ -16,20 +16,20 @@
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;margin:0}
-body{background:#0a0b0d;color:#c9ccd1;font:14px/1.6 system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
+body{background:radial-gradient(1000px 520px at 50% -20%,#15171b 0%,#0a0b0d 55%) no-repeat fixed,#0a0b0d;color:#c9ccd1;font:14px/1.6 system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}
 header{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #1b1d21}
-header b{font-size:16px;letter-spacing:4px;color:#f2f3f5}
-header b i{display:inline-block;width:9px;height:9px;background:#ff3b3b;margin-right:8px;font-style:normal}
+header b{display:flex;align-items:center;font-size:17px;letter-spacing:5px;font-weight:800;background:linear-gradient(180deg,#ffffff 0%,#c7cbd0 45%,#8d9399 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+header b img{width:27px;height:27px;border-radius:7px;margin-right:10px;object-fit:cover;box-shadow:0 0 0 1px #2a2d33,0 2px 8px rgba(0,0,0,.6)}
 header span{color:#5c6167;font-size:12px}
 nav{display:flex;border-bottom:1px solid #1b1d21}
 .tab{padding:10px 18px;color:#5c6167;cursor:pointer;border-bottom:2px solid transparent;font-size:13px;user-select:none}
-.tab.act{color:#f2f3f5;border-color:#ff3b3b}
+.tab.act{color:#f2f3f5;border-color:#d7dade}
 main,#gate{flex:1;width:100%;max-width:680px;margin:0 auto;padding:18px}
 .row{display:flex;gap:8px;align-items:center}
 input,textarea{background:#111215;border:1px solid #23262b;color:#e8eaed;border-radius:6px;padding:10px 12px;font:14px ui-monospace,monospace;width:100%}
-input:focus,textarea:focus{outline:none;border-color:#3a3f46}
-button{background:#e8eaed;color:#0a0b0d;border:0;border-radius:6px;padding:10px 18px;font-weight:600;cursor:pointer;white-space:nowrap;font-size:13px}
-button:hover{background:#fff}
+input:focus,textarea:focus{outline:none;border-color:#8b9096}
+button{background:linear-gradient(180deg,#f4f5f7 0%,#c2c6cb 55%,#a9adb2 100%);color:#0a0b0d;border:0;border-radius:6px;padding:10px 18px;font-weight:600;cursor:pointer;white-space:nowrap;font-size:13px}
+button:hover{background:linear-gradient(180deg,#ffffff 0%,#d4d8dc 55%,#b7bbc0 100%)}
 button:disabled{opacity:.4;cursor:default}
 button.gh{background:#16171a;color:#c9ccd1;border:1px solid #23262b}
 button.gh:hover{border-color:#3a3f46}
@@ -63,10 +63,11 @@ h2{font-size:12px;color:#5c6167;font-weight:600;margin:20px 0 8px;letter-spacing
 @media(max-width:620px){.pubwrap{flex-direction:column}.side{width:100%;position:static}.side .top{flex-direction:row;align-items:center}}
 footer{padding:14px 18px;border-top:1px solid #1b1d21;color:#5c6167;font-size:12px;text-align:center}
 #app,#prev{display:none}
+::selection{background:#3a3f46;color:#fff}
 </style>
 </head>
 <body>
-<header><b><i></i>NUKE</b><span>ワセ / ヌケ</span></header>
+<header><b><img src="/icon-192.png" alt="">NUKE</b><span>ワセ / ヌケ</span></header>
 <div id="gate">
  <h2 style="margin-top:0">自分のRoblox IDを入れる</h2>
  <div class="row"><input id="q" placeholder="Roblox ID / ユーザー名" autocomplete="off"><button id="qBtn">開く</button></div>
