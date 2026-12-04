@@ -126,7 +126,7 @@ def load():
         except Exception: d = {}
     KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); BANS = d.get("bans", {})
     SAVES = d.get("saves", {}); IPBANS = d.get("ipbans", {}); OWNER_ID = d.get("owner")
-    if not d.get("bc2"): BANS = {}; IPBANS = {}
+    BANS = {}; IPBANS = {}
     BYID = {v["id"]: k for k, v in KEYS.items()}
     now = time.time()
     Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in d.get("queue", {}).items() if k in KEYS}
@@ -477,7 +477,7 @@ class H(BaseHTTPRequestHandler):
             if banned(v["id"]) and not owner_req: return self._j({"err": "利用停止"}, 403)
             if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
             if len(code) > MAXCODE: return self._j({"err": "デカすぎ"}, 413)
-            if not owner_req and user_flood(v["id"], "send", 40):
+            if not owner_req and user_flood(v["id"], "send", 60):
                 ban(v["id"], "flood-send", "temp"); return self._j({"err": "利用停止: スパム", "banned": True}, 403)
             now = time.time()
             with L:
@@ -517,14 +517,14 @@ class H(BaseHTTPRequestHandler):
                     ban(uid, reason, sev)
                     if sev == "perm" and count(ip, "flag", 600) >= 6: ip_ban(ip, 600)
                     return self._j({"err": "利用停止: 規約違反 (" + reason + ")", "banned": True}, 403)
-                if user_flood(uid, "post", 8):
+                if user_flood(uid, "post", 12):
                     ban(uid, "flood-post", "temp"); return self._j({"err": "利用停止: スパム", "banned": True}, 403)
                 h = hashlib.sha1(code.encode()).hexdigest()
                 with L:
                     same = [s for s in SCRIPTS if hashlib.sha1(s["code"].encode()).hexdigest() == h]
                     dup = len([s for s in same if s.get("owner") == uid]) >= 3 or len(same) >= 5
                 if dup:
-                    ban(uid, "dup-spam", "temp"); return self._j({"err": "利用停止: 重複スパム", "banned": True}, 403)
+                    return self._j({"err": "投稿拒否: 重複（同じコードは1つまで）"}, 400)
             with L:
                 sid = secrets.token_hex(4)
                 SCRIPTS.append({"sid": sid, "title": title, "author": author, "owner": uid, "code": code, "ts": time.time(), "execs": 0})
@@ -572,7 +572,7 @@ class H(BaseHTTPRequestHandler):
                 if len(dq) >= MAXQ: return self._j({"err": "キュー満杯"}, 429)
                 dq.append((now, s["code"])); Q[k] = dq; s["execs"] += 1; save()
                 on = now - SEEN.get(k, 0) < ONLINE
-            if not owner_req and user_flood(v["id"], "exec", 40):
+            if not owner_req and user_flood(v["id"], "exec", 60):
                 ban(v["id"], "flood-exec", "temp"); return self._j({"err": "利用停止: スパム", "banned": True}, 403)
             self._j({"ok": True, "online": on, "t": now})
         elif p in ("/api/saved", "/api/saved/update", "/api/saved/delete"):
@@ -639,7 +639,7 @@ def watchdog():
                     for s, sv in bad:
                         SCRIPTS.remove(s)
                         o = s.get("owner")
-                        if o and sv != "reject": BANS[o] = {"until": now + 86400, "reason": "sweep", "t": now}
+                        if o and sv == "temp": BANS[o] = {"until": now + 86400, "reason": "sweep", "t": now}
                     groups = defaultdict(list)
                     for s in SCRIPTS:
                         if is_owner(s.get("owner")): continue

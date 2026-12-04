@@ -116,6 +116,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
    <div class="snip" id="autoSnip"></div>
    <div class="row" style="margin-top:8px"><button id="autoCp" class="sm">Auto Run用コピー</button></div>
   </div>
+  <div class="row" id="ownerRow" style="margin-top:10px;display:none"><input id="ownerKey" type="password" placeholder="ADMIN_KEYでオーナー宣言"><button id="ownerClaim" class="gh sm">オーナー宣言</button></div>
  </div>
  <textarea id="code" placeholder="-- Luaを貼る" spellcheck="false"></textarea>
  <div class="row" style="margin-top:10px"><button id="send">実行</button><button id="doneEdit" class="gh">編集完了</button><button id="editCancel" class="gh sm">やめる</button><span class="msg" id="st"></span></div>
@@ -224,6 +225,7 @@ async function dash(){
     me=await r.json();localStorage.setItem("nuke_id",String(me.id));
     $("gate").style.display="none";$("app").style.display="block";
     fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
+    $("ownerRow").style.display=me.owner?"none":"flex";
     $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
     if($("vPer").style.display!=="none")loadSaves();
   }catch(e){}
@@ -345,6 +347,16 @@ function renderSaves(){
     row.append(ex,ed,dl,sst);el.append(t,m,row);box.append(el);
   }
 }
+$("ownerClaim").onclick=async()=>{
+  const ak=$("ownerKey").value.trim();if(!ak)return;
+  try{
+    const r=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,admin:ak})});
+    const d=await r.json();
+    if(!r.ok){$("st").className="msg err";$("st").textContent=d.err||"失敗";return}
+    $("ownerKey").value="";$("st").className="msg ok";$("st").textContent="オーナーになった";
+    dash();
+  }catch(e){$("st").className="msg err";$("st").textContent="通信失敗"}
+};
 let ownerEditSid=null;
 function startOwnerEdit(s){ownerEditSid=s.sid;$("ptitle").value=s.title;$("pname").value=s.author;getCode(s.sid).then(c=>{if(c!=null)$("pcode").value=c;});$("ownerSave").style.display="inline-block";$("pst").className="msg";$("pst").textContent="オーナー編集中: "+s.title;}
 $("ownerSave").onclick=async()=>{
