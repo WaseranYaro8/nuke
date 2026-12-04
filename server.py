@@ -30,6 +30,7 @@ GH_OWNER = None
 GH_SHA = None
 GH_REPO = "nuke-db"
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
+OWNER_ENV = os.environ.get("OWNER_ID", "")
 
 LUA = r"""-- NUKE / ワセ・ヌケ
 local BASE = "__BASE__"
@@ -137,13 +138,17 @@ def snapshot():
 
 def load():
     global KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, OWNER_ID, Q
-    d = db_load()
+    d = None
+    for _ in range(3):
+        d = db_load()
+        if d is not None: break
+        time.sleep(1)
     if d is None:
         try:
             with open(DB) as f: d = json.load(f)
         except Exception: d = {}
     KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); SAVES = d.get("saves", {})
-    OWNER_ID = d.get("owner")
+    OWNER_ID = int(OWNER_ENV) if OWNER_ENV.strip().isdigit() else d.get("owner")
     PUBBLOCK = {}
     BYID = {v["id"]: k for k, v in KEYS.items()}
     now = time.time()
@@ -643,10 +648,15 @@ def watchdog():
                                 if o: PUBBLOCK[o] = now + 86400
                             bad = bad or ss
                     if bad: save()
-                    if GIST_TOKEN and not SCRIPTS:
+                    if GIST_TOKEN and not KEYS and not SCRIPTS:
                         g = db_load()
-                        if g and g.get("scripts"):
-                            SCRIPTS.extend(g["scripts"]); save()
+                        if g:
+                            KEYS.update(g.get("keys", {}))
+                            BYID.update({v["id"]: k for k, v in KEYS.items()})
+                            SAVES.update(g.get("saves", {}))
+                            if OWNER_ID is None: OWNER_ID = g.get("owner")
+                            SCRIPTS.extend(g.get("scripts", []))
+                            save()
         except Exception:
             pass
 
