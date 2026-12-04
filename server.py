@@ -400,6 +400,16 @@ class H(BaseHTTPRequestHandler):
             act = q.get("act", [""])[0]
             with L:
                 if act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID})
+                elif act == "persist":
+                    own = _ghrepo()
+                    dbok = False
+                    if own:
+                        try:
+                            _ghreq("GET", "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO)); dbok = True
+                        except Exception: dbok = False
+                    self._j({"token": bool(GIST_TOKEN), "repo": own, "db": dbok,
+                             "keys": len(KEYS), "posts": len(SCRIPTS),
+                             "saves": sum(len(v) for v in SAVES.values())})
                 elif act == "rejects": self._j({"rejects": REJECT_LOG[-50:]})
                 elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
                 elif act == "sync": save(); self._j({"ok": True})

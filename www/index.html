@@ -162,7 +162,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
    <div class="note">最初に宣言した人がオーナー。公開停止免除＋他人の投稿編集/削除。Renderの設定は不要。</div>
   </div>
   <div id="ownerAdminBox" style="display:none">
-   <div class="row"><button id="ajRejects" class="gh sm">拒否ログ</button><button id="ajBlocks" class="gh sm">公開停止一覧</button><button id="ajClear" class="gh sm">全停止解除</button></div>
+   <div class="row"><button id="ajRejects" class="gh sm">拒否ログ</button><button id="ajBlocks" class="gh sm">公開停止一覧</button><button id="ajClear" class="gh sm">全停止解除</button><button id="ajPersist" class="gh sm">永続化確認</button></div>
    <div class="row" style="margin-top:8px"><input id="unbanId" placeholder="解除するRoblox ID"><button id="ajUnban" class="gh sm">停止解除</button></div>
    <pre class="snip" id="adminOut" style="max-height:220px;overflow:auto"></pre>
   </div>
@@ -304,6 +304,7 @@ async function adminPost(act,extra){
 $("ajRejects").onclick=()=>adminGet("rejects");
 $("ajBlocks").onclick=()=>adminGet("pubblock");
 $("ajClear").onclick=()=>{if(confirm("全公開停止を解除?"))adminPost("clearpub")};
+$("ajPersist").onclick=()=>adminGet("persist");
 $("ajUnban").onclick=()=>{const id=parseInt($("unbanId").value,10);if(!id)return;adminPost("unbanpub",{id:id})};
 function enterEdit(e){
   editingId=e.id;
