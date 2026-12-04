@@ -340,7 +340,7 @@ function setOn(on){
   $("dot").className="dot"+(on?" on":"");$("onst").textContent=on?"リンク中":"未リンク";
   $("sdot").className="dot"+(on?" on":"");$("sonst").textContent=on?"リンク中":"未リンク";
 }
-function showGate(){$("gate").style.display="block";$("app").style.display="none"}
+function showGate(){$("gate").style.display="block";$("app").style.display="none";var id=localStorage.getItem("nuke_id");if(id&&!$("q").value)$("q").value=id;}
 function tab(w){
   $("vPer").style.display=w==="per"?"block":"none";
   $("vPub").style.display=w==="pub"?"block":"none";
@@ -397,8 +397,8 @@ async function dash(){
   if(!key){showGate();return}
   try{
     const r=await fetch("/api/status?key="+encodeURIComponent(key));
-    if(!r.ok){localStorage.removeItem("nuke_key");key="";me=null;showGate();return}
-    me=await r.json();
+    if(!r.ok){key="";me=null;showGate();return}
+    me=await r.json();localStorage.setItem("nuke_id",String(me.id));
     $("gate").style.display="none";$("app").style.display="block";
     fillCard("d",me);fillCard("s",me);setOn(me.online);
     $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
