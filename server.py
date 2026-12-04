@@ -23,6 +23,7 @@ KEYS, BYID, SCRIPTS, BANS, SAVES, IPBANS = {}, {}, [], {}, {}, {}
 Q, SEEN, REP, UC, RL = {}, {}, {}, {}, {}
 OWNER_ID = None
 DIRTY = [False]
+REJECT_LOG = []
 GIST_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 GIST_ID = os.environ.get("GIST_ID", "")
 GIST_DESC = "nuke-db"
@@ -114,7 +115,7 @@ def gist_save(data):
     except Exception: pass
 
 def snapshot():
-    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "bans": BANS, "saves": SAVES, "ipbans": IPBANS, "owner": OWNER_ID}
+    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "bans": BANS, "saves": SAVES, "ipbans": IPBANS, "owner": OWNER_ID, "bc2": True}
 
 def load():
     global KEYS, BYID, SCRIPTS, BANS, SAVES, IPBANS, OWNER_ID, Q
@@ -125,6 +126,7 @@ def load():
         except Exception: d = {}
     KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); BANS = d.get("bans", {})
     SAVES = d.get("saves", {}); IPBANS = d.get("ipbans", {}); OWNER_ID = d.get("owner")
+    if not d.get("bc2"): BANS = {}; IPBANS = {}
     BYID = {v["id"]: k for k, v in KEYS.items()}
     now = time.time()
     Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in d.get("queue", {}).items() if k in KEYS}
@@ -212,7 +214,7 @@ def ai_verdict(title, name, code):
 def moderate(title, name, code):
     text = (title or "") + " " + (name or "")
     hate = _hits(text, HATE) + _hits(code or "", HATE)
-    if hate: return True, "hate", "perm"
+    if hate: return True, "hate", "temp"
     ins = _hits(text, INSULT)
     if len(ins) >= 2: return True, "insult", "temp"
     if ins: return True, "insult", "reject"
@@ -230,7 +232,7 @@ def moderate(title, name, code):
             if len(code) > 40 and not re.search(r"[A-Za-z]", code): sc += 2
             lines = [l.strip() for l in code.splitlines() if len(l.strip()) >= 8 and re.search(r"[a-zA-Zぁ-んァ-ン一-龯]", l)]
             if len(lines) >= 6 and Counter(lines).most_common(1)[0][1] >= max(5, len(lines) * 0.7): sc += 2
-    if sc >= 4: return True, "spam", "perm"
+    if sc >= 4: return True, "spam", "temp"
     if sc >= 3: return True, "spam", "temp"
     if sc >= 2: return True, "spam", "reject"
     return False, "", ""
@@ -251,7 +253,7 @@ def ban(uid, reason, sev):
     if is_owner(uid): return
     with L:
         prev = BANS.get(uid)
-        until = 0 if (sev == "perm" or (prev and prev.get("until", 0) > time.time())) else time.time() + 86400
+        until = time.time() + 86400
         BANS[uid] = {"until": until, "reason": reason, "t": time.time()}
         save()
 
@@ -404,7 +406,8 @@ class H(BaseHTTPRequestHandler):
             if not ADMIN_KEY or q.get("key", [""])[0] != ADMIN_KEY: return self._j({"err": "no"}, 403)
             act = q.get("act", [""])[0]
             with L:
-                if act == "bans": self._j({"bans": BANS, "ipbans": IPBANS, "owner": OWNER_ID})
+                if act == "bans": self._j({"bans": BANS, "ipbans": IPBANS, "owner": OWNER_ID, "bc2": True})
+                elif act == "rejects": self._j({"rejects": REJECT_LOG[-50:]})
                 elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
                 elif act == "sync": save(); self._j({"ok": True})
                 else: self._j({"keys": len(KEYS), "posts": len(SCRIPTS), "bans": len(BANS), "owner": OWNER_ID})
@@ -507,7 +510,7 @@ class H(BaseHTTPRequestHandler):
                         flag = False
                 if flag:
                     if sev == "reject":
-                        return self._j({"err": "投稿拒否: 規約違反 (" + reason + ")"}, 400)
+                        REJECT_LOG.append({"ts": time.time(), "uid": uid, "title": title, "author": author, "reason": reason, "code": code[:500]}); del REJECT_LOG[:-100]; return self._j({"err": "投稿拒否: 規約違反 (" + reason + ")"}, 400)
                     ban(uid, reason, sev)
                     if sev == "perm" and count(ip, "flag", 600) >= 6: ip_ban(ip, 600)
                     return self._j({"err": "利用停止: 規約違反 (" + reason + ")", "banned": True}, 403)
@@ -633,7 +636,7 @@ def watchdog():
                     for s, sv in bad:
                         SCRIPTS.remove(s)
                         o = s.get("owner")
-                        if o and sv != "reject": BANS[o] = {"until": 0, "reason": "sweep", "t": now}
+                        if o and sv != "reject": BANS[o] = {"until": now + 86400, "reason": "sweep", "t": now}
                     groups = defaultdict(list)
                     for s in SCRIPTS:
                         if is_owner(s.get("owner")): continue
@@ -644,7 +647,7 @@ def watchdog():
                             for x in ss:
                                 SCRIPTS.remove(x)
                                 o = x.get("owner")
-                                if o: BANS[o] = {"until": 0, "reason": "raid", "t": now}
+                                if o: BANS[o] = {"until": now + 86400, "reason": "raid", "t": now}
                             bad = bad or ss
                     if bad: save()
                     if GIST_TOKEN and not SCRIPTS:
