@@ -179,12 +179,73 @@ def moderate(title, name, code):
     sc = _spam_score(title or "") + _spam_score(name or "")
     if LINKRE.search(text): sc += 2
     if code:
-        if re.search(RUNLONG, code): sc += 2
-        lines = [l.strip() for l in code.splitlines() if len(l.strip()) >= 8 and re.search(r"[a-zA-Zぁ-んァ-ン一-龯]", l)]
-        if len(lines) >= 6 and Counter(lines).most_common(1)[0][1] >= max(5, len(lines) * 0.7): sc += 2
+        if lua_coherence(code):
+            if re.search(r"(.)\1{199,}", code): sc += 2
+        else:
+            if re.search(RUNLONG, code): sc += 2
+            lines = [l.strip() for l in code.splitlines() if len(l.strip()) >= 8 and re.search(r"[a-zA-Zぁ-んァ-ン一-龯]", l)]
+            if len(lines) >= 6 and Counter(lines).most_common(1)[0][1] >= max(5, len(lines) * 0.7): sc += 2
+            if len(code) > 40 and not re.search(r"[A-Za-z]", code): sc += 2
     if sc >= 3: return True, "spam", "perm"
     if sc >= 2: return True, "spam", "temp"
     return False, "", ""
+
+def _strip_lua(code):
+    out = []; i = 0; n = len(code)
+    while i < n:
+        if code.startswith("--", i):
+            if code.startswith("--[[", i):
+                j = code.find("]]", i + 4); i = n if j < 0 else j + 2
+            else:
+                j = code.find("\n", i); i = n if j < 0 else j
+            out.append(" ")
+        elif code[i] in "\"'":
+            q = code[i]; i += 1
+            while i < n:
+                if code[i] == "\\": i += 2; continue
+                if code[i] == q: i += 1; break
+                i += 1
+            out.append(" ")
+        elif code.startswith("[[", i):
+            j = code.find("]]", i + 2); i = n if j < 0 else j + 2; out.append(" ")
+        else:
+            out.append(code[i]); i += 1
+    return "".join(out)
+
+LUA_KW = re.compile(r"\b(local|function|end|if|then|else|elseif|for|while|do|repeat|until|return|break|and|or|not|nil|true|false|in)\b")
+
+def lua_coherence(code):
+    if not code or not code.strip(): return False
+    t = _strip_lua(code)
+    for a, b in [("(", ")"), ("{", "}"), ("[", "]")]:
+        if t.count(a) != t.count(b): return False
+    letters = len(re.findall(r"[A-Za-z]", t))
+    if letters == 0: return False
+    kw = len(LUA_KW.findall(t))
+    ident = len(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", t))
+    if kw >= 2 and ident >= 3: return True
+    if ident >= 2 and re.search(r"[A-Za-z_][A-Za-z0-9_]*\s*\(", t): return True
+    return False
+
+AI_CACHE = {}
+def ai_verdict(title, name, code):
+    if not GIST_TOKEN: return None
+    h = hashlib.sha1((title + "|" + name + "|" + code[:2000]).encode()).hexdigest()
+    if h in AI_CACHE: return AI_CACHE[h]
+    prompt = ("You moderate a Roblox Lua script sharing site. Decide if this submission is a legitimate Lua script or spam/abuse/hate. Reply ONLY OK or BAD.\nTitle: " + title + "\nName: " + name + "\nCode:\n" + code[:1500])
+    v = None
+    try:
+        r = urllib.request.Request("https://models.inference.ai.azure.com/chat/completions",
+            data=json.dumps({"model": "gpt-4o-mini", "messages": [{"role": "user", "content": prompt}], "max_tokens": 5, "temperature": 0}).encode(),
+            headers={"Authorization": "Bearer " + GIST_TOKEN, "Content-Type": "application/json"})
+        with urllib.request.urlopen(r, timeout=8) as x:
+            d = json.loads(x.read().decode())
+        t = d["choices"][0]["message"]["content"].strip().upper()
+        v = "OK" if t.startswith("OK") else ("BAD" if t.startswith("BAD") else None)
+    except Exception:
+        v = None
+    AI_CACHE[h] = v
+    return v
 
 def _banned(uid):
     b = BANS.get(uid)
@@ -433,6 +494,9 @@ class H(BaseHTTPRequestHandler):
             if len(code) > MAXPUB: return self._j({"err": "デカすぎ"}, 413)
             author = name or "匿名"
             flag, reason, sev = moderate(title, author, code)
+            if flag and reason == "spam" and lua_coherence(code):
+                if ai_verdict(title, author, code) == "OK":
+                    flag = False
             if flag:
                 ban(uid, reason, sev)
                 if count(ip, "flag", 600) >= 3: ip_ban(ip, 3600)
@@ -531,7 +595,13 @@ def watchdog():
             if now - last > 30:
                 last = now
                 with L:
-                    bad = [s for s in SCRIPTS if moderate(s["title"], s["author"], s["code"])[0]]
+                    bad = []
+                    for sc0 in SCRIPTS:
+                        f0, r0, _ = moderate(sc0["title"], sc0["author"], sc0["code"])
+                        if f0 and r0 == "spam" and lua_coherence(sc0["code"]):
+                            if ai_verdict(sc0["title"], sc0["author"], sc0["code"]) == "OK":
+                                f0 = False
+                        if f0: bad.append(sc0)
                     for s in bad:
                         SCRIPTS.remove(s)
                         o = s.get("owner")
