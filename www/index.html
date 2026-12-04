@@ -295,7 +295,14 @@ async function claimOwner(){
 $("ownerClaim2").onclick=claimOwner;
 async function adminGet(act){
   const out=$("adminOut");out.textContent="読込中";
-  try{const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act="+act);const d=await r.json();out.textContent=JSON.stringify(d,null,1);}catch(e){out.textContent="通信失敗"}
+  for(let i=0;i<2;i++){
+    try{
+      const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act="+act);
+      const txt=await r.text();
+      let d;try{d=JSON.parse(txt)}catch(e){out.textContent="HTTP "+r.status+": "+txt.slice(0,200);return}
+      out.textContent=JSON.stringify(d,null,1);return;
+    }catch(e){if(i===1)out.textContent="通信失敗";}
+  }
 }
 async function adminPost(act,extra){
   const out=$("adminOut");out.textContent="実行中";

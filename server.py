@@ -82,7 +82,7 @@ def _ghreq(method, url, payload=None):
     r = urllib.request.Request(url, data=data, method=method,
         headers={"User-Agent": "nuke", "Authorization": "token " + GIST_TOKEN,
                  "Content-Type": "application/json", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(r, timeout=20) as x:
+    with urllib.request.urlopen(r, timeout=10) as x:
         return json.loads(x.read().decode())
 
 def _ghrepo():
@@ -401,16 +401,7 @@ class H(BaseHTTPRequestHandler):
             act = q.get("act", [""])[0]
             with L:
                 if act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID})
-                elif act == "persist":
-                    own = _ghrepo()
-                    dbok = False
-                    if own:
-                        try:
-                            _ghreq("GET", "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO)); dbok = True
-                        except Exception: dbok = False
-                    self._j({"token": bool(GIST_TOKEN), "repo": own, "db": dbok,
-                             "keys": len(KEYS), "posts": len(SCRIPTS),
-                             "saves": sum(len(v) for v in SAVES.values())})
+                elif act == "persist": self._j(PERSIST)
                 elif act == "rejects": self._j({"rejects": REJECT_LOG[-50:]})
                 elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
                 elif act == "sync": save(); self._j({"ok": True})
@@ -605,6 +596,19 @@ class H(BaseHTTPRequestHandler):
             return self._j({"ok": True})
         else: self._j({"err": "not found"}, 404)
 
+PERSIST = {"t": 0}
+def refresh_persist():
+    own = _ghrepo()
+    dbok = False
+    if own:
+        try:
+            _ghreq("GET", "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO)); dbok = True
+        except Exception: dbok = False
+    with L:
+        PERSIST.update({"t": time.time(), "token": bool(GIST_TOKEN), "repo": own, "db": dbok,
+                        "keys": len(KEYS), "posts": len(SCRIPTS),
+                        "saves": sum(len(v) for v in SAVES.values())})
+
 def watchdog():
     last = 0
     lastflush = 0
@@ -619,6 +623,8 @@ def watchdog():
                 db_save(data)
             if now - last > 30:
                 last = now
+                g = db_load() if (GIST_TOKEN and not KEYS and not SCRIPTS) else None
+                refresh_persist()
                 with L:
                     bad = []
                     for sc0 in SCRIPTS:
@@ -647,15 +653,13 @@ def watchdog():
                                 if o: PUBBLOCK[o] = now + 86400
                             bad = bad or ss
                     if bad: save()
-                    if GIST_TOKEN and not KEYS and not SCRIPTS:
-                        g = db_load()
-                        if g:
-                            KEYS.update(g.get("keys", {}))
-                            BYID.update({v["id"]: k for k, v in KEYS.items()})
-                            SAVES.update(g.get("saves", {}))
-                            if OWNER_ID is None: OWNER_ID = g.get("owner")
-                            SCRIPTS.extend(g.get("scripts", []))
-                            save()
+                    if g:
+                        KEYS.update(g.get("keys", {}))
+                        BYID.update({v["id"]: k for k, v in KEYS.items()})
+                        SAVES.update(g.get("saves", {}))
+                        if OWNER_ID is None: OWNER_ID = g.get("owner")
+                        SCRIPTS.extend(g.get("scripts", []))
+                        save()
         except Exception:
             pass
 
