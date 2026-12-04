@@ -69,7 +69,7 @@ h2{font-size:12px;color:#81878e;font-weight:800;margin:20px 0 8px;letter-spacing
 .pubmain{flex:1;min-width:0}
 @media(max-width:620px){.pubwrap{flex-direction:column}.side{width:100%;position:static}.side .top{flex-direction:row;align-items:center}}
 footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid rgba(255,255,255,.06);color:#5d636a;font-size:12px;text-align:center}
-#app,#prev,#autoBox,#doneEdit,#editCancel,#ownerSave,#ownerRow{display:none}
+#app,#prev,#autoBox,#doneEdit,#editCancel,#ownerSave,#ownerAdminBox{display:none}
 ::selection{background:rgba(255,255,255,.18);color:#fff}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-track{background:#070809}
@@ -85,7 +85,6 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 .use h3{color:#eef1f4;font-size:14px;font-weight:800;margin-bottom:6px;letter-spacing:.04em}
 .use ol,.use ul{margin:0;padding-left:18px;color:#b9bec4;font-size:13px}
 .use li{margin:3px 0}
-.use code{background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.07);border-radius:4px;padding:1px 5px;font:12px ui-monospace,monospace;color:#d5dae0}
 .editing{border-color:#cfd4d9 !important;box-shadow:0 0 0 3px rgba(255,255,255,.08)}
 </style>
 </head>
@@ -151,21 +150,18 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
  <div class="use"><h3>3. Luaを実行</h3><ol><li>個人タブの欄にLuaを貼る</li><li>「実行」を押す</li><li>結果が右に表示される</li></ol><div class="note">個人タブは規約違反でも停止されない。</div></div>
  <div class="use"><h3>4. セーブと編集</h3><ol><li>名前を入れて「セーブ」→ 一覧に保存</li><li>一覧の「実行」でそのままExecutorへ</li><li>「編集」→ Luaが貼り場に出る</li><li>書き換えて「編集完了」で保存</li><li>「やめる」で中止。「削除」でセーブ削除</li></ol></div>
  <div class="use"><h3>5. 公開</h3><ol><li>公開名（20文字）とタイトルとLuaを入れる</li><li>「投稿」→ 一覧に出る</li><li>「実行」は自分のExecutorだけに届く</li><li>自分の投稿は「削除」できる</li></ol><div class="note">スパム・悪口は自動削除＋公開利用停止（個人タブは使える）。同じコードの二重投稿は拒否。</div></div>
- <div class="use"><h3>6. オーナー</h3><ul><li>ADMIN_KEYでオーナー宣言（個人タブの欄）</li><li>オーナーは他人の投稿を編集・削除できる</li><li>オーナーは公開停止されない</li></ul></div>
- <div class="use"><h3>7. キー管理</h3><ul><li>再発行 = 新しいキー（現在のキーが必要）</li><li>キー削除 = この端末からキーを消す</li><li>リロードしてもキー・ID・セーブは保持</li></ul></div>
- <div class="use"><h3>8. 困った時</h3><ul><li>リンクされない → Executorでスニペット再実行</li><li>公開利用停止 → 個人タブは使える。管理者に連絡</li><li>サイトが重い → 少々待てば自動復旧</li></ul></div>
- <div class="use" id="ownerUse"><h3>9. オーナー / 管理</h3>
+ <div class="use"><h3>6. キー管理</h3><ul><li>再発行 = 新しいキー（現在のキーが必要）</li><li>キー削除 = この端末からキーを消す</li><li>リロードしてもキー・ID・セーブは保持</li></ul></div>
+ <div class="use"><h3>7. 困った時</h3><ul><li>リンクされない → Executorでスニペット再実行</li><li>公開利用停止 → 個人タブは使える。管理者に連絡</li><li>サイトが重い → 少々待てば自動復旧</li></ul></div>
+ <div class="use" id="ownerUse"><h3>8. オーナー / 管理</h3>
   <div id="ownerClaimBox">
-   <div class="row"><button id="ownerClaim2" class="gh sm">オーナー宣言（初回のみ・キーで確定）</button></div>
+   <div class="row"><input id="ownerKey2" type="password" placeholder="管理コード"><button id="ownerClaim2" class="gh sm">オーナーになる</button></div>
    <div class="msg" id="ownerMsg2"></div>
-   <div class="note">最初に宣言した人がオーナー。公開停止免除＋他人の投稿編集/削除。Renderの設定は不要。</div>
   </div>
-  <div id="ownerAdminBox" style="display:none">
+  <div id="ownerAdminBox">
    <div class="row"><button id="ajRejects" class="gh sm">拒否ログ</button><button id="ajBlocks" class="gh sm">公開停止一覧</button><button id="ajClear" class="gh sm">全停止解除</button><button id="ajPersist" class="gh sm">永続化確認</button></div>
    <div class="row" style="margin-top:8px"><input id="unbanId" placeholder="解除するRoblox ID"><button id="ajUnban" class="gh sm">停止解除</button></div>
    <pre class="snip" id="adminOut" style="max-height:220px;overflow:auto"></pre>
   </div>
-  <div class="note">永続化（セーブ/公開の保持）には Render → nuke → Environment（Groupsではない）に GITHUB_TOKEN = GitHub PAT が必要。</div>
  </div>
 </div>
 </main>
@@ -240,9 +236,9 @@ async function dash(){
     $("gate").style.display="none";$("app").style.display="block";
     fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
     $("ownerBadge").style.display=me.owner?"inline":"none";
+    $("pubBlockNote").style.display=me.pubblocked?"block":"none";
     $("ownerClaimBox").style.display=me.owner?"none":"block";
     $("ownerAdminBox").style.display=me.owner?"block":"none";
-    $("pubBlockNote").style.display=me.pubblocked?"block":"none";
     $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
     if($("vPer").style.display!=="none")loadSaves();
   }catch(e){}
@@ -278,7 +274,8 @@ function syncAuto(){$("autoBox").style.display=$("autoSw").checked?"block":"none
 $("autoSw").onchange=()=>{localStorage.setItem("nuke_auto",$("autoSw").checked?"1":"0");syncAuto();};
 $("autoCp").onclick=()=>cp($("autoSnip").textContent,$("autoCp"),"Auto Run用コピー");
 syncAuto();
-async function claimOwner(inp,msg){
+async function claimOwner(){
+  const inp=$("ownerKey2"),msg=$("ownerMsg2");
   const code=inp.value.trim();
   if(!code){msg.className="msg err";msg.textContent="管理コードを入れろ";return}
   msg.className="msg";msg.textContent="確認中";
@@ -290,7 +287,7 @@ async function claimOwner(inp,msg){
     dash();
   }catch(e){msg.className="msg err";msg.textContent="通信失敗"}
 }
-$("ownerClaim2").onclick=()=>claimOwner(null,$("ownerMsg2"));
+$("ownerClaim2").onclick=claimOwner;
 async function adminGet(act){
   const out=$("adminOut");out.textContent="読込中";
   try{const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act="+act);const d=await r.json();out.textContent=JSON.stringify(d,null,1);}catch(e){out.textContent="通信失敗"}

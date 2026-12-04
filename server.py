@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-import json, os, re, secrets, shutil, threading, time, urllib.parse, urllib.request, hashlib
-import base64
+import json, os, re, secrets, shutil, threading, time, urllib.parse, urllib.request, hashlib, base64
 from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -26,11 +25,11 @@ OWNER_ID = None
 REJECT_LOG = []
 DIRTY = [False]
 GIST_TOKEN = os.environ.get("GITHUB_TOKEN", "")
+ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
+OWNER_ENV = os.environ.get("OWNER_ID", "")
 GH_OWNER = None
 GH_SHA = None
 GH_REPO = "nuke-db"
-ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
-OWNER_ENV = os.environ.get("OWNER_ID", "")
 
 LUA = r"""-- NUKE / ワセ・ヌケ
 local BASE = "__BASE__"
@@ -259,26 +258,24 @@ def moderate(title, name, code):
     if sc >= 2: return True, "spam", "reject"
     return False, "", ""
 
+def is_owner(uid):
+    return OWNER_ID is not None and uid == OWNER_ID
+
 def _admin_ok(ak):
     if ADMIN_KEY and ak == ADMIN_KEY: return True
     if OWNER_ID is not None and ak and ak == BYID.get(OWNER_ID): return True
     return False
 
-def is_owner(uid):
-    return OWNER_ID is not None and uid == OWNER_ID
-
 def pubblocked(uid):
     if is_owner(uid): return False
     with L:
-        u = PUBBLOCK.get(uid, 0)
-        return u > time.time()
+        return PUBBLOCK.get(uid, 0) > time.time()
 
 def pub_block(uid, reason):
     if is_owner(uid): return
     with L:
         prev = PUBBLOCK.get(uid, 0)
-        days = 7 if prev > time.time() else 1
-        PUBBLOCK[uid] = time.time() + days * 86400
+        PUBBLOCK[uid] = time.time() + (7 if prev > time.time() else 1) * 86400
         save()
 
 def jreq(url, payload=None):
@@ -401,7 +398,7 @@ class H(BaseHTTPRequestHandler):
             with L: lst = SAVES.get(str(v["id"]), [])
             self._j({"saves": lst})
         elif p == "/api/admin":
-            if not _admin_ok(q.get("key", [""])[0]): return self._j({"err": "オーナーキーかADMIN_KEYが必要"}, 403)
+            if not _admin_ok(q.get("key", [""])[0]): return self._j({"err": "オーナーキーか管理コードが必要"}, 403)
             act = q.get("act", [""])[0]
             with L:
                 if act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID})
@@ -427,7 +424,7 @@ class H(BaseHTTPRequestHandler):
         try: d = self._body()
         except Exception: return self._j({"err": "bad body"}, 400)
         if p == "/api/admin":
-            if not _admin_ok(str(d.get("key") or "")): return self._j({"err": "オーナーキーかADMIN_KEYが必要"}, 403)
+            if not _admin_ok(str(d.get("key") or "")): return self._j({"err": "オーナーキーか管理コードが必要"}, 403)
             act = str(d.get("act") or "")
             if act == "unbanpub":
                 try: uid = int(d.get("id"))
@@ -612,12 +609,12 @@ def watchdog():
     while True:
         time.sleep(2)
         try:
-            if DIRTY[0] and time.time() - lastflush > 5:
+            now = time.time()
+            if DIRTY[0] and now - lastflush > 5:
                 DIRTY[0] = False
-                lastflush = time.time()
+                lastflush = now
                 with L: data = snapshot()
                 db_save(data)
-            now = time.time()
             if now - last > 30:
                 last = now
                 with L:
