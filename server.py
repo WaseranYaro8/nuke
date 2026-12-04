@@ -453,6 +453,9 @@ class H(BaseHTTPRequestHandler):
             except (TypeError, ValueError): return self._j({"err": "id不正"}, 400)
             if not 0 < uid < 10**12: return self._j({"err": "id不正"}, 400)
             if banned(uid) and not is_owner(uid): return self._j({"err": "利用停止: 規約違反", "banned": True}, 403)
+            with L: oldk = BYID.get(uid)
+            if oldk and str(d.get("key") or "") != oldk:
+                return self._j({"err": "キーが必要: 現在のキーで再発行か「キーを持ってる」で参加"}, 403)
             regen = bool(d.get("regen"))
             try: info = resolve(str(uid))
             except Exception: info = None

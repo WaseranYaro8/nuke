@@ -196,7 +196,7 @@ async function makeKey(regen){
   const id=regen?(me&&me.id):(prev&&prev.id);if(!id)return;
   $("qst").textContent="";
   try{
-    const r=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id,regen:!!regen})});
+    const r=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id,regen:!!regen,key:key||""})});
     const d=await r.json();
     if(!r.ok){$("qst").textContent=d.err||"失敗";return}
     key=d.key;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));await dash();
