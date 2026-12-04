@@ -17,10 +17,11 @@ else:
     DB = os.path.join(BASE_DIR, "db.json")
 
 TTL, ONLINE = 120, 15
-MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 5, 200000, 100000, 1000, 60
+MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 8, 200000, 100000, 1000, 60
 L = threading.Lock()
 KEYS, BYID, SCRIPTS, BANS, SAVES, IPBANS = {}, {}, [], {}, {}, {}
 Q, SEEN, REP, UC, RL = {}, {}, {}, {}, {}
+OWNER_ID = None
 DIRTY = [False]
 GIST_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 GIST_ID = os.environ.get("GIST_ID", "")
@@ -113,17 +114,17 @@ def gist_save(data):
     except Exception: pass
 
 def snapshot():
-    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "bans": BANS, "saves": SAVES, "ipbans": IPBANS}
+    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "bans": BANS, "saves": SAVES, "ipbans": IPBANS, "owner": OWNER_ID}
 
 def load():
-    global KEYS, BYID, SCRIPTS, BANS, SAVES, IPBANS, Q
+    global KEYS, BYID, SCRIPTS, BANS, SAVES, IPBANS, OWNER_ID, Q
     d = gist_load()
     if d is None:
         try:
             with open(DB) as f: d = json.load(f)
         except Exception: d = {}
     KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); BANS = d.get("bans", {})
-    SAVES = d.get("saves", {}); IPBANS = d.get("ipbans", {})
+    SAVES = d.get("saves", {}); IPBANS = d.get("ipbans", {}); OWNER_ID = d.get("owner")
     BYID = {v["id"]: k for k, v in KEYS.items()}
     now = time.time()
     Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in d.get("queue", {}).items() if k in KEYS}
@@ -144,17 +145,16 @@ INSULT = ["fuck","shit","bitch","asshole","cunt","retard","whore","slut","bastar
           "きえろ","消えろ","失せろ","うせろ","脳筋","無能","役立たず","くたばれ","クタバレ",
           "きちがい","キチガイ","基地外","気違い","うんこ","ウンコ","ちんこ","チンコ","まんこ","マンコ",
           "くそったれ","クソッタレ","このやろ","このやろう","コノヤロウ","てめえ","テメエ","貴様","きさま","キサマ"]
-LINKRE = re.compile(r"(https?://|discord\.gg|discord\.com/invite|\.gg/|t\.me/|bit\.ly|tinyurl|guilded)", re.I)
 RUN = r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{9,}"
 RUNLONG = r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{19,}"
 ZERO = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
 LEET = str.maketrans({"1":"i","3":"e","0":"o","@":"a","$":"s","5":"s","7":"t","!":"i"})
+JP = r"[ぁ-んァ-ン一-龯]"
 
 def norm(t):
     t = ZERO.sub("", t or "").lower().translate(LEET)
     return re.sub(r"[\s\W_]+", "", t, flags=re.UNICODE)
 
-JP = r"[ぁ-んァ-ン一-龯]"
 def _hits(t, words):
     n = norm(t)
     out = []
@@ -165,39 +165,6 @@ def _hits(t, words):
         elif w in n:
             out.append(w)
     return out
-
-def _spam_score(t):
-    s = 0
-    if re.search(RUN, t): s += 2
-    if len(t) > 12:
-        toks = re.findall(r"\S+", t)
-        if toks and Counter(toks).most_common(1)[0][1] >= max(4, len(toks) * 0.6): s += 2
-    letters = re.sub(r"[^a-zA-Z]", "", t)
-    if letters and len(letters) > 20 and sum(1 for ch in letters if ch.isupper()) / len(letters) > 0.8: s += 1
-    if t and len(re.sub(r"[a-zA-Z0-9ぁ-んァ-ン一-龯\s]", "", t)) / max(1, len(t)) > 0.6: s += 1
-    return s
-
-def moderate(title, name, code):
-    text = (title or "") + " " + (name or "")
-    hate = _hits(text, HATE) + _hits(code or "", HATE)
-    if hate: return True, "hate", "perm"
-    ins = _hits(text, INSULT)
-    if len(ins) >= 2: return True, "insult", "temp"
-    if ins: return True, "insult", "reject"
-    sc = _spam_score(title or "") + _spam_score(name or "")
-    if LINKRE.search(text): sc += 1
-    if code:
-        if lua_coherence(code):
-            if re.search(r"(.)\1{199,}", code): sc += 2
-        else:
-            if re.search(RUNLONG, code): sc += 2
-            lines = [l.strip() for l in code.splitlines() if len(l.strip()) >= 8 and re.search(r"[a-zA-Zぁ-んァ-ン一-龯]", l)]
-            if len(lines) >= 6 and Counter(lines).most_common(1)[0][1] >= max(5, len(lines) * 0.7): sc += 2
-            if len(code) > 40 and not re.search(r"[A-Za-z]", code): sc += 2
-    if sc >= 4: return True, "spam", "perm"
-    if sc >= 3: return True, "spam", "temp"
-    if sc >= 2: return True, "spam", "reject"
-    return False, "", ""
 
 def _strip_lua(code):
     code = re.sub(r"--\[(=*)\[.*?\]\1\]", " ", code, flags=re.S)
@@ -242,6 +209,35 @@ def ai_verdict(title, name, code):
     AI_CACHE[h] = v
     return v
 
+def moderate(title, name, code):
+    text = (title or "") + " " + (name or "")
+    hate = _hits(text, HATE) + _hits(code or "", HATE)
+    if hate: return True, "hate", "perm"
+    ins = _hits(text, INSULT)
+    if len(ins) >= 2: return True, "insult", "temp"
+    if ins: return True, "insult", "reject"
+    sc = 0
+    if re.search(RUN, title or ""): sc += 2
+    if re.search(RUN, name or ""): sc += 2
+    if len(title or "") > 12:
+        toks = re.findall(r"\S+", title)
+        if toks and Counter(toks).most_common(1)[0][1] >= max(4, len(toks) * 0.6): sc += 2
+    if code:
+        if lua_coherence(code):
+            if re.search(r"(.)\1{199,}", code): sc += 2
+        else:
+            if re.search(RUNLONG, code): sc += 2
+            if len(code) > 40 and not re.search(r"[A-Za-z]", code): sc += 2
+            lines = [l.strip() for l in code.splitlines() if len(l.strip()) >= 8 and re.search(r"[a-zA-Zぁ-んァ-ン一-龯]", l)]
+            if len(lines) >= 6 and Counter(lines).most_common(1)[0][1] >= max(5, len(lines) * 0.7): sc += 2
+    if sc >= 4: return True, "spam", "perm"
+    if sc >= 3: return True, "spam", "temp"
+    if sc >= 2: return True, "spam", "reject"
+    return False, "", ""
+
+def is_owner(uid):
+    return OWNER_ID is not None and uid == OWNER_ID
+
 def _banned(uid):
     b = BANS.get(uid)
     if not b: return False
@@ -252,6 +248,7 @@ def banned(uid):
     with L: return _banned(uid)
 
 def ban(uid, reason, sev):
+    if is_owner(uid): return
     with L:
         prev = BANS.get(uid)
         until = 0 if (sev == "perm" or (prev and prev.get("until", 0) > time.time())) else time.time() + 86400
@@ -268,10 +265,10 @@ def ip_ban(ip, secs):
         IPBANS[ip] = (time.time() + secs) if secs else 0
         save()
 
-def count(ip, bucket, window):
+def count(key, bucket, window):
     now = time.time()
     with L:
-        kk = (ip, bucket); h = [t for t in RL.get(kk, []) if now - t < window]
+        kk = (key, bucket); h = [t for t in RL.get(kk, []) if now - t < window]
         h.append(now); RL[kk] = h
         return len(h)
 
@@ -363,8 +360,8 @@ class H(BaseHTTPRequestHandler):
                 v = KEYS.get(k)
                 if not v: return self._j({"err": "キーが違う"}, 404)
                 on = time.time() - SEEN.get(k, 0) < ONLINE
-            if banned(v["id"]): return self._j({"err": "利用停止: 規約違反", "banned": True}, 403)
-            self._j({"id": v["id"], "name": v["name"], "display": v["display"], "icon": v["icon"], "online": on})
+            if banned(v["id"]) and not is_owner(v["id"]): return self._j({"err": "利用停止: 規約違反", "banned": True}, 403)
+            self._j({"id": v["id"], "name": v["name"], "display": v["display"], "icon": v["icon"], "online": on, "owner": is_owner(v["id"])})
         elif p == "/api/poll":
             k = q.get("key", [""])[0]
             try: uid = int(q.get("id", ["0"])[0])
@@ -374,7 +371,7 @@ class H(BaseHTTPRequestHandler):
                 v = KEYS.get(k)
                 if not v: return self._j({"err": "キーが違う"}, 404)
                 if v["id"] != uid: return self._j({"err": "IDが違う"}, 403)
-                if _banned(uid): return self._j({"err": "利用停止"}, 403)
+                if _banned(uid) and not is_owner(uid): return self._j({"err": "利用停止"}, 403)
                 SEEN[k] = now
                 codes = [c for t, c in Q.get(k, []) if now - t < TTL]
                 if codes: Q[k] = []; save()
@@ -390,29 +387,30 @@ class H(BaseHTTPRequestHandler):
                 out = [{"sid": s["sid"], "title": s["title"], "author": s["author"],
                         "mine": bool(uid is not None and s.get("owner") == uid),
                         "ts": s["ts"], "execs": s["execs"], "size": len(s["code"])} for s in reversed(SCRIPTS)]
-            self._j({"scripts": out})
+            self._j({"scripts": out, "owner": is_owner(uid) if uid else False})
         elif p == "/api/script":
             sid = q.get("sid", [""])[0]
             with L: s = next((x for x in SCRIPTS if x["sid"] == sid), None)
             if not s: return self._j({"err": "無い"}, 404)
-            self._j({"title": s["title"], "code": s["code"]})
+            self._j({"title": s["title"], "code": s["code"], "author": s["author"]})
         elif p == "/api/saved":
             k = q.get("key", [""])[0]
             with L: v = KEYS.get(k)
             if not v: return self._j({"err": "キーが違う"}, 404)
-            if banned(v["id"]): return self._j({"err": "利用停止"}, 403)
+            if banned(v["id"]) and not is_owner(v["id"]): return self._j({"err": "利用停止"}, 403)
             with L: lst = SAVES.get(str(v["id"]), [])
             self._j({"saves": lst})
         elif p == "/api/admin":
             if not ADMIN_KEY or q.get("key", [""])[0] != ADMIN_KEY: return self._j({"err": "no"}, 403)
             act = q.get("act", [""])[0]
             with L:
-                if act == "bans": self._j({"bans": BANS, "ipbans": IPBANS})
+                if act == "bans": self._j({"bans": BANS, "ipbans": IPBANS, "owner": OWNER_ID})
                 elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
                 elif act == "sync": save(); self._j({"ok": True})
-                else: self._j({"keys": len(KEYS), "posts": len(SCRIPTS), "bans": len(BANS)})
+                else: self._j({"keys": len(KEYS), "posts": len(SCRIPTS), "bans": len(BANS), "owner": OWNER_ID})
         else: self._j({"err": "not found"}, 404)
     def do_POST(self):
+        global OWNER_ID
         p = urllib.parse.urlparse(self.path).path
         ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
         try: d = self._body()
@@ -428,16 +426,30 @@ class H(BaseHTTPRequestHandler):
             if act == "unbanip":
                 with L: IPBANS.pop(str(d.get("ip") or ""), None); save()
                 return self._j({"ok": True})
+            if act == "clearbans":
+                with L: BANS.clear(); IPBANS.clear(); save()
+                return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
-        if ip_banned(ip): return self._j({"err": "利用停止: スパムIP", "banned": True}, 403)
+        owner_req = False
+        with L: v0 = KEYS.get(str(d.get("key") or ""))
+        if v0 and is_owner(v0["id"]): owner_req = True
         if p == "/api/key":
-            if not rate(ip, "key", 5): return self._j({"err": "レート制限"}, 429)
-            if count(ip, "key10", 600) > 12:
-                ip_ban(ip, 3600); return self._j({"err": "利用停止: キー乱造", "banned": True}, 403)
+            try: uid0 = int(d.get("id"))
+            except (TypeError, ValueError): uid0 = None
+            if uid0 is not None and is_owner(uid0): owner_req = True
+        if p == "/api/owner":
+            if not ADMIN_KEY or str(d.get("admin") or "") != ADMIN_KEY: return self._j({"err": "no"}, 403)
+            with L: v = KEYS.get(str(d.get("key") or ""))
+            if not v: return self._j({"err": "キーが違う"}, 404)
+            with L: OWNER_ID = v["id"]; save()
+            return self._j({"ok": True, "owner": OWNER_ID})
+        if not owner_req and ip_banned(ip): return self._j({"err": "利用停止: スパムIP", "banned": True}, 403)
+        if p == "/api/key":
+            if not owner_req and not rate(ip, "key", 20): return self._j({"err": "レート制限"}, 429)
             try: uid = int(d.get("id"))
             except (TypeError, ValueError): return self._j({"err": "id不正"}, 400)
             if not 0 < uid < 10**12: return self._j({"err": "id不正"}, 400)
-            if banned(uid): return self._j({"err": "利用停止: 規約違反", "banned": True}, 403)
+            if banned(uid) and not is_owner(uid): return self._j({"err": "利用停止: 規約違反", "banned": True}, 403)
             regen = bool(d.get("regen"))
             try: info = resolve(str(uid))
             except Exception: info = None
@@ -452,14 +464,14 @@ class H(BaseHTTPRequestHandler):
                     BYID[uid] = k; save()
             self._j({"key": k, "id": uid, "name": info["name"], "display": info["display"], "icon": info["icon"]})
         elif p == "/api/send":
-            if not rate(ip, "send", 10): return self._j({"err": "レート制限"}, 429)
+            if not owner_req and not rate(ip, "send", 30): return self._j({"err": "レート制限"}, 429)
             k = str(d.get("key") or ""); code = d.get("code") or ""
             with L: v = KEYS.get(k)
             if not v: return self._j({"err": "キーが違う"}, 404)
-            if banned(v["id"]): return self._j({"err": "利用停止"}, 403)
+            if banned(v["id"]) and not owner_req: return self._j({"err": "利用停止"}, 403)
             if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
             if len(code) > MAXCODE: return self._j({"err": "デカすぎ"}, 413)
-            if user_flood(v["id"], "send", 20):
+            if not owner_req and user_flood(v["id"], "send", 40):
                 ban(v["id"], "flood-send", "temp"); return self._j({"err": "利用停止: スパム", "banned": True}, 403)
             now = time.time()
             with L:
@@ -475,12 +487,12 @@ class H(BaseHTTPRequestHandler):
                 REP[k] = {"t": time.time(), "ok": bool(d.get("ok")), "err": str(d.get("err") or "")[:300]}
             self._j({"ok": True})
         elif p == "/api/scripts":
-            if not rate(ip, "post", 3): return self._j({"err": "レート制限"}, 429)
+            if not owner_req and not rate(ip, "post", 6): return self._j({"err": "レート制限"}, 429)
             k = str(d.get("key") or "")
             with L: v = KEYS.get(k)
             if not v: return self._j({"err": "先にリンクしろ"}, 401)
             uid = v["id"]
-            if banned(uid): return self._j({"err": "利用停止: 規約違反", "banned": True}, 403)
+            if banned(uid) and not owner_req: return self._j({"err": "利用停止: 規約違反", "banned": True}, 403)
             title = str(d.get("title") or "").strip(); code = d.get("code") or ""
             name = str(d.get("name") or "").strip()
             if not title or len(title) > 60: return self._j({"err": "タイトル不正"}, 400)
@@ -488,67 +500,82 @@ class H(BaseHTTPRequestHandler):
             if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
             if len(code) > MAXPUB: return self._j({"err": "デカすぎ"}, 413)
             author = name or "匿名"
-            flag, reason, sev = moderate(title, author, code)
-            if flag and reason == "spam" and lua_coherence(code):
-                if ai_verdict(title, author, code) == "OK":
-                    flag = False
-            if flag:
-                if sev == "reject":
-                    if count("u%d" % uid, "offend", 3600) >= 3:
-                        ban(uid, reason, "temp")
-                        return self._j({"err": "利用停止: 規約違反の繰り返し", "banned": True}, 403)
-                    return self._j({"err": "投稿拒否: 規約違反 (" + reason + ")"}, 400)
-                ban(uid, reason, sev)
-                if count(ip, "flag", 600) >= 3: ip_ban(ip, 3600)
-                return self._j({"err": "利用停止: 規約違反 (" + reason + ")", "banned": True}, 403)
-            if user_flood(uid, "post", 4):
-                ban(uid, "flood-post", "temp"); return self._j({"err": "利用停止: スパム", "banned": True}, 403)
-            h = hashlib.sha1(code.encode()).hexdigest()
-            with L:
-                same = [s for s in SCRIPTS if hashlib.sha1(s["code"].encode()).hexdigest() == h]
-                dup = len([s for s in same if s.get("owner") == uid]) >= 2 or len(same) >= 4
-            if dup:
-                ban(uid, "dup-spam", "temp"); return self._j({"err": "利用停止: 重複スパム", "banned": True}, 403)
+            if not owner_req:
+                flag, reason, sev = moderate(title, author, code)
+                if flag and reason == "spam" and lua_coherence(code):
+                    if ai_verdict(title, author, code) == "OK":
+                        flag = False
+                if flag:
+                    if sev == "reject":
+                        return self._j({"err": "投稿拒否: 規約違反 (" + reason + ")"}, 400)
+                    ban(uid, reason, sev)
+                    if sev == "perm" and count(ip, "flag", 600) >= 6: ip_ban(ip, 600)
+                    return self._j({"err": "利用停止: 規約違反 (" + reason + ")", "banned": True}, 403)
+                if user_flood(uid, "post", 8):
+                    ban(uid, "flood-post", "temp"); return self._j({"err": "利用停止: スパム", "banned": True}, 403)
+                h = hashlib.sha1(code.encode()).hexdigest()
+                with L:
+                    same = [s for s in SCRIPTS if hashlib.sha1(s["code"].encode()).hexdigest() == h]
+                    dup = len([s for s in same if s.get("owner") == uid]) >= 3 or len(same) >= 5
+                if dup:
+                    ban(uid, "dup-spam", "temp"); return self._j({"err": "利用停止: 重複スパム", "banned": True}, 403)
             with L:
                 sid = secrets.token_hex(4)
                 SCRIPTS.append({"sid": sid, "title": title, "author": author, "owner": uid, "code": code, "ts": time.time(), "execs": 0})
                 del SCRIPTS[:-MAXSCRIPTS]; save()
             self._j({"ok": True, "sid": sid})
         elif p == "/api/delete":
-            if not rate(ip, "delete", 10): return self._j({"err": "レート制限"}, 429)
+            if not owner_req and not rate(ip, "delete", 30): return self._j({"err": "レート制限"}, 429)
             sid = str(d.get("sid") or ""); k = str(d.get("key") or "")
             with L:
                 v = KEYS.get(k)
                 if not v: return self._j({"err": "キーが違う"}, 404)
                 s = next((x for x in SCRIPTS if x["sid"] == sid), None)
                 if not s: return self._j({"err": "スクリプトが無い"}, 404)
-                if s.get("owner", 0) != v["id"]: return self._j({"err": "自分のじゃない"}, 403)
+                if s.get("owner", 0) != v["id"] and not is_owner(v["id"]): return self._j({"err": "自分のじゃない"}, 403)
                 SCRIPTS.remove(s); save()
             self._j({"ok": True})
+        elif p == "/api/edit":
+            if not owner_req: return self._j({"err": "オーナーのみ"}, 403)
+            sid = str(d.get("sid") or "")
+            with L: s = next((x for x in SCRIPTS if x["sid"] == sid), None)
+            if not s: return self._j({"err": "無い"}, 404)
+            title = str(d.get("title") or s["title"]).strip()
+            author = str(d.get("author") or s["author"]).strip()
+            code = d.get("code")
+            if not title or len(title) > 60: return self._j({"err": "タイトル不正"}, 400)
+            if len(author) > 20: return self._j({"err": "名前不正"}, 400)
+            if code is not None:
+                if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
+                if len(code) > MAXPUB: return self._j({"err": "デカすぎ"}, 413)
+                s["code"] = code
+            s["title"] = title; s["author"] = author
+            with L: save()
+            self._j({"ok": True})
         elif p == "/api/exec":
-            if not rate(ip, "send", 10): return self._j({"err": "レート制限"}, 429)
+            if not owner_req and not rate(ip, "send", 30): return self._j({"err": "レート制限"}, 429)
             sid = str(d.get("sid") or ""); k = str(d.get("key") or "")
             now = time.time()
             with L:
                 v = KEYS.get(k)
                 if not v: return self._j({"err": "キーが違う"}, 404)
-                if _banned(v["id"]): return self._j({"err": "利用停止"}, 403)
+                if _banned(v["id"]) and not is_owner(v["id"]): return self._j({"err": "利用停止"}, 403)
                 s = next((x for x in SCRIPTS if x["sid"] == sid), None)
                 if not s: return self._j({"err": "スクリプトが無い"}, 404)
                 dq = [x for x in Q.get(k, []) if now - x[0] < TTL]
                 if len(dq) >= MAXQ: return self._j({"err": "キュー満杯"}, 429)
                 dq.append((now, s["code"])); Q[k] = dq; s["execs"] += 1; save()
                 on = now - SEEN.get(k, 0) < ONLINE
-            if user_flood(v["id"], "exec", 20):
+            if not owner_req and user_flood(v["id"], "exec", 40):
                 ban(v["id"], "flood-exec", "temp"); return self._j({"err": "利用停止: スパム", "banned": True}, 403)
             self._j({"ok": True, "online": on, "t": now})
         elif p in ("/api/saved", "/api/saved/update", "/api/saved/delete"):
-            if not rate(ip, "save", 20): return self._j({"err": "レート制限"}, 429)
+            if not owner_req and not rate(ip, "save", 60): return self._j({"err": "レート制限"}, 429)
             k = str(d.get("key") or "")
             with L: v = KEYS.get(k)
             if not v: return self._j({"err": "キーが違う"}, 404)
             uid = v["id"]
-            if banned(uid): return self._j({"err": "利用停止"}, 403)
+            if banned(uid) and not owner_req: return self._j({"err": "利用停止"}, 403)
             uk = str(uid)
             if p == "/api/saved":
                 name = str(d.get("name") or "").strip(); code = d.get("code") or ""
@@ -597,6 +624,7 @@ def watchdog():
                 with L:
                     bad = []
                     for sc0 in SCRIPTS:
+                        if is_owner(sc0.get("owner")): continue
                         f0, r0, sv0 = moderate(sc0["title"], sc0["author"], sc0["code"])
                         if f0 and r0 == "spam" and lua_coherence(sc0["code"]):
                             if ai_verdict(sc0["title"], sc0["author"], sc0["code"]) == "OK":
@@ -608,6 +636,7 @@ def watchdog():
                         if o and sv != "reject": BANS[o] = {"until": 0, "reason": "sweep", "t": now}
                     groups = defaultdict(list)
                     for s in SCRIPTS:
+                        if is_owner(s.get("owner")): continue
                         groups[hashlib.sha1(s["code"].encode()).hexdigest()].append(s)
                     for h, ss in groups.items():
                         owners = {x.get("owner") for x in ss}
