@@ -116,7 +116,6 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
    <div class="snip" id="autoSnip"></div>
    <div class="row" style="margin-top:8px"><button id="autoCp" class="sm">Auto Run用コピー</button></div>
   </div>
-  <div class="row" id="ownerRow" style="margin-top:10px"><button id="ownerClaim" class="gh sm">オーナー宣言</button><span class="msg" id="ownerMsg"></span></div>
  </div>
  <textarea id="code" placeholder="-- Luaを貼る" spellcheck="false"></textarea>
  <div class="row" style="margin-top:10px"><button id="send">実行</button><button id="doneEdit" class="gh">編集完了</button><button id="editCancel" class="gh sm">やめる</button><span class="msg" id="st"></span></div>
@@ -240,7 +239,6 @@ async function dash(){
     me=await r.json();localStorage.setItem("nuke_id",String(me.id));
     $("gate").style.display="none";$("app").style.display="block";
     fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
-    $("ownerRow").style.display=me.owner?"none":"flex";
     $("ownerBadge").style.display=me.owner?"inline":"none";
     $("ownerClaimBox").style.display=me.owner?"none":"block";
     $("ownerAdminBox").style.display=me.owner?"block":"none";
@@ -281,17 +279,17 @@ $("autoSw").onchange=()=>{localStorage.setItem("nuke_auto",$("autoSw").checked?"
 $("autoCp").onclick=()=>cp($("autoSnip").textContent,$("autoCp"),"Auto Run用コピー");
 syncAuto();
 async function claimOwner(inp,msg){
+  const code=inp.value.trim();
+  if(!code){msg.className="msg err";msg.textContent="管理コードを入れろ";return}
   msg.className="msg";msg.textContent="確認中";
   try{
-    const r=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,admin:inp?inp.value.trim():undefined})});
+    const r=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,admin:code})});
     const d=await r.json();
     if(!r.ok){msg.className="msg err";msg.textContent=d.err||"失敗";return}
-    if(inp)inp.value="";
-    msg.className="msg ok";msg.textContent="オーナーになった";
+    inp.value="";msg.className="msg ok";msg.textContent="オーナーになった";
     dash();
   }catch(e){msg.className="msg err";msg.textContent="通信失敗"}
 }
-$("ownerClaim").onclick=()=>claimOwner(null,$("ownerMsg"));
 $("ownerClaim2").onclick=()=>claimOwner(null,$("ownerMsg2"));
 async function adminGet(act){
   const out=$("adminOut");out.textContent="読込中";

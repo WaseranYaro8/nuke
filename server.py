@@ -439,12 +439,12 @@ class H(BaseHTTPRequestHandler):
                 return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
         if p == "/api/owner":
+            if not ADMIN_KEY: return self._j({"err": "管理コード未設定"}, 403)
+            if str(d.get("admin") or "") != ADMIN_KEY: return self._j({"err": "管理コードが違う"}, 403)
             with L: v = KEYS.get(str(d.get("key") or ""))
             if not v: return self._j({"err": "キーが違う"}, 404)
-            if OWNER_ID is None or (ADMIN_KEY and str(d.get("admin") or "") == ADMIN_KEY):
-                with L: OWNER_ID = v["id"]; save()
-                return self._j({"ok": True, "owner": OWNER_ID})
-            return self._j({"err": "オーナー設定済み（変更はADMIN_KEY必要）"}, 403)
+            with L: OWNER_ID = v["id"]; save()
+            return self._j({"ok": True, "owner": OWNER_ID})
         if p == "/api/key":
             if not rate(ip, "key", 20): return self._j({"err": "レート制限"}, 429)
             try: uid = int(d.get("id"))
