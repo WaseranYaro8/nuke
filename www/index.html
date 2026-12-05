@@ -14,180 +14,176 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#060708">
 <style>
-:root{--bg:#060708;--panel:rgba(10,12,15,.58);--panel2:rgba(7,9,11,.46);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.13);--text:#d7dbe0;--muted:#6f757c;--danger:#e29b9b;color-scheme:dark}
-*{box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:#24282e #070809}
+:root{
+--bg:#05060a;--panel:rgba(10,12,16,.62);--panel2:rgba(7,9,12,.5);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
+--text:#d8dce2;--muted:#767d86;--silver1:#f7f8fa;--silver2:#c8cdd3;--silver3:#a8aeb5;
+--ok:#4ade80;--warn:#f0b429;--danger:#ff6b6b;--info:#60a5fa;--blurple:#5865F2;
+color-scheme:dark}
+*{box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:#2a2f37 #07080c}
 html,body{height:100%}
-body{background:#050607;color:var(--text);font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
-body::before{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:url("/bg.jpg") center 47% / cover no-repeat}
-body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(130% 90% at 50% 18%,transparent 38%,rgba(0,0,0,.6) 100%),linear-gradient(180deg,rgba(0,0,0,.42) 0%,rgba(0,0,0,.12) 34%,rgba(0,0,0,.5) 100%)}
-header{display:flex;justify-content:space-between;align-items:center;padding:calc(env(safe-area-inset-top) + 14px) 18px 14px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,0));backdrop-filter:blur(10px)}
-header b{display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:.34em;font-weight:900;background:linear-gradient(180deg,#fff 0%,#d2d7dc 42%,#8b9198 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
-header b img{width:30px;height:30px;border-radius:8px;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 8px 20px rgba(0,0,0,.55)}
-header span{color:var(--muted);font-size:12px;letter-spacing:.08em}
-nav{display:flex;border-bottom:1px solid rgba(255,255,255,.06);background:rgba(255,255,255,.015);overflow-x:auto}
-.tab{padding:10px 18px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;font-size:13px;user-select:none;white-space:nowrap;transition:.18s}
-.tab:hover{color:#b9bec4}
-.tab.act{color:#f5f7f8;border-color:#cfd4d9;text-shadow:0 0 18px rgba(255,255,255,.18)}
-main,#gate{flex:1;width:100%;max-width:680px;margin:0 auto;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
+body{background:var(--bg);color:var(--text);font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body::before{content:"";position:fixed;inset:0;z-index:-3;background:url("/bg.jpg") center 47%/cover no-repeat}
+body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(120% 80% at 50% 12%,transparent 40%,rgba(0,0,0,.62) 100%),linear-gradient(180deg,rgba(3,4,8,.5),rgba(3,4,8,.16) 36%,rgba(3,4,8,.56))}
+.aurora{position:fixed;inset:-20%;z-index:-1;pointer-events:none;opacity:.5;background:
+ radial-gradient(38% 30% at 18% 22%,rgba(88,101,242,.16),transparent 60%),
+ radial-gradient(30% 26% at 82% 30%,rgba(96,165,250,.12),transparent 60%),
+ radial-gradient(34% 28% at 60% 82%,rgba(74,222,128,.07),transparent 60%);
+ filter:blur(30px);animation:drift 26s ease-in-out infinite alternate}
+@keyframes drift{0%{transform:translate3d(-2%,-1%,0) scale(1)}50%{transform:translate3d(2%,2%,0) scale(1.05)}100%{transform:translate3d(-1%,1%,0) scale(1.02)}}
+.grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E")}
+header{position:sticky;top:0;z-index:40;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0));backdrop-filter:blur(12px)}
+header b{display:flex;align-items:center;gap:10px;font-size:17px;letter-spacing:.32em;font-weight:900;background:linear-gradient(180deg,#fff,#d2d7dc 45%,#8b9198);-webkit-background-clip:text;background-clip:text;color:transparent}
+header b img{width:28px;height:28px;border-radius:8px;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 8px 20px rgba(0,0,0,.55)}
+header span{color:var(--muted);font-size:11px;letter-spacing:.08em}
+nav{position:sticky;top:calc(env(safe-area-inset-top) + 52px);z-index:39;display:flex;border-bottom:1px solid rgba(255,255,255,.06);background:rgba(6,8,12,.72);backdrop-filter:blur(10px);overflow-x:auto}
+.tab{padding:10px 16px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;font-size:13px;user-select:none;white-space:nowrap;transition:.18s}
+.tab:hover{color:#c3c8ce}
+.tab.act{color:#f5f7f8;border-color:#cfd4d9;text-shadow:0 0 16px rgba(255,255,255,.2)}
+main,#gate{flex:1;width:100%;max-width:700px;margin:0 auto;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-input,textarea,select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef1f4;border-radius:8px;padding:10px 12px;font:14px ui-monospace,Menlo,Consolas,monospace;width:100%;transition:.18s}
-select{font:13px system-ui,-apple-system,sans-serif}
-input::placeholder,textarea::placeholder{color:#596068}
-input:focus,textarea:focus,select:focus{outline:none;border-color:#8d939a;background:rgba(255,255,255,.055);box-shadow:0 0 0 3px rgba(255,255,255,.055)}
-button{background:linear-gradient(180deg,#f7f8fa 0%,#c8cdd3 54%,#a8aeb5 100%);color:#070809;border:0;border-radius:8px;padding:10px 18px;font-weight:800;cursor:pointer;white-space:nowrap;font-size:13px;box-shadow:0 1px 0 rgba(255,255,255,.55) inset,0 8px 18px rgba(0,0,0,.35);transition:.16s}
+input,textarea,select{background:rgba(255,255,255,.04);border:1px solid var(--line);color:#eef1f4;border-radius:9px;padding:10px 12px;font:14px ui-monospace,Menlo,Consolas,monospace;width:100%;transition:.16s}
+select{font:13px system-ui,sans-serif;width:auto}
+input::placeholder,textarea::placeholder{color:#5b626b}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#98a0a8;background:rgba(255,255,255,.06);box-shadow:0 0 0 3px rgba(255,255,255,.06)}
+button{background:linear-gradient(180deg,var(--silver1),var(--silver2) 54%,var(--silver3));color:#07080a;border:0;border-radius:9px;padding:10px 16px;font-weight:800;cursor:pointer;white-space:nowrap;font-size:13px;box-shadow:0 1px 0 rgba(255,255,255,.55) inset,0 8px 18px rgba(0,0,0,.35);transition:.15s}
 button:hover{filter:brightness(1.06);transform:translateY(-1px)}
-button:active{transform:translateY(0);filter:brightness(.96)}
-button:disabled{opacity:.38;cursor:default;transform:none;filter:none}
-button.gh{background:linear-gradient(180deg,rgba(255,255,255,.075),rgba(255,255,255,.035));color:#d5dae0;border:1px solid var(--line2);box-shadow:none}
-button.gh:hover{border-color:#596068;color:#fff}
+button:active{transform:translateY(0);filter:brightness(.95)}
+button:disabled{opacity:.4;cursor:default;transform:none;filter:none}
+button.gh{background:linear-gradient(180deg,rgba(255,255,255,.08),rgba(255,255,255,.035));color:#d6dbe1;border:1px solid var(--line2);box-shadow:none}
+button.gh:hover{border-color:#5b626b;color:#fff}
 button.sm{padding:6px 12px;font-size:12px}
-button.dl{color:#e2a0a0;border-color:rgba(226,160,160,.22)}
-.ok{color:#e6ebf0}.err{color:var(--danger)}
+button.dl{color:#ffb4b4;border-color:rgba(255,107,107,.3)}
+.ok{color:var(--ok)}.err{color:var(--danger)}.warn{color:var(--warn)}
 .msg{font-size:12px;color:var(--muted);min-height:18px}
-.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;background:linear-gradient(180deg,var(--panel),var(--panel2));box-shadow:0 18px 40px rgba(0,0,0,.28);backdrop-filter:blur(8px)}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;background:linear-gradient(180deg,var(--panel),var(--panel2));box-shadow:0 18px 40px rgba(0,0,0,.3);backdrop-filter:blur(8px)}
 .top{display:flex;gap:12px;align-items:center}
-.top img{width:64px;height:64px;border-radius:12px;background:#0d0f12;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 10px 24px rgba(0,0,0,.45)}
+.top img{width:60px;height:60px;border-radius:12px;background:#0d0f13;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 10px 24px rgba(0,0,0,.45)}
 .nm{color:#f3f5f7;font-weight:850;font-size:16px}
 .sub{color:var(--muted);font-size:12px;font-family:ui-monospace,monospace}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#4a5057;margin-right:6px}
-.dot.on{background:#eef2f6;box-shadow:0 0 12px rgba(255,255,255,.35)}
-textarea{margin-top:12px;min-height:200px;resize:vertical}
-.snip{background:rgba(0,0,0,.34);border:1px solid rgba(255,255,255,.07);border-radius:8px;padding:10px 12px;font:12px ui-monospace,monospace;color:#aab0b7;white-space:pre-wrap;word-break:break-all;margin-top:12px}
-h2{font-size:12px;color:#81878e;font-weight:800;margin:20px 0 8px;letter-spacing:.14em}
-.sc{border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:12px;margin-bottom:8px;background:linear-gradient(180deg,rgba(12,14,17,.5),rgba(8,10,12,.34));transition:.16s}
-.sc:hover{border-color:rgba(255,255,255,.13)}
+.dot.on{background:var(--ok);box-shadow:0 0 12px rgba(74,222,128,.5)}
+textarea{margin-top:12px;min-height:190px;resize:vertical}
+.snip{background:rgba(0,0,0,.36);border:1px solid rgba(255,255,255,.07);border-radius:9px;padding:10px 12px;font:12px ui-monospace,monospace;color:#aab0b7;white-space:pre-wrap;word-break:break-all;margin-top:12px}
+h2{font-size:12px;color:#868d95;font-weight:800;margin:18px 0 8px;letter-spacing:.14em}
+.sc{border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:12px;margin-bottom:8px;background:linear-gradient(180deg,rgba(12,14,18,.52),rgba(8,10,13,.36));transition:.15s}
+.sc:hover{border-color:rgba(255,255,255,.14)}
 .sct{color:#eef1f4;font-weight:800}
 .scm{color:var(--muted);font-size:11px;font-family:ui-monospace,monospace;margin-top:2px}
 .scr{display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap}
 .scs{font-size:12px;color:var(--muted)}
-.empty{color:#4d535a;font-size:12px}
+.empty{color:#50565e;font-size:12px}
 .note{color:var(--muted);font-size:12px;margin-top:10px}
-.pubwrap{display:flex;gap:16px;align-items:flex-start}
-.side{width:170px;flex-shrink:0;position:sticky;top:12px}
+.pubwrap{display:flex;gap:14px;align-items:flex-start}
+.side{width:168px;flex-shrink:0;position:sticky;top:110px}
 .side .card{margin-top:0}
 .side .top{flex-direction:column;align-items:flex-start;gap:8px}
-.side img{width:72px;height:72px;border-radius:12px;background:#0d0f12;object-fit:cover}
+.side img{width:70px;height:70px}
 .pubmain{flex:1;min-width:0}
-@media(max-width:620px){.pubwrap{flex-direction:column}.side{width:100%;position:static}.side .top{flex-direction:row;align-items:center}}
-footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid rgba(255,255,255,.06);color:#5d636a;font-size:12px;text-align:center}
-#app,#prev,#autoBox,#doneEdit,#editCancel,#ownerSave,#ownerAdminBox,#loggerBox,#loggerClose,#tabAdm,#ownerCard,#vPub,#vUse,#vAdm,#acctBox,#inboxBox,#inboxList,#admMsgList,#admSaves{display:none}
-::selection{background:rgba(255,255,255,.18);color:#fff}
+@media(max-width:640px){.pubwrap{flex-direction:column}.side{width:100%;position:static}.side .top{flex-direction:row;align-items:center}}
+footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid rgba(255,255,255,.06);color:#5d636a;font-size:12px;text-align:center}
+#app,#prev,#autoBox,#doneEdit,#editCancel,#ownerSave,#ownerCard,#ownerAdminBox,#loggerBox,#loggerClose,#tabAdm,#vPub,#vUse,#vAdm,#acctBox,#inboxBox,#inboxList,#admDetail,#admMsgList,#admSaves,#ownerUse,#gateBackRow,#errBanner{display:none}
+::selection{background:rgba(255,255,255,.2);color:#fff}
 ::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-track{background:#070809}
-::-webkit-scrollbar-thumb{background:#24282e;border-radius:999px;border:2px solid #070809}
-::-webkit-scrollbar-thumb:hover{background:#333941}
-.sw{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:#6f757c;user-select:none;margin-left:auto}
+::-webkit-scrollbar-track{background:#07080c}
+::-webkit-scrollbar-thumb{background:#2a2f37;border-radius:999px;border:2px solid #07080c}
+::-webkit-scrollbar-thumb:hover{background:#3a404a}
+.sw{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--muted);user-select:none;margin-left:auto}
 .sw input{display:none}
-.sw span{width:34px;height:18px;border-radius:9px;background:#23262b;position:relative;transition:.18s;flex-shrink:0}
+.sw span{width:34px;height:18px;border-radius:9px;background:#23262c;position:relative;transition:.18s;flex-shrink:0}
 .sw span::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#8f959c;transition:.18s}
-.sw input:checked+span{background:linear-gradient(180deg,#c8cdd3,#a8aeb5)}
-.sw input:checked+span::after{left:18px;background:#070809}
+.sw input:checked+span{background:linear-gradient(180deg,var(--silver2),var(--silver3))}
+.sw input:checked+span::after{left:18px;background:#07080a}
 .use{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;background:linear-gradient(180deg,var(--panel),var(--panel2))}
-.use h3{color:#eef1f4;font-size:14px;font-weight:800;margin-bottom:6px;letter-spacing:.04em}
+.use h3{color:#eef1f4;font-size:14px;font-weight:800;margin-bottom:6px}
 .use ol,.use ul{margin:0;padding-left:18px;color:#b9bec4;font-size:13px}
 .use li{margin:3px 0}
-.editing{border-color:#cfd4d9 !important;box-shadow:0 0 0 3px rgba(255,255,255,.08)}
-
-.discord-fab{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#5865F2 0%,#4752C4 100%);box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.12);z-index:50;text-decoration:none;transition:.16s}
+.editing{border-color:#cfd4d9!important;box-shadow:0 0 0 3px rgba(255,255,255,.08)}
+.discord-fab{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#5865F2,#4752C4);box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.12);z-index:50;text-decoration:none;transition:.16s}
 .discord-fab:hover{transform:translateY(-2px);filter:brightness(1.08)}
 .discord-fab svg{width:28px;height:28px;fill:#fff}
-.acctbox{display:none;border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px;background:rgba(0,0,0,.25)}
+#toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 84px);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
+.toast{pointer-events:auto;max-width:92vw;background:rgba(10,12,16,.92);border:1px solid var(--line2);border-left:3px solid var(--info);color:#e6eaee;border-radius:10px;padding:9px 14px;font-size:12px;box-shadow:0 14px 34px rgba(0,0,0,.5);backdrop-filter:blur(8px);animation:tin .22s ease}
+.toast.ok{border-left-color:var(--ok)}.toast.err{border-left-color:var(--danger)}.toast.warn{border-left-color:var(--warn)}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+#errBanner{margin:10px 16px 0;border:1px solid rgba(255,107,107,.35);background:rgba(255,107,107,.1);color:#ffc9c9;border-radius:10px;padding:8px 12px;font-size:12px}
+.acctbox{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px;background:rgba(0,0,0,.28)}
 .acctrow{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .acctrow:last-child{border-bottom:0}
 .acctcur{color:#f5f7f8;font-weight:800}
-.inboxmsg{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
-.adminmsg{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05);display:flex;gap:8px;align-items:flex-start}
-
-.log-head{border-radius:12px;padding:12px;margin-bottom:10px;border:1px solid var(--line2)}
-.log-head.danger{background:rgba(226,155,155,.12);border-color:rgba(226,155,155,.28)}
-.log-head.warn{background:rgba(230,200,120,.10);border-color:rgba(230,200,120,.24)}
-.log-head.low{background:rgba(150,220,170,.08);border-color:rgba(150,220,170,.20)}
-.log-verdict{font-size:16px;font-weight:900;color:#f3f5f7}
-.log-reason{font-size:12px;color:#b9bec4;margin-top:4px;line-height:1.45}
-.log-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
-.log-card{border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(0,0,0,.22)}
-.log-k{font-size:11px;color:#6f757c;letter-spacing:.05em}
-.log-v{font-size:18px;font-weight:900;color:#eef1f4;margin-top:3px}
-.log-sub2{font-size:11px;color:#6f757c;margin-top:2px}
-.log-tags{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 12px}
-.log-tag{font-size:11px;padding:4px 8px;border-radius:999px;border:1px solid var(--line2);color:#d5dae0;background:rgba(255,255,255,.04)}
-.log-tag.red{color:#e2a0a0;border-color:rgba(226,160,160,.28);background:rgba(226,160,160,.08)}
-.log-tag.warn{color:#dcc08a;border-color:rgba(220,192,138,.24);background:rgba(220,192,138,.07)}
-.log-section-title{font-size:12px;color:#81878e;font-weight:800;margin:12px 0 6px;letter-spacing:.12em}
-.log-list{margin:0;padding-left:18px;color:#b9bec4;font-size:13px}
-.log-list li{margin:6px 0}
-.log-list b{color:#eef1f4}
-.log-li-detail{color:#9aa0a7;font-size:12px;word-break:break-word}
-.log-hosts{font:12px ui-monospace,Menlo,Consolas,monospace;color:#aab0b7;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:10px;padding:10px}
-.log-more{font-size:12px;color:#6f757c}
-.log-details{display:none;margin-top:10px}
-@media(max-width:520px){.log-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-
-
+.inboxmsg,.adminmsg{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.adminmsg{display:flex;gap:8px;align-items:flex-start}
 .log-status{border-radius:12px;padding:12px;margin-bottom:10px;border:1px solid var(--line2)}
-.log-status.log-ok{background:rgba(150,220,170,.08);border-color:rgba(150,220,170,.20)}
-.log-status.log-warn{background:rgba(230,200,120,.10);border-color:rgba(230,200,120,.24)}
-.log-status.log-error{background:rgba(226,155,155,.12);border-color:rgba(226,155,155,.28)}
-.log-status.log-neutral{background:rgba(255,255,255,.04);border-color:var(--line)}
+.log-status.log-ok{background:rgba(74,222,128,.08);border-color:rgba(74,222,128,.22)}
+.log-status.log-warn{background:rgba(240,180,41,.1);border-color:rgba(240,180,41,.26)}
+.log-status.log-error{background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.3)}
+.log-status.log-neutral{background:rgba(255,255,255,.04)}
+.log-verdict{font-size:15px;font-weight:900;color:#f3f5f7}
+.log-reason{font-size:12px;color:#b9bec4;margin-top:4px;line-height:1.45}
+.log-note{font-size:12px;color:#9aa0a7;margin-top:4px;word-break:break-word}
+.log-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.log-card{border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(0,0,0,.24)}
+.log-k{font-size:11px;color:var(--muted)}
+.log-v{font-size:17px;font-weight:900;color:#eef1f4;margin-top:3px}
+.log-sub2{font-size:11px;color:var(--muted);margin-top:2px}
+.log-section-title{font-size:12px;color:#868d95;font-weight:800;margin:12px 0 6px;letter-spacing:.12em}
 .log-cats{display:grid;gap:8px}
-.log-cat{border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(0,0,0,.22)}
+.log-cat{border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(0,0,0,.24)}
 .log-cat-head{display:flex;justify-content:space-between;gap:8px;color:#eef1f4;font-weight:800}
 .log-cat-sample{font-size:12px;color:#9aa0a7;margin-top:4px;word-break:break-word}
-
-
-.log-imp-strong{color:#e2a0a0;font-weight:800}
-.log-imp-weak{color:#dcc08a;font-weight:800}
-.log-imp-not{color:#8fb6a0;font-weight:800}
+.log-hosts{font:12px ui-monospace,monospace;color:#aab0b7;white-space:pre-wrap;word-break:break-all;background:rgba(0,0,0,.28);border:1px solid var(--line);border-radius:10px;padding:10px}
+.log-more{font-size:12px;color:var(--muted)}
+.log-details{display:none;margin-top:10px}
+.log-imp-strong{color:#ffb4b4;font-weight:800}
+.log-imp-weak{color:#f0cf8a;font-weight:800}
+.log-imp-not{color:#9fd8b4;font-weight:800}
 .log-imp-context{color:#b9bec4;font-weight:800}
-.log-note{font-size:12px;color:#9aa0a7;margin-top:4px;word-break:break-word}
-.log-split{display:grid;gap:8px;margin:10px 0}
-
-
-.log-definite{border-color:rgba(226,155,155,.34) !important;background:rgba(226,155,155,.10) !important}
-.log-definite-none{border-color:rgba(150,220,170,.22) !important;background:rgba(150,220,170,.07) !important}
-
+.log-definite{border-color:rgba(255,107,107,.34)!important;background:rgba(255,107,107,.1)!important}
+.log-definite-none{border-color:rgba(74,222,128,.22)!important;background:rgba(74,222,128,.07)!important}
+@media(max-width:520px){.log-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 </style>
 </head>
 <body>
+<div class="aurora"></div><div class="grain"></div>
 <header><b><img src="/icon-192.png" alt="">NUKE</b><span>ワセ / ヌケ</span></header>
+<div id="errBanner"></div>
 <div id="gate">
  <h2 style="margin-top:0">自分のRoblox IDを入れる</h2>
  <div class="row"><input id="q" placeholder="Roblox ID / ユーザー名 / @ユーザー名" autocomplete="off"><button id="qBtn">開く</button></div>
- <div class="msg err" id="qst"></div>
+ <div class="msg" id="qst"></div>
  <div class="card" id="prev">
   <div class="top"><img id="pav" alt=""><div><div class="nm" id="pdn"></div><div class="sub" id="pun"></div><div class="sub" id="pidn"></div></div></div>
   <div class="row" style="margin-top:12px"><button id="mkBtn">キーを発行</button></div>
  </div>
  <h2>キーを持ってる</h2>
  <div class="row"><input id="haveKey" placeholder="0000-0000-0000-0000" autocomplete="off"><button id="haveBtn" class="gh">参加</button></div>
- <div class="note">キーを発行してExecutorで実行するとリンクされる。ID / ユーザー名 / @ユーザー名 / 表示名（可能な場合）で検索できる。</div>
- <div class="row" style="margin-top:10px"><button id="gateBack" class="gh sm">戻る</button></div>
+ <div class="note">キーを発行してExecutorで実行するとリンクされる。ID / ユーザー名 / @ユーザー名で検索できる。</div>
+ <div class="row" id="gateBackRow" style="margin-top:10px"><button id="gateBack" class="gh sm">戻る</button></div>
 </div>
 <div id="app">
 <nav><div class="tab act" id="tabPer">個人</div><div class="tab" id="tabPub">公開</div><div class="tab" id="tabUse">使い方</div><div class="tab" id="tabAdm">管理</div></nav>
 <main>
 <div id="vPer">
  <div class="card" style="margin-top:0">
-  <div class="top"><img id="dav" alt=""><div><div class="nm" id="ddn"></div><div class="sub" id="dun"></div><div class="sub" id="didn"></div><div class="sub"><span class="dot" id="dot"></span><span id="onst"></span><span class="sub" id="ownerBadge">OWNER</span></div><div class="sub" id="keyLine"></div></div></div>
+  <div class="top"><img id="dav" alt=""><div><div class="nm" id="ddn"></div><div class="sub" id="dun"></div><div class="sub" id="didn"></div><div class="sub"><span class="dot" id="dot"></span><span id="onst"></span><span class="sub" id="ownerBadge" style="display:none;margin-left:8px">OWNER</span></div><div class="sub" id="keyLine"></div></div></div>
   <div class="snip" id="snip"></div>
   <div class="row" style="margin-top:10px"><button id="snipCp" class="sm">コピー</button><button id="keyCp" class="gh sm">キーコピー</button><button id="regen" class="gh sm">再発行</button><button id="out" class="gh sm">キー削除</button><button id="acctBtn" class="gh sm">切替</button><label class="sw"><input type="checkbox" id="autoSw"><span></span>オート起動</label></div>
   <div id="autoBox">
-   <div class="note">このスニペットをExecutorのAuto Run/Startupに1回貼れば、以後Roblox起動時に自動でリンク。キーはそのまま。再発行は手動でのみ。</div>
+   <div class="note">このスニペットをExecutorのAuto Run/Startupに1回貼れば、以後Roblox起動時に自動でリンク。再発行は手動でのみ。</div>
    <div class="snip" id="autoSnip"></div>
    <div class="row" style="margin-top:8px"><button id="autoCp" class="sm">Auto Run用コピー</button></div>
   </div>
   <div id="acctBox" class="acctbox">
-   <div class="note">アカウント</div>
+   <div class="note" style="margin-top:0">アカウント</div>
    <div id="acctList"></div>
    <div class="row" style="margin-top:8px"><button id="acctAdd" class="gh sm">追加</button><button id="acctClose" class="gh sm">閉じる</button></div>
   </div>
   <div id="inboxBox" class="note">受信箱: <span id="inboxCount"></span> <button id="inboxToggle" class="gh sm">見る</button></div>
-  <pre id="inboxList" class="snip" style="max-height:180px;overflow:auto"></pre>
+  <div id="inboxList" class="snip" style="max-height:180px;overflow:auto"></div>
  </div>
  <textarea id="code" placeholder="-- Luaを貼る / .lua .txt をドラッグ&ドロップ" spellcheck="false"></textarea>
- <div class="row" style="margin-top:10px"><button id="fileBtn" class="gh">ファイル読込</button><input id="codeFile" type="file" accept=".lua,.txt,text/plain,application/octet-stream" style="display:none"></div>
+ <div class="row" style="margin-top:10px"><button id="fileBtn" class="gh">ファイル読込</button><input id="codeFile" type="file" accept=".lua,.txt,text/plain,application/octet-stream" style="display:none"><span class="msg" id="fileMsg"></span></div>
  <div class="row" style="margin-top:10px"><button id="send">実行</button><button id="loggerBtn" class="gh">ロガー確認</button><button id="loggerClose" class="gh sm">閉じる</button><button id="doneEdit" class="gh">編集完了</button><button id="editCancel" class="gh sm">やめる</button><span class="msg" id="st"></span></div>
- <pre id="loggerBox" class="snip" style="min-height:160px;max-height:360px;overflow:auto"></pre>
+ <div id="loggerBox" class="snip" style="min-height:180px;max-height:440px;overflow:auto"></div>
  <div class="row" style="margin-top:10px"><input id="svName" placeholder="セーブ名（40文字まで）" maxlength="40" autocomplete="off"><button id="svSave" class="gh">セーブ</button></div>
  <div class="msg" id="svMsg"></div>
  <h2>セーブ済み</h2>
@@ -204,38 +200,32 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 <div id="vPub">
  <div class="pubwrap">
   <div class="side">
-   <div class="card">
-    <div class="top"><img id="sav" alt=""><div><div class="nm" id="sdn"></div><div class="sub"><span class="dot" id="sdot"></span><span id="sonst"></span></div></div></div>
-   </div>
+   <div class="card"><div class="top"><img id="sav" alt=""><div><div class="nm" id="sdn"></div><div class="sub"><span class="dot" id="sdot"></span><span id="sonst"></span></div></div></div></div>
    <div class="note">公開名は自由。IDは出ない。</div>
   </div>
   <div class="pubmain">
-   <div class="note err" id="pubBlockNote">公開利用停止中（規約違反）。個人タブは通常どおり使えます。</div>
+   <div class="note err" id="pubBlockNote" style="display:none">公開利用停止中。個人タブは通常どおり使えます。</div>
    <input id="pname" placeholder="公開名（20文字まで）" maxlength="20" autocomplete="off">
    <input id="ptitle" placeholder="タイトル" autocomplete="off" style="margin-top:8px">
-   <textarea id="pcode" placeholder="-- 公開するLua" spellcheck="false" style="min-height:120px"></textarea>
+   <textarea id="pcode" placeholder="-- 公開するLua（3MBまで）" spellcheck="false" style="min-height:120px"></textarea>
    <div class="row" style="margin-top:10px"><button id="post">投稿</button><button id="ownerSave" class="gh">オーナー保存</button><span class="msg" id="pst"></span><span style="flex:1"></span><button id="upd" class="gh sm">更新</button></div>
    <h2>スクリプト</h2>
    <div id="feed"><div class="empty">まだ無い</div></div>
    <div class="note">実行は自分のリンク先にだけ届く。自分の投稿は削除できる。</div>
-   <div class="note">ルール: スパム・悪口は公開から自動削除＋公開利用停止。個人タブは停止されない。</div>
   </div>
  </div>
 </div>
 <div id="vUse">
- <div class="use"><h3>1. はじめかた</h3><ol><li>自分のRoblox IDを入れて「開く」</li><li>アイコンと名前を確認して「キーを発行」</li><li>個人タブのスニペットをコピー</li><li>Executorで実行 → 「リンク中」になれば完了</li></ol></div>
- <div class="use"><h3>2. オート起動</h3><ol><li>個人タブの「オート起動」をON</li><li>「Auto Run用コピー」を押す</li><li>ExecutorのAuto Run / Startupに1回貼る</li><li>以後Roblox起動だけで自動リンク。キーは変わらない</li></ol><div class="note">再発行は手動で押した時だけ。現在のキーが必要。</div></div>
- <div class="use"><h3>3. Luaを実行</h3><ol><li>個人タブの欄にLuaを貼るか「ファイル読込」で .lua / .txt を読む</li><li>「実行」を押す</li><li>結果が右に表示される</li></ol><div class="note">個人タブは規約違反でも停止されない。</div></div>
- <div class="use"><h3>4. ロガー確認</h3><ol><li>Luaを貼る/読む</li><li>「ロガー確認」を押す</li><li>その時だけコンソールが出る</li><li>Webhook・外部通信・loadstring・ファイル操作・難読化などを日本語で表示</li></ol><div class="note">コードは実行せず、ブラウザ内で静的解析だけする。外部へは送らない。</div></div>
- <div class="use"><h3>5. セーブと編集</h3><ol><li>名前を入れて「セーブ」→ 一覧に保存</li><li>一覧の「実行」でそのままExecutorへ</li><li>「編集」→ Luaが貼り場に出る</li><li>書き換えて「編集完了」で保存</li><li>「やめる」で中止。「削除」でセーブ削除</li></ol></div>
- <div class="use"><h3>6. 公開</h3><ol><li>公開名（20文字）とタイトルとLuaを入れる</li><li>「投稿」→ 一覧に出る</li><li>「実行」は自分のExecutorだけに届く</li><li>自分の投稿は「削除」できる</li></ol><div class="note">スパム・悪口は自動削除＋公開利用停止（個人タブは使える）。同じコードの二重投稿は拒否。</div></div>
- <div class="use"><h3>7. キー管理</h3><ul><li>再発行 = 新しいキー（現在のキーが必要）</li><li>キー削除 = この端末からキーを消す</li><li>リロードしてもキー・ID・セーブは保持</li></ul></div>
- <div class="use"><h3>8. 困った時</h3><ul><li>リンクされない → Executorでスニペット再実行</li><li>公開利用停止 → 個人タブは使える。管理者に連絡</li><li>サイトが重い → 少々待てば自動復旧</li></ul></div>
- <div class="use" id="ownerUse"><h3>9. オーナー</h3>
-  <div id="ownerClaimBox">
-   <div class="row"><input id="ownerKey2" type="password" placeholder="管理コード"><button id="ownerClaim2" class="gh sm">オーナーになる</button></div>
-   <div class="msg" id="ownerMsg2"></div>
-  </div>
+ <div class="use"><h3>1. はじめかた</h3><ol><li>ID/ユーザー名を入れて「開く」</li><li>アイコンと名前を確認して「キーを発行」</li><li>個人タブのスニペットをコピー</li><li>Executorで実行 → 「リンク中」で完了</li></ol></div>
+ <div class="use"><h3>2. オート起動</h3><ol><li>「オート起動」ON</li><li>「Auto Run用コピー」</li><li>ExecutorのAuto Run/Startupに1回貼る</li><li>以後起動だけで自動リンク</li></ol></div>
+ <div class="use"><h3>3. 実行とファイル</h3><ol><li>Luaを貼るか「ファイル読込」(.lua/.txt 30MBまで)</li><li>「実行」でExecutorへ送信</li><li>結果が右に表示される</li></ol></div>
+ <div class="use"><h3>4. ロガー確認</h3><ol><li>「ロガー確認」を押す</li><li>エンジン動作/自己診断/判定が上に出る</li><li>確実にロガーだと思うURLがその下</li><li>詳細は折りたたみ</li></ol><div class="note">ブラウザ内静的解析のみ。実行も外部送信もしない。</div></div>
+ <div class="use"><h3>5. セーブと編集</h3><ol><li>名前+「セーブ」(3MBまで)</li><li>一覧「実行」で送信</li><li>「編集」→書き換え→「編集完了」</li></ol></div>
+ <div class="use"><h3>6. 公開</h3><ol><li>公開名/タイトル/Lua(3MBまで)</li><li>「投稿」</li><li>自分の投稿は削除できる</li></ol></div>
+ <div class="use"><h3>7. キー管理</h3><ul><li>再発行=新キー(現キー必須)</li><li>切替=保存アカウント間移動</li><li>リロードしても保持</li></ul></div>
+ <div class="use" id="ownerUse"><h3>8. オーナー</h3>
+  <div class="row"><input id="ownerKey2" type="password" placeholder="管理コード"><button id="ownerClaim2" class="gh sm">オーナーになる</button></div>
+  <div class="msg" id="ownerMsg2"></div>
  </div>
 </div>
 <div id="vAdm">
@@ -247,13 +237,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
   <div class="sub" id="admInfo"></div>
   <div class="row" style="margin-top:10px"><input id="admIp" placeholder="IP手動指定" style="flex:1"><select id="admHours"><option value="1">1時間</option><option value="24" selected>1日</option><option value="168">7日</option></select></div>
   <div class="row" style="margin-top:8px">
-   <button id="admIpban" class="gh sm">IP ban</button>
-   <button id="admTimeout" class="gh sm">タイムアウト</button>
-   <button id="admUntimeout" class="gh sm">停止解除</button>
-   <button id="admUnip" class="gh sm">IP解除</button>
-   <button id="admClearIp" class="gh sm">IP全解除</button>
-   <button id="admRevoke" class="gh sm">キー失効</button>
-   <button id="admDelposts" class="gh sm dl">投稿削除</button>
+   <button id="admIpban" class="gh sm">IP ban</button><button id="admTimeout" class="gh sm">タイムアウト</button><button id="admUntimeout" class="gh sm">停止解除</button><button id="admUnip" class="gh sm">IP解除</button><button id="admClearIp" class="gh sm">IP全解除</button><button id="admRevoke" class="gh sm">キー失効</button><button id="admDelposts" class="gh sm dl">投稿削除</button>
   </div>
   <div class="msg" id="admActMsg"></div>
   <div class="row" style="margin-top:10px"><input id="admText" placeholder="テキスト送信" style="flex:1"><button id="admSendMsg" class="gh sm">送信</button><button id="admLoadMsgs" class="gh sm">一覧</button><button id="admClearMsgs" class="gh sm">全消去</button></div>
@@ -265,2544 +249,622 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 </main>
 </div>
 <footer>ワセ × ヌケ</footer>
+<a class="discord-fab" href="https://discord.gg/96zU9bJ5W4" target="_blank" rel="noopener noreferrer" aria-label="Discord"><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M20.317 4.369a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.211.375-.445.865-.608 1.249a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.036A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.946 2.418-2.157 2.418z"/></svg></a>
+<div id="toasts"></div>
 <script>
-const $=i=>document.getElementById(i);
-let key=localStorage.getItem("nuke_key")||"";
-let me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null,recovering=false;
-let admSel=null,admPlayers=[],admIpBans={};
-const ls=()=>`(getgenv and getgenv() or _ENV).NukeKey="${key}"\nloadstring(game:HttpGet("${location.origin}/client.lua"))()`;
-function getProfiles(){ try{return JSON.parse(localStorage.getItem("nuke_profiles")||"[]")}catch(e){return []} }
-function setProfiles(a){ localStorage.setItem("nuke_profiles",JSON.stringify(a.slice(-20))) }
-function saveProfile(){
-  if(!me||!key)return;
-  var a=getProfiles();
-  var i=-1;
-  for(var x=0;x<a.length;x++){ if(a[x].key===key){i=x;break} }
-  var p={key:key,id:me.id,name:me.name,display:me.display,icon:me.icon||"",ts:Date.now()};
-  if(i>=0)a[i]=p; else a.push(p);
-  setProfiles(a);
-  renderAccounts();
-}
-function removeProfile(k){ var a=getProfiles().filter(function(x){return x.key!==k}); setProfiles(a); renderAccounts(); }
-function renderAccounts(){
-  var box=$("acctList"); if(!box)return;
-  var a=getProfiles(); box.innerHTML="";
-  if(!a.length){ box.innerHTML='<div class="empty">保存なし</div>'; return }
-  for(var i=a.length-1;i>=0;i--){
-    var p=a[i];
-    var row=document.createElement("div"); row.className="acctrow";
-    var nm=document.createElement("div"); nm.style.flex="1";
-    nm.innerHTML='<div class="'+(p.key===key?"acctcur":"")+'">'+esc(p.display||p.name||"未知")+'</div><div class="sub">'+esc(p.key)+'</div>';
-    var sw=document.createElement("button"); sw.className="gh sm"; sw.textContent="切替";
-    sw.onclick=(function(pk){return function(){switchAccount(pk);}})(p.key);
-    var del=document.createElement("button"); del.className="gh sm dl"; del.textContent="削除";
-    del.onclick=(function(pk){return function(){if(confirm("このアカウントを削除?"))removeProfile(pk);}})(p.key);
-    row.append(nm,sw,del); box.append(row);
-  }
-}
-function switchAccount(k){ key=k; localStorage.setItem("nuke_key",k); $("acctBox").style.display="none"; dash(); }
-async function loadInbox(){
-  if(!key)return;
-  try{
-    const r=await fetch("/api/inbox?key="+encodeURIComponent(key));
-    if(!r.ok)return;
-    const d=await r.json();
-    const m=d.messages||[];
-    window._inbox=m;
-    if(m.length){
-      $("inboxBox").style.display="block";
-      $("inboxCount").textContent=m.length+"件";
-    }else{
-      $("inboxBox").style.display="none";
-      $("inboxList").style.display="none";
-    }
-  }catch(e){}
-}
-function renderInbox(){
-  var m=window._inbox||[];
-  var box=$("inboxList");
-  box.style.display="block";
-  box.innerHTML="";
-  if(!m.length){ box.textContent="なし"; return }
-  for(var i=m.length-1;i>=0;i--){
-    var msg=m[i];
-    var div=document.createElement("div"); div.className="inboxmsg";
-    div.innerHTML=esc(msg.text)+' <div class="sub">'+new Date(msg.ts*1000).toLocaleString("ja-JP")+'</div>';
-    var del=document.createElement("button"); del.className="gh sm dl"; del.textContent="消す";
-    del.onclick=(function(mid){return async function(){
-      try{
-        await fetch("/api/inbox/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,mid:mid})});
-        loadInbox();
-      }catch(e){}
-    };})(msg.mid);
-    div.append(del); box.append(div);
-  }
-}
-function pubname(){return localStorage.getItem("nuke_pubname")||""}
-function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
-function cpFallback(text,done){var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){}document.body.removeChild(ta);}
-function cp(text,btn,label){var done=function(){btn.textContent="コピーした";setTimeout(function(){btn.textContent=label;},1200);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done).catch(function(){cpFallback(text,done);});}else{cpFallback(text,done);}}
+"use strict";
+var $=function(i){return document.getElementById(i);};
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
+window.addEventListener("error",function(e){var b=$("errBanner");if(b){b.style.display="block";b.textContent="一部機能でエラー: "+(e.message||"不明")+"（開く/参加/実行は動作します）";}});
+function toast(msg,kind){var t=document.createElement("div");t.className="toast "+(kind||"");t.textContent=msg;$("toasts").appendChild(t);setTimeout(function(){t.style.opacity="0";t.style.transition="opacity .3s";setTimeout(function(){t.remove();},320);},2600);}
+function cpFallback(text,done){var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){toast("コピー失敗","err");}ta.remove();}
+function cp(text,btn,label){var done=function(){var o=btn.textContent;btn.textContent="コピーした";setTimeout(function(){btn.textContent=label||o;},1200);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done).catch(function(){cpFallback(text,done);});}else{cpFallback(text,done);}}
+var key=localStorage.getItem("nuke_key")||"";
+var me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null,recovering=false;
+var admSel=null,admPlayers=[],admIpBans={};
+var MAX_FILE=30*1024*1024,MAX_SAVE=3*1024*1024;
+function ls(){return "getgenv().NukeKey = \""+key+"\"\nloadstring(game:HttpGet(\""+location.origin+"/client.lua\"))()";}
+function pubname(){return localStorage.getItem("nuke_pubname")||"";}
+function setMsg(el,txt,kind){el.className="msg"+(kind?" "+kind:"");el.textContent=txt;}
 function fillCard(p,d){$(p+"av").src=d.icon||"";$(p+"dn").textContent=d.display;$(p+"un").textContent="@"+d.name;$(p+"idn").textContent="ID: "+d.id;}
 function setOn(on){$("dot").className="dot"+(on?" on":"");$("onst").textContent=on?"リンク中":"未リンク";$("sdot").className="dot"+(on?" on":"");$("sonst").textContent=on?"リンク中":"未リンク";}
-function renderSide(){$("sdn").textContent=pubname()||"公開名未設定"}
-function showGate(auto){$("gate").style.display="block";$("app").style.display="none";var id=localStorage.getItem("nuke_id");if(id&&!$("q").value){$("q").value=id;if(auto!==false)openUser();}}
+function renderSide(){$("sdn").textContent=pubname()||"公開名未設定";}
+function showGate(auto){$("gate").style.display="block";$("app").style.display="none";$("gateBackRow").style.display=(key&&me)?"flex":"none";var id=localStorage.getItem("nuke_id");if(id&&!$("q").value){$("q").value=id;if(auto!==false)openUser();}}
 function tab(w){
-  $("vPer").style.display=w==="per"?"block":"none";
-  $("vPub").style.display=w==="pub"?"block":"none";
-  $("vUse").style.display=w==="use"?"block":"none";
-  $("vAdm").style.display=w==="adm"?"block":"none";
-  $("tabPer").className="tab"+(w==="per"?" act":"");
-  $("tabPub").className="tab"+(w==="pub"?" act":"");
-  $("tabUse").className="tab"+(w==="use"?" act":"");
-  $("tabAdm").className="tab"+(w==="adm"?" act":"");
-  if(w==="pub")feed();
-  if(w==="per")loadSaves();
-  if(w==="adm")loadPlayers();
+ $("vPer").style.display=w==="per"?"block":"none";
+ $("vPub").style.display=w==="pub"?"block":"none";
+ $("vUse").style.display=w==="use"?"block":"none";
+ $("vAdm").style.display=w==="adm"?"block":"none";
+ $("tabPer").className="tab"+(w==="per"?" act":"");
+ $("tabPub").className="tab"+(w==="pub"?" act":"");
+ $("tabUse").className="tab"+(w==="use"?" act":"");
+ $("tabAdm").className="tab"+(w==="adm"?" act":"");
+ if(w==="pub")feed();
+ if(w==="per"){loadSaves();loadInbox();}
+ if(w==="adm")loadPlayers();
 }
-$("tabPer").onclick=()=>tab("per");
-$("tabPub").onclick=()=>tab("pub");
-$("tabUse").onclick=()=>tab("use");
-$("tabAdm").onclick=()=>tab("adm");
+$("tabPer").onclick=function(){tab("per");};
+$("tabPub").onclick=function(){tab("pub");};
+$("tabUse").onclick=function(){tab("use");};
+$("tabAdm").onclick=function(){tab("adm");};
 async function openUser(){
-  const q=$("q").value.trim();if(!q)return;
-  $("qst").textContent="";
-  try{
-    const r=await fetch("/api/user?q="+encodeURIComponent(q));const d=await r.json();
-    if(!r.ok){$("qst").textContent=d.err||"取得失敗";return}
-    prev=d;fillCard("p",d);$("prev").style.display="block";localStorage.setItem("nuke_id",String(d.id));
-  }catch(e){$("qst").textContent="取得失敗"}
+ var q=$("q").value.trim();if(!q){setMsg($("qst"),"IDかユーザー名を入れろ","err");return;}
+ var b=$("qBtn");b.disabled=true;setMsg($("qst"),"検索中…");
+ try{
+  var r=await fetch("/api/user?q="+encodeURIComponent(q));var d=await r.json();
+  if(!r.ok){setMsg($("qst"),d.err||"取得失敗","err");return;}
+  prev=d;fillCard("p",d);$("prev").style.display="block";localStorage.setItem("nuke_id",String(d.id));setMsg($("qst"),"確認できた。キーを発行どうぞ","ok");
+ }catch(e){setMsg($("qst"),"通信失敗","err");}
+ finally{b.disabled=false;}
 }
 $("qBtn").onclick=openUser;
-$("q").onkeydown=e=>{if(e.key==="Enter")openUser()};
+$("q").onkeydown=function(e){if(e.key==="Enter")openUser();};
 async function makeKey(regen){
-  const id=regen?(me&&me.id):(prev&&prev.id);if(!id)return;
-  $("qst").textContent="";
-  try{
-    const r=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id,regen:!!regen,key:key||""})});
-    const d=await r.json();
-    if(!r.ok){$("qst").textContent=d.err||"失敗";return}
-    key=d.key;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));await dash();
-  }catch(e){$("qst").textContent="通信失敗"}
+ var id=regen?(me&&me.id):(prev&&prev.id);if(!id){setMsg($("qst"),"先に「開く」でユーザーを確認しろ","err");return;}
+ var b=regen?$("regen"):$("mkBtn");b.disabled=true;setMsg($("qst"),"発行中…");
+ try{
+  var r=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id,regen:!!regen,key:key||""})});
+  var d=await r.json();
+  if(!r.ok){setMsg($("qst"),d.err||"失敗","err");toast(d.err||"発行失敗","err");return;}
+  key=d.key;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));toast("キー発行した","ok");await dash();
+ }catch(e){setMsg($("qst"),"通信失敗","err");}
+ finally{b.disabled=false;}
 }
-$("mkBtn").onclick=()=>makeKey(false);
-$("regen").onclick=()=>makeKey(true);
-$("haveBtn").onclick=async()=>{
-  const k=$("haveKey").value.trim();if(!k)return;
-  $("qst").textContent="";
-  try{
-    const r=await fetch("/api/status?key="+encodeURIComponent(k));
-    if(!r.ok){$("qst").textContent="キーが違う";return}
-    const d=await r.json();
-    key=k;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));await dash();
-  }catch(e){$("qst").textContent="通信失敗"}
+$("mkBtn").onclick=function(){makeKey(false);};
+$("regen").onclick=function(){if(confirm("再発行する? 旧キーは無効になる"))makeKey(true);};
+$("haveBtn").onclick=async function(){
+ var k=$("haveKey").value.trim();if(!k){setMsg($("qst"),"キーを入れろ","err");return;}
+ var b=$("haveBtn");b.disabled=true;setMsg($("qst"),"確認中…");
+ try{
+  var r=await fetch("/api/status?key="+encodeURIComponent(k));
+  if(!r.ok){setMsg($("qst"),"キーが違う","err");return;}
+  var d=await r.json();key=k;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));toast("参加した","ok");await dash();
+ }catch(e){setMsg($("qst"),"通信失敗","err");}
+ finally{b.disabled=false;}
 };
-$("out").onclick=()=>{var old=key;localStorage.removeItem("nuke_key");key="";me=null;if(old)removeProfile(old);$("code").value="";exitEdit();showGate(false)};
-$("snipCp").onclick=()=>cp(ls(),$("snipCp"),"コピー");
-$("keyCp").onclick=()=>cp(key,$("keyCp"),"キーコピー");
-$("acctBtn").onclick=()=>{renderAccounts();$("acctBox").style.display=$("acctBox").style.display==="block"?"none":"block";};
-$("acctClose").onclick=()=>{$("acctBox").style.display="none";};
-$("acctAdd").onclick=()=>{$("acctBox").style.display="none";showGate(false);};
-$("gateBack").onclick=()=>{if(key&&me){$("gate").style.display="none";$("app").style.display="block";}else{showGate(false);}};
-$("inboxToggle").onclick=()=>{if($("inboxList").style.display==="block"){$("inboxList").style.display="none";}else{renderInbox();}};
+$("haveKey").onkeydown=function(e){if(e.key==="Enter")$("haveBtn").click();};
+$("gateBack").onclick=function(){if(key&&me){$("gate").style.display="none";$("app").style.display="block";}};
+$("out").onclick=function(){var old=key;localStorage.removeItem("nuke_key");key="";me=null;if(old)removeProfile(old);$("code").value="";exitEdit();showGate(false);};
+$("snipCp").onclick=function(){cp(ls(),$("snipCp"),"コピー");};
+$("keyCp").onclick=function(){cp(key,$("keyCp"),"キーコピー");};
+function getProfiles(){try{return JSON.parse(localStorage.getItem("nuke_profiles")||"[]");}catch(e){return[];}}
+function setProfiles(a){localStorage.setItem("nuke_profiles",JSON.stringify(a.slice(-20)));}
+function saveProfile(){if(!me||!key)return;var a=getProfiles();var i=-1;for(var x=0;x<a.length;x++){if(a[x].key===key){i=x;break;}}var p={key:key,id:me.id,name:me.name,display:me.display,icon:me.icon||""};if(i>=0)a[i]=p;else a.push(p);setProfiles(a);renderAccounts();}
+function removeProfile(k){setProfiles(getProfiles().filter(function(x){return x.key!==k;}));renderAccounts();}
+function renderAccounts(){var box=$("acctList");box.innerHTML="";var a=getProfiles();if(!a.length){box.innerHTML='<div class="empty">保存なし</div>';return;}for(var i=a.length-1;i>=0;i--){(function(p){var row=document.createElement("div");row.className="acctrow";var nm=document.createElement("div");nm.style.flex="1";nm.innerHTML='<div class="'+(p.key===key?"acctcur":"")+'">'+esc(p.display||p.name)+'</div><div class="sub">'+esc(p.key)+'</div>';var sw=document.createElement("button");sw.className="gh sm";sw.textContent="切替";sw.onclick=function(){key=p.key;localStorage.setItem("nuke_key",p.key);$("acctBox").style.display="none";dash();};var del=document.createElement("button");del.className="gh sm dl";del.textContent="削除";del.onclick=function(){if(confirm("このアカウントを削除?"))removeProfile(p.key);};row.append(nm,sw,del);box.append(row);})(a[i]);}}
+$("acctBtn").onclick=function(){renderAccounts();$("acctBox").style.display=$("acctBox").style.display==="block"?"none":"block";};
+$("acctClose").onclick=function(){$("acctBox").style.display="none";};
+$("acctAdd").onclick=function(){$("acctBox").style.display="none";showGate(false);};
 async function dash(){
-  if(!key){showGate();return}
-  try{
-    const r=await fetch("/api/status?key="+encodeURIComponent(key));
-    if(!r.ok){
-      const sid=localStorage.getItem("nuke_id"),adm=localStorage.getItem("nuke_admin");
-      if(sid&&adm&&!recovering){
-        recovering=true;
-        try{
-          const rr=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:+sid,admin:adm})});
-          const dd=await rr.json();
-          if(rr.ok){key=dd.key;localStorage.setItem("nuke_key",key);recovering=false;return dash();}
-        }catch(e){}
-        recovering=false;
-      }
-      me=null;showGate();return
-    }
-    me=await r.json();localStorage.setItem("nuke_id",String(me.id));saveProfile();
-    $("gate").style.display="none";$("app").style.display="block";
-    fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);if(me.linked&&!me.online)$("onst").textContent="常時リンク";
-    $("ownerBadge").style.display=me.owner?"inline":"none";
-    $("keyLine").textContent="キー: "+key;
-    $("tabAdm").style.display=me.owner?"block":"none";
-    $("ownerCard").style.display=me.owner?"block":"none";
-    $("ownerAdminBox").style.display=me.owner?"block":"none";
-    $("ownerUse").style.display=(me.owner||me.ownerSet)?"none":"block";
-    if(!me.owner&&$("vAdm").style.display==="block")tab("per");
-    $("pubBlockNote").style.display=me.pubblocked?"block":"none";
-    $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
-    if($("vPer").style.display!=="none"){loadSaves();loadInbox();}
-  }catch(e){}
+ if(!key){showGate();return;}
+ try{
+  var r=await fetch("/api/status?key="+encodeURIComponent(key));
+  if(!r.ok){
+   var sid=localStorage.getItem("nuke_id"),adm=localStorage.getItem("nuke_admin");
+   if(sid&&adm&&!recovering){recovering=true;try{var rr=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:+sid,admin:adm})});var dd=await rr.json();if(rr.ok){key=dd.key;localStorage.setItem("nuke_key",key);recovering=false;return dash();}}catch(e){}recovering=false;}
+   me=null;showGate();return;
+  }
+  me=await r.json();localStorage.setItem("nuke_id",String(me.id));saveProfile();
+  $("gate").style.display="none";$("app").style.display="block";
+  fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
+  if(me.linked&&!me.online)$("onst").textContent="常時リンク";
+  $("ownerBadge").style.display=me.owner?"inline":"none";
+  $("keyLine").textContent="キー: "+key;
+  $("tabAdm").style.display=me.owner?"block":"none";
+  $("ownerCard").style.display=me.owner?"block":"none";
+  $("ownerAdminBox").style.display=me.owner?"block":"none";
+  $("ownerUse").style.display=(me.owner||me.ownerSet)?"none":"block";
+  if(!me.owner&&$("vAdm").style.display==="block")tab("per");
+  $("pubBlockNote").style.display=me.pubblocked?"block":"none";
+  $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
+  if($("vPer").style.display!=="none"){loadSaves();loadInbox();}
+ }catch(e){}
 }
 async function waitResult(t0,el){
-  for(let i=0;i<12;i++){
-    await new Promise(s=>setTimeout(s,1000));
-    try{
-      const r=await fetch("/api/report?key="+encodeURIComponent(key));const d=await r.json();
-      if(d.t&&d.t>=t0){
-        if(d.ok){el.className="ok";el.textContent="実行された"}
-        else{el.className="err";el.textContent="エラー: "+(d.err||"不明")}
-        return;
-      }
-    }catch(e){}
-  }
+ for(var i=0;i<12;i++){
+  await new Promise(function(s){setTimeout(s,1000);});
+  try{var r=await fetch("/api/report?key="+encodeURIComponent(key));var d=await r.json();
+   if(d.t&&d.t>=t0){if(d.ok){el.className="ok";el.textContent="実行された";}else{el.className="err";el.textContent="エラー: "+(d.err||"不明");}return;}
+  }catch(e){}
+ }
 }
-$("send").onclick=async()=>{
-  if(!key||busy)return;
-  const code=$("code").value;if(!code.trim())return;
-  busy=true;$("send").disabled=true;
-  const st=$("st");st.className="msg";st.textContent="送信中";
-  try{
-    let r;
-    if(code.length>1000000){
-      r=await fetch("/api/sendraw?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:code});
-    }else{
-      r=await fetch("/api/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,code:code})});
-    }
-    const d=await r.json();
-    if(!r.ok){st.className="msg err";st.textContent=d.err||"失敗"}
-    else{st.textContent=d.online?"送信した":"送信した（未リンク・120秒保持）";await waitResult(d.t,st)}
-  }catch(e){st.className="msg err";st.textContent="通信失敗"}
-  busy=false;$("send").disabled=false;
+$("send").onclick=async function(){
+ if(!key||busy)return;var code=$("code").value;if(!code.trim()){setMsg($("st"),"Luaが空","err");return;}
+ if(code.length>MAX_FILE){setMsg($("st"),"30MBまで","err");return;}
+ busy=true;$("send").disabled=true;var st=$("st");setMsg(st,"送信中…");
+ try{
+  var r;
+  if(code.length>1000000){r=await fetch("/api/sendraw?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:code});}
+  else{r=await fetch("/api/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,code:code})});}
+  var d=await r.json();
+  if(!r.ok){setMsg(st,d.err||"失敗","err");}
+  else{setMsg(st,d.online?"送信した":"送信した（未リンク・保持）");toast("送信した","ok");await waitResult(d.t,st);}
+ }catch(e){setMsg(st,"通信失敗","err");}
+ busy=false;$("send").disabled=false;
 };
 $("autoSw").checked=localStorage.getItem("nuke_auto")==="1";
 function syncAuto(){$("autoBox").style.display=$("autoSw").checked?"block":"none";if($("autoSw").checked&&me)$("autoSnip").textContent=ls();}
-$("autoSw").onchange=()=>{localStorage.setItem("nuke_auto",$("autoSw").checked?"1":"0");syncAuto();};
-$("autoCp").onclick=()=>cp($("autoSnip").textContent,$("autoCp"),"Auto Run用コピー");
+$("autoSw").onchange=function(){localStorage.setItem("nuke_auto",$("autoSw").checked?"1":"0");syncAuto();};
+$("autoCp").onclick=function(){cp(ls(),$("autoCp"),"Auto Run用コピー");};
 syncAuto();
 function readFile(file,target,msg){
-  if(!file)return;
-  const MAX_FILE=30*1024*1024;
-  if(file.size>MAX_FILE){msg.className="msg err";msg.textContent="ファイルは30MBまで";return}
-  const r=new FileReader();
-  r.onload=()=>{target.value=r.result;msg.className="msg ok";msg.textContent="読み込んだ: "+file.name+" ("+(file.size/1024/1024).toFixed(2)+"MB)";};
-  r.onerror=()=>{msg.className="msg err";msg.textContent="読み込み失敗";};
-  r.readAsText(file);
+ if(!file)return;
+ if(file.size>MAX_FILE){msg.className="msg err";msg.textContent="30MBまで";return;}
+ var r=new FileReader();
+ r.onload=function(){target.value=r.result;msg.className="msg ok";msg.textContent="読込: "+file.name+" ("+(file.size/1048576).toFixed(2)+"MB)";toast("ファイル読込した","ok");};
+ r.onerror=function(){msg.className="msg err";msg.textContent="読み込み失敗";};
+ r.readAsText(file);
 }
-$("fileBtn").onclick=()=>$("codeFile").click();
-$("codeFile").onchange=e=>{readFile(e.target.files[0],$("code"),$("st"));e.target.value="";};
-window.addEventListener("dragover",e=>e.preventDefault());
-window.addEventListener("drop",e=>e.preventDefault());
-["dragenter","dragover"].forEach(ev=>$("code").addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();$("code").classList.add("editing");}));
-["dragleave","drop"].forEach(ev=>$("code").addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();$("code").classList.remove("editing");}));
-$("code").addEventListener("drop",e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)readFile(f,$("code"),$("st"));});
-function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c];});}
-function analyzeLua(code){
-  var raw=String(code||"");
-  var MAX=3000000;
-  var SCAN=1500000;
-  var truncated=raw.length>MAX;
-  var src=truncated?raw.slice(0,MAX):raw;
-  var scan=src.slice(0,SCAN);
-  var findings=[];
-  var hosts={};
-  var urls={};
-  var stats={len:raw.length,lines:0,maxLine:0,entropy:0,printable:0,stringChar:0,base64:0,hex:0,escape:0,concat:0,numArray:0,strArray:0,oneLetter:0,vmIndex:0,bitOps:0,pcall:0,loadstring:0,luraph:0};
-
-  function add(level,title,detail){findings.push({level:level,title:title,detail:String(detail||"")});}
-  function cleanHost(x){
-    x=String(x||"").toLowerCase();
-    x=x.replace(/^.*?(?:https?:\/\/|wss?:\/\/|www\.|@)/,"");
-    x=x.replace(/[),.;'"]+$/,"");
-    return x;
-  }
-  function addHost(x){
-    x=cleanHost(x);
-    if(x && x.length<255 && (x.indexOf(".")>=0 || /^[0-9.]+$/.test(x))) hosts[x]=1;
-  }
-  function addUrl(x){
-    x=String(x||"").trim().replace(/[),.;]+$/,"");
-    if(x) urls[x]=1;
-  }
-  function printable(s){
-    if(!s) return false;
-    s=String(s);
-    var ok=0;
-    for(var i=0;i<s.length;i++){
-      var c=s.charCodeAt(i);
-      if(c===9||c===10||c===13||(c>=32&&c<=126)||c>=160) ok++;
-    }
-    return ok/Math.max(1,s.length)>0.82;
-  }
-  function entropy(s){
-    s=String(s||"");
-    if(!s.length) return 0;
-    var freq={};
-    for(var i=0;i<s.length;i++){
-      var c=s.charCodeAt(i)&255;
-      freq[c]=(freq[c]||0)+1;
-    }
-    var e=0;
-    for(var k in freq){
-      var p=freq[k]/s.length;
-      e -= p*Math.log(p)/Math.log(2);
-    }
-    return e;
-  }
-  function scanText(text){
-    if(!text) return;
-    text=String(text);
-    var m=text.match(/https?:\/\/[^\s"'<>)\]]+/gi);
-    if(m) for(var i=0;i<m.length && i<500;i++) addUrl(m[i]);
-    m=text.match(/wss?:\/\/[^\s"'<>)\]]+/gi);
-    if(m) for(i=0;i<m.length && i<200;i++) addUrl(m[i]);
-    m=text.match(/(?:https?:\/\/|wss?:\/\/|www\.|@)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}|(?:\d{1,3}\.){3}\d{1,3})(?::\d{1,5})?/gi);
-    if(m) for(i=0;i<m.length && i<1000;i++) addHost(m[i]);
-    m=text.match(/discord\.gg\/[A-Za-z0-9-]+|discord\.com\/invite\/[A-Za-z0-9-]+|t\.me\/[A-Za-z0-9_]+|lura\.ph/i);
-    if(m) for(i=0;i<m.length && i<100;i++) addHost(m[i].split("/")[0]);
-  }
-  function decodeEscapes(s){
-    return String(s||"").replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|\\([0-7]{1,3})|\\(.)/g,function(m,ubr,u4,hx,oct,ch){
-      try{
-        if(ubr!==undefined) return String.fromCodePoint(parseInt(ubr,16));
-        if(u4!==undefined) return String.fromCharCode(parseInt(u4,16));
-        if(hx!==undefined) return String.fromCharCode(parseInt(hx,16));
-        if(oct!==undefined) return String.fromCharCode(parseInt(oct,8));
-        if(ch==="n") return "\n";
-        if(ch==="t") return "\t";
-        if(ch==="r") return "\r";
-        if(ch==="0") return "\0";
-        return ch;
-      }catch(e){return m;}
-    });
-  }
-  function tryB64(s){
-    try{
-      s=String(s||"");
-      if(s.length<24 || s.length%4!==0) return null;
-      var bin=atob(s);
-      if(printable(bin)) return bin;
-    }catch(e){}
-    return null;
-  }
-  function decodeNums(nums){
-    if(!nums.length || nums.length>5000) return null;
-    try{
-      var parts=[];
-      for(var i=0;i<nums.length;i+=500){
-        parts.push(String.fromCodePoint.apply(null, nums.slice(i,i+500)));
-      }
-      return parts.join("");
-    }catch(e){return null;}
-  }
-
-  var lines=scan.split("\n");
-  stats.lines=lines.length;
-  for(var li0=0;li0<lines.length;li0++){
-    if(lines[li0].length>stats.maxLine) stats.maxLine=lines[li0].length;
-  }
-  var pr=0;
-  for(var pi=0;pi<scan.length;pi++){
-    var pc=scan.charCodeAt(pi);
-    if(pc===9||pc===10||pc===13||(pc>=32&&pc<=126)||pc>=160) pr++;
-  }
-  stats.printable=pr/Math.max(1,scan.length);
-  stats.entropy=entropy(scan);
-
-  if(/luraph|lph|lura\.ph|obfuscator|protocode|virtual machine|bytecode|encrypted|decrypt|vm_|_lph|LPH_/i.test(src)){
-    stats.luraph=1;
-    add("注意","難読化/VM署名","難読化/VM系の署名（Luraph/MoonSec/IronB/Promote等を含む可能性）が見つかった。特定のObfuscator名やバージョンは断定しない。");
-  }
-  if(/\b(bit32|bit|bxor|band|bor|bnot|lshift|rshift|arshift)\b/i.test(src)){
-    stats.bitOps=1;
-    add("注意","ビット演算","bit32/bxor/band等のビット演算がある。難読化VMや暗号化文字列復号でよく使われる。");
-  }
-  stats.vmIndex=(scan.match(/\[[0-9]+\]/g)||[]).length;
-  if(stats.vmIndex>80){
-    add("注意","VM的テーブルアクセス","数値インデックス [数字] が "+stats.vmIndex+" 箇所。仮想機械/定数テーブルの可能性。");
-  }
-  stats.oneLetter=(scan.match(/\blocal\s+[A-Za-z]\s*=/g)||[]).length;
-  if(stats.oneLetter>50){
-    add("注意","1文字変数多用","local a= みたいな1文字変数が "+stats.oneLetter+" 箇所。機械生成/難読化の可能性。");
-  }
-  stats.pcall=(scan.match(/\bpcall\s*\(/g)||[]).length;
-  if(stats.pcall>50){
-    add("注意","多数pcall","pcallが "+stats.pcall+" 箇所。エラー隠し/制御流難読化の可能性。");
-  }
-  stats.loadstring=(scan.match(/\bloadstring\s*\(|\bload\s*\(/g)||[]).length;
-  if(stats.loadstring>0){
-    add("危険","動的コード実行","loadstring/loadが "+stats.loadstring+" 箇所。文字列をLuaとして実行する。難読化と组合うと非常に危険。");
-  }
-
-  var litRe=/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
-  var lm;
-  var litCount=0;
-  while((lm=litRe.exec(src))!==null && litCount<20000){
-    litCount++;
-    var inner=lm[0].slice(1,-1);
-    var dec=decodeEscapes(inner);
-    if(dec!==inner) stats.escape++;
-    scanText(inner);
-    scanText(dec);
-  }
-
-  var scRe=/string\.char\s*\(([^)]*)\)/gi;
-  var scm;
-  var scReport=0;
-  while((scm=scRe.exec(src))!==null && stats.stringChar<10000){
-    stats.stringChar++;
-    var args=scm[1].split(",");
-    var nums=[];
-    var all=true;
-    for(var ai=0;ai<args.length && ai<5000;ai++){
-      var a=args[ai].trim();
-      if(!a) continue;
-      var n=Number(a);
-      if(!Number.isFinite(n)||n<0||n>0x10FFFF){all=false;break;}
-      nums.push(n);
-    }
-    if(all && nums.length){
-      var d=decodeNums(nums);
-      if(d){
-        scanText(d);
-        if(scReport<8 && d.length<400){
-          scReport++;
-          add("注意","string.char復元",JSON.stringify(d));
-        }
-      }
-    }
-  }
-
-  var numRe=/(?:\d+\s*,\s*){20,}\d+/g;
-  var nm;
-  var numReport=0;
-  while((nm=numRe.exec(scan))!==null && stats.numArray<500){
-    stats.numArray++;
-    var parts=nm[0].split(",");
-    var nums2=[];
-    var ok2=true;
-    for(var ni=0;ni<parts.length && ni<5000;ni++){
-      var n2=Number(parts[ni].trim());
-      if(!Number.isFinite(n2)||n2<0||n2>0x10FFFF){ok2=false;break;}
-      nums2.push(n2);
-    }
-    if(ok2 && nums2.length>=20){
-      var d2=decodeNums(nums2);
-      if(d2 && printable(d2)){
-        scanText(d2);
-        if(numReport<8){
-          numReport++;
-          add("注意","数値配列復元",JSON.stringify(d2.slice(0,260)));
-        }
-      }
-    }
-  }
-  if(stats.numArray>10){
-    add("注意","数値テーブル多数","comma区切りの数値配列が "+stats.numArray+" 箇所。暗号化定数テーブル/VM opcodeの可能性。");
-  }
-
-  var strArrRe=/(?:"(?:\\.|[^"\\])*"\s*,\s*){10,}/g;
-  var sam;
-  while((sam=strArrRe.exec(scan))!==null && stats.strArray<500){
-    stats.strArray++;
-  }
-  if(stats.strArray>5){
-    add("注意","文字列テーブル","長い文字列配列が "+stats.strArray+" 箇所。難読化文字列プール可能性。");
-  }
-
-  var b64Re=/[A-Za-z0-9+\/=]{24,}/g;
-  var bm;
-  var b64Report=0;
-  while((bm=b64Re.exec(scan))!==null && stats.base64<2000){
-    stats.base64++;
-    var bd=tryB64(bm[0]);
-    if(bd){
-      scanText(bd);
-      if(b64Report<8 && bd.length<400){
-        b64Report++;
-        add("注意","Base64復元",JSON.stringify(bd.slice(0,260)));
-      }
-    }
-  }
-  if(stats.base64>10){
-    add("注意","Base64風文字列","Base64風が "+stats.base64+" 箇所。デコードしてURL/Webhookを探した。");
-  }
-
-  var hexRe=/[0-9a-fA-F]{40,}/g;
-  var hm;
-  var hexReport=0;
-  while((hm=hexRe.exec(scan))!==null && stats.hex<2000){
-    if(hm[0].length%2===0){
-      var hs="";
-      for(var hi=0;hi<hm[0].length && hi<2000;hi+=2){
-        var hc=parseInt(hm[0].slice(hi,hi+2),16);
-        if(hc>0) hs+=String.fromCharCode(hc);
-      }
-      if(printable(hs)){
-        stats.hex++;
-        scanText(hs);
-        if(hexReport<8 && hs.length<400){
-          hexReport++;
-          add("注意","16進復元",JSON.stringify(hs.slice(0,260)));
-        }
-      }
-    }
-  }
-  if(stats.hex>10){
-    add("注意","16進文字列","長い16進が "+stats.hex+" 箇所。デコードしてURL/Webhookを探した。");
-  }
-
-  var tokRe=/[A-Za-z0-9+\/=_-]{80,}/g;
-  var tm;
-  var high=0;
-  while((tm=tokRe.exec(scan))!==null && high<20){
-    var e=entropy(tm[0]);
-    if(e>4.1){
-      high++;
-      if(high<=5){
-        add("注意","高エントロピー文字列","長さ "+tm[0].length+" / エントロピー "+e.toFixed(2)+"。暗号化/難読化の可能性。");
-      }
-    }
-  }
-
-  var catRe=/\((?:"[^"]*"|'[^']*')(?:\s*\.\.\s*(?:"[^"]*"|'[^']*'))+\)/g;
-  var cm;
-  var catReport=0;
-  while((cm=catRe.exec(scan))!==null && stats.concat<500){
-    stats.concat++;
-    var catParts=cm[0].match(litRe)||[];
-    var joined="";
-    for(var ci=0;ci<catParts.length && ci<50;ci++) joined+=decodeEscapes(catParts[ci].slice(1,-1));
-    scanText(joined);
-    if(catReport<5 && joined && joined.length<400){
-      catReport++;
-      add("注意","連結文字列復元",JSON.stringify(joined));
-    }
-  }
-
-  var apis=[
-    [/discord(?:app)?\.com\/api\/webhooks/i,"危険","Discord Webhook","Discordへ送信するWebhookが含まれる。tokenが埋まってると外部に情報が飛ぶ。"],
-    [/hooks\.slack\.com|api\.telegram\.org|telegram\.org\/bot/i,"危険","外部Webhook/API","Slack/Telegram等の外部API送信可能性がある。"],
-    [/\bgame:GetService\s*\(\s*["']HttpService["']\s*\)/i,"注意","HttpService","RobloxのHTTP通信サービス。外部とデータやり取りする可能性。"],
-    [/\bHttpGet\s*\(|\bgame:HttpGet\s*\(/i,"注意","HttpGet","外部URLからコード/データを取り込む可能性。"],
-    [/\bHttpPost\s*\(|\bgame:HttpPost\s*\(/i,"注意","HttpPost","外部へデータを送信する可能性。"],
-    [/\brequest\s*\(|\bhttp_request\s*\(|\bsyn\.request\s*\(|\bHttpRequest\s*\(/i,"注意","HTTPリクエスト","ExecutorのHTTPリクエスト。外部通信に使われる。"],
-    [/wss?:\/\//i,"注意","WebSocket","リアルタイム外部通信の可能性がある。"],
-    [/\bgetfenv\s*\(|\bsetfenv\s*\(|\bgetgenv\b|\bsetgenv\b|\bgetrenv\b|\bsetrenv\b/i,"注意","環境操作","Executor環境の読み書き。設定窃取/改変の可能性。"],
-    [/\bqueue_on_teleport\b/i,"注意","テレポート再実行","移動後に自動再実行。隠し永続化に使われやすい。"],
-    [/\bwritefile\b|\breadfile\b|\bisfile\b|\blistfiles\b|\bappendfile\b|\bmakedir\b|\bmakefolder\b/i,"危険","ファイル操作","端末ファイルを読み書きする。個人情報窃取リスク。"],
-    [/\bsetclipboard\b|\bclipboard\b/i,"注意","クリップボード","クリップボード読み書きの可能性がある。"],
-    [/\bgetrawmetatable\b|\bsetreadonly\b|\bhookfunction\b|\bhookmetamethod\b|\bnamecall\b|\bfireclickdetector\b|\bfiretouchinterest\b|\bfireremoteevent\b|\bfireremote\b/i,"注意","内部API操作","Roblox内部/RemoteEventを直接操作する。"],
-    [/\bdecompile\b|\bgetscripts\b|\bgetcallingscript\b|\bgetnamecallmethod\b|\bcheckcaller\b/i,"注意","スクリプト解析","他スクリプトの解析/取得。"],
-    [/\bIdentifyExecutor\b|\bisexecutorcallable\b|\bgetcallbacks\b|\bqueueinstance\b|\bclonefunction\b|\brestorefunction\b/i,"注意","Executor検知/操作","Executor判定や関数差し替え。"],
-    [/\bVirtualUser\b|\bUserInputService\b|\bmouse\b|\bkeyboard\b|\bscreenshot\b|\bcapture\b/i,"注意","入力/画面","操作や画面情報を扱う可能性がある。"],
-    [/\bTeleportService\b|\b:Teleport\s*\(/i,"情報","テレポート","別サーバー/マップへ移動する可能性がある。"],
-    [/\bPlayers:GetPlayers\b|\bGetPlayers\b/i,"情報","プレイヤー一覧","他のプレイヤー情報を取得している。"]
-  ];
-  for(var api=0;api<apis.length;api++){
-    if(apis[api][0].test(src)) add(apis[api][1],apis[api][2],apis[api][3]);
-  }
-
-
-  var loggerScore=0;
-  var loggerHits=[];
-  function loggerHit(x){if(loggerHits.indexOf(x)<0) loggerHits.push(x);}
-  if(/discord(?:app)?\.com\/api\/webhooks/i.test(src)){loggerScore+=30; loggerHit("Discord Webhook");}
-  if(/hooks\.slack\.com|api\.telegram\.org|telegram\.org\/bot/i.test(src)){loggerScore+=25; loggerHit("Slack/Telegram API");}
-  if(/\bHttpPost\s*\(|\bPostAsync\s*\(|\brequest\s*\(|\bhttp_request\s*\(|\bsyn\.request\s*\(|\bHttpRequest\s*\(/i.test(src)){loggerScore+=18; loggerHit("HTTP POST/request");}
-  if(/\bwritefile\b|\bappendfile\b|\bmakedir\b|\bmakefolder\b/i.test(src)){loggerScore+=15; loggerHit("ファイル書き込み");}
-  if(/\bsetclipboard\b|\bclipboard\b/i.test(src)){loggerScore+=8; loggerHit("クリップボード");}
-  if(/\bVirtualUser\b|\bUserInputService\b|\bscreenshot\b|\bcapture\b/i.test(src)){loggerScore+=8; loggerHit("入力/画面キャプチャ疑い");}
-  if(/\bgame:GetService\s*\(\s*["']HttpService["']\s*\)/i.test(src) && /\bPost/i.test(src)){loggerScore+=10; loggerHit("HttpService送信");}
-  if(loggerScore>=25){add("危険","ロガー検知: あり","外部/端末へログやデータを送る可能性がある。検知: "+(loggerHits.join(", ")||"なし"));}
-  else if(loggerScore>=10){add("注意","ロガー検知: 疑い","外部通信や記録系APIの一部が見つかった。検知: "+(loggerHits.join(", ")||"なし"));}
-  else {add("情報","ロガー検知: なし","外部へ送信するログ/Webhook/ファイル書き込み等は現時点で見つからなかった。");}
-
-  var hostList=Object.keys(hosts).sort();
-  var urlList=Object.keys(urls).sort();
-  var bad=false;
-  for(var bh=0;bh<hostList.length;bh++){
-    if(/discord|telegram|slack|pastebin|hastebin|rentry|ghostbin|dpaste|ctl|gg|xyz|top|tk|ml|ga|cf|lura\.ph/i.test(hostList[bh])){bad=true;break;}
-  }
-  if(hostList.length) add(bad?"危険":"注意","外部ホスト "+hostList.length+"件",hostList.slice(0,120).join(", "));
-  if(urlList.length) add("注意","URL "+urlList.length+"件",urlList.slice(0,60).join("\n"));
-  if(stats.stringChar>3) add("注意","難読化: string.char "+stats.stringChar+"回","数値で文字を組み立てる難読化。復元した文字列も外部ホスト探索に使った。");
-  if(stats.escape>20) add("注意","難読化: エスケープ "+stats.escape+"箇所","\\x / \\u / 8進で文字を隠した。デコード済み。");
-  if(stats.concat>5) add("注意","難読化: 文字列連結 "+stats.concat+"箇所","連結された文字列を結合してURLを探索した。");
-  if(stats.entropy>4.25 && raw.length>5000) add("注意","全体が高エントロピー","平均エントロピー "+stats.entropy.toFixed(2)+"。通常の素Luaより難読化/暗号化寄り。");
-  if(stats.maxLine>200000) add("注意","超長行","最長行 "+stats.maxLine+" 文字。圧縮/難読化の可能性。");
-
-  var seen={};
-  var uniq=[];
-  for(var ui=0;ui<findings.length;ui++){
-    var key=findings[ui].level+"|"+findings[ui].title+"|"+findings[ui].detail;
-    if(!seen[key]){seen[key]=1;uniq.push(findings[ui]);}
-  }
-  findings=uniq;
-
-  var risk=0;
-  for(var fi=0;fi<findings.length;fi++){
-    risk += findings[fi].level==="危険"?10:(findings[fi].level==="注意"?3:0);
-  }
-  if(bad) risk+=15;
-  if(stats.luraph) risk+=8;
-  if(stats.entropy>4.3) risk+=8;
-  if(stats.bitOps) risk+=5;
-  if(stats.vmIndex>120) risk+=6;
-  if(stats.numArray>20) risk+=5;
-  if(stats.base64>10) risk+=5;
-  if(stats.hex>10) risk+=5;
-  if(stats.escape>20) risk+=4;
-  if(stats.oneLetter>80) risk+=4;
-  if(stats.pcall>50) risk+=3;
-  if(stats.loadstring>0) risk+=10;
-
-  if(loggerScore>=25) risk+=15;
-  else if(loggerScore>=10) risk+=5;
-  var luraphLikely=Boolean(stats.luraph || stats.bitOps || stats.vmIndex>80 || stats.entropy>4.25 || stats.numArray>20 || stats.base64>10 || stats.hex>10);
-  findings.unshift({
-    level:risk>=45?"危険":risk>=25?"注意":"情報",
-    title:"総合判定",
-    detail:"危険度 "+risk+" / 難読化/VM手がかり "+(luraphLikely?"あり":"なし")+" / 外部ホスト "+hostList.length+"件 / URL "+urlList.length+"件 / string.char "+stats.stringChar+"回 / Base64 "+stats.base64+"箇所 / 16進 "+stats.hex+"箇所 / 数値配列 "+stats.numArray+"箇所 / エントロピー "+stats.entropy.toFixed(2)
-  });
-
-  return {findings:findings,meta:{hosts:hostList,urls:urlList,truncated:truncated,risk:risk,stats:stats,luraphLikely:luraphLikely,obfLikely:luraphLikely,loggerScore:loggerScore,loggerHits:loggerHits}};
+$("fileBtn").onclick=function(){$("codeFile").click();};
+$("codeFile").onchange=function(e){readFile(e.target.files[0],$("code"),$("fileMsg"));e.target.value="";};
+window.addEventListener("dragover",function(e){e.preventDefault();});
+window.addEventListener("drop",function(e){e.preventDefault();});
+["dragenter","dragover"].forEach(function(ev){$("code").addEventListener(ev,function(e){e.preventDefault();e.stopPropagation();$("code").classList.add("editing");});});
+["dragleave","drop"].forEach(function(ev){$("code").addEventListener(ev,function(e){e.preventDefault();e.stopPropagation();$("code").classList.remove("editing");});});
+$("code").addEventListener("drop",function(e){var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)readFile(f,$("code"),$("fileMsg"));});
+async function loadInbox(){
+ if(!key)return;
+ try{var r=await fetch("/api/inbox?key="+encodeURIComponent(key));if(!r.ok)return;var d=await r.json();var m=d.messages||[];window._inbox=m;
+  if(m.length){$("inboxBox").style.display="block";$("inboxCount").textContent=m.length+"件";}
+  else{$("inboxBox").style.display="none";$("inboxList").style.display="none";}
+ }catch(e){}
 }
-
-function renderLogger(){
-  var t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
-  try { ensureLoggerUI(); } catch(e) {}
-  var box = $("loggerBox");
-  if (!box) return;
-  box.style.display = "block";
-  var close = $("loggerClose");
-  if (close) close.style.display = "inline-block";
-
-  var codeEl = $("code");
-  var code = codeEl ? String(codeEl.value || "") : "";
-  var MAX_SCAN = 3000000;
-  var scanCode = code.length > MAX_SCAN ? code.slice(0, MAX_SCAN) : code;
-
-  var health = {
-    status: "OK",
-    error: "",
-    bytes: code.length,
-    scanned: scanCode.length,
-    parseMs: 0,
-    truncated: code.length > MAX_SCAN,
-    findings: 0,
-    categories: 0,
-    analyze: typeof analyzeLua
-  };
-
-  var res = {
-    findings: [],
-    meta: {
-      hosts: [],
-      urls: [],
-      stats: {},
-      risk: 0,
-      loggerScore: 0,
-      loggerHits: [],
-      luraphLikely: false,
-      obfLikely: false,
-      truncated: health.truncated
-    }
-  };
-
-  try {
-    if (typeof analyzeLua !== "function") throw new Error("analyzeLua未定義");
-    if (!code.trim()) {
-      health.status = "入力待ち";
-    } else {
-      res = analyzeLua(code) || res;
-      health.status = "OK";
-    }
-  } catch(e) {
-    health.status = "エラー";
-    health.error = String(e && e.message || e);
-  }
-
-  var t1 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
-  health.parseMs = Math.round((t1 - t0) * 10) / 10;
-
-  var findings = [];
-  var all = res.findings || [];
-  for (var i = 0; i < all.length; i++) {
-    if (all[i] && all[i].title !== "総合判定") findings.push(all[i]);
-  }
-  health.findings = findings.length;
-
-  var meta = res.meta || {};
-  var st = meta.stats || {};
-  var hosts = meta.hosts || [];
-  var urls = meta.urls || [];
-  health.truncated = Boolean(meta.truncated || health.truncated);
-  health.scanned = Number(st.len || health.scanned || 0);
-
-  var loggerScore = Number(meta.loggerScore || 0);
-  var loggerHits = meta.loggerHits || [];
-  var loggerLabel = "該当なし";
-  if (loggerScore >= 25) loggerLabel = "該当あり";
-  else if (loggerScore >= 10) loggerLabel = "一部該当";
-
-  var obf = 0;
-  if (meta.obfLikely || meta.luraphLikely) obf += 25;
-  if ((st.entropy || 0) > 4.3) obf += 20; else if ((st.entropy || 0) > 4.1) obf += 10;
-  if ((st.stringChar || 0) > 20) obf += 15; else if ((st.stringChar || 0) > 3) obf += 8;
-  if ((st.base64 || 0) > 10) obf += 10;
-  if ((st.hex || 0) > 10) obf += 10;
-  if ((st.numArray || 0) > 20) obf += 10;
-  if (st.bitOps) obf += 5;
-  if ((st.vmIndex || 0) > 80) obf += 10;
-  if ((st.escape || 0) > 20) obf += 5;
-  if ((st.oneLetter || 0) > 80) obf += 5;
-  if (obf > 100) obf = 100;
-
-  var cats = [
-    {name:"Webhook/通知", weight:95, tests:[
-      /discord(?:app)?\.com\/api\/webhooks/i,
-      /hooks\.slack\.com/i,
-      /api\.telegram\.org/i,
-      /telegram\.org\/bot/i
-    ]},
-    {name:"動的実行", weight:92, tests:[
-      /\bloadstring\b/i,
-      /\bload\s*\(/i
-    ]},
-    {name:"外部通信", weight:90, tests:[
-      /https?:\/\//i,
-      /wss?:\/\//i,
-      /\bHttpGet\b/i,
-      /\bHttpPost\b/i,
-      /\bPostAsync\b/i,
-      /\brequest\s*\(/i,
-      /\bsyn\.request\b/i,
-      /\bhttp_request\b/i,
-      /HttpService/i
-    ]},
-    {name:"端末/ファイル", weight:88, tests:[
-      /\bwritefile\b/i,
-      /\breadfile\b/i,
-      /\bappendfile\b/i,
-      /\bmakedir\b/i,
-      /\bmakefolder\b/i,
-      /\blistfiles\b/i
-    ]},
-    {name:"クリップボード", weight:70, tests:[
-      /\bsetclipboard\b/i,
-      /\bclipboard\b/i
-    ]},
-    {name:"入力/画面", weight:65, tests:[
-      /\bVirtualUser\b/i,
-      /\bUserInputService\b/i,
-      /\bscreenshot\b/i,
-      /\bcapture\b/i
-    ]},
-    {name:"Roblox内部API", weight:60, tests:[
-      /\bgetrawmetatable\b/i,
-      /\bsetreadonly\b/i,
-      /\bhookfunction\b/i,
-      /\bhookmetamethod\b/i,
-      /\bnamecall\b/i,
-      /\bfireclickdetector\b/i,
-      /\bfiretouchinterest\b/i,
-      /\bfireremoteevent\b/i,
-      /\bfireremote\b/i,
-      /\bdecompile\b/i,
-      /\bgetscripts\b/i,
-      /\bgetcallingscript\b/i,
-      /\bcheckcaller\b/i
-    ]},
-    {name:"Executor環境", weight:58, tests:[
-      /\bgetgenv\b/i,
-      /\bsetgenv\b/i,
-      /\bgetrenv\b/i,
-      /\bsetrenv\b/i,
-      /\bgetfenv\b/i,
-      /\bsetfenv\b/i,
-      /\bqueue_on_teleport\b/i,
-      /\bIdentifyExecutor\b/i,
-      /\bisexecutorcallable\b/i,
-      /\bclonefunction\b/i,
-      /\brestorefunction\b/i
-    ]},
-    {name:"難読化/VM", weight:55, tests:[
-      /luraph|lph|lura\.ph|obfuscator|protocode|virtual machine|bytecode|encrypted|decrypt|vm_|_lph|LPH_/i,
-      /\b(bit32|bit|bxor|band|bor|bnot|lshift|rshift|arshift)\b/i
-    ]},
-    {name:"URL/ホスト", weight:50, tests:[]}
-  ];
-
-  function tc(re) {
-    try { return re.test(scanCode); } catch(e) { return false; }
-  }
-
-  function fm(f, name) {
-    var s = String((f && f.title || "") + " " + (f && f.detail || "")).toLowerCase();
-    if (name === "Webhook/通知") return /webhook|discord|slack|telegram/.test(s);
-    if (name === "動的実行") return /loadstring|動的コード実行|load/.test(s);
-    if (name === "外部通信") return /http|request|websocket|外部通信|url|ホスト|https/.test(s);
-    if (name === "端末/ファイル") return /ファイル|writefile|readfile|端末/.test(s);
-    if (name === "クリップボード") return /クリップボード|clipboard/.test(s);
-    if (name === "入力/画面") return /入力|画面|screenshot|capture|userinputservice|virtualuser/.test(s);
-    if (name === "Roblox内部API") return /roblox内部|namecall|remoteevent|clickdetector|decompile|getscripts|metatable|hook/.test(s);
-    if (name === "Executor環境") return /executor|getgenv|setgenv|renv|fenv|teleport再実行|queue_on_teleport/.test(s);
-    if (name === "難読化/VM") return /難読化|vm|luraph|lph|base64|hex|string\.char|エントロピー|エスケープ|連結|数値配列/.test(s);
-    if (name === "URL/ホスト") return /外部ホスト|url|ホスト/.test(s);
-    return false;
-  }
-
-  var rows = [];
-  for (var ci = 0; ci < cats.length; ci++) {
-    var c = cats[ci];
-    var codeHits = 0;
-    for (var ti = 0; ti < c.tests.length; ti++) {
-      if (tc(c.tests[ti])) codeHits++;
-    }
-
-    var fHits = 0;
-    var samples = [];
-    for (var fi = 0; fi < findings.length; fi++) {
-      if (fm(findings[fi], c.name)) {
-        fHits++;
-        if (samples.length < 2) {
-          samples.push(String(findings[fi].title || "") + " " + String(findings[fi].detail || "").slice(0, 80));
-        }
-      }
-    }
-
-    var extra = 0;
-    if (c.name === "URL/ホスト") extra = hosts.length + urls.length;
-    if (c.name === "Webhook/通知" && loggerHits.length) extra += loggerHits.length;
-
-    var count = Math.max(codeHits, fHits) + extra;
-    if (count > 0) {
-      if (c.name === "URL/ホスト" && hosts.length) samples.push("host: " + hosts.slice(0, 3).join(", "));
-      if (c.name === "URL/ホスト" && urls.length) samples.push("url: " + urls.slice(0, 2).join(", "));
-      if (c.name === "Webhook/通知" && loggerHits.length) samples.push(loggerHits.slice(0, 3).join(", "));
-      rows.push({name:c.name, count:count, weight:c.weight, samples:samples});
-    }
-  }
-
-  rows.sort(function(a, b) {
-    return b.weight - a.weight || b.count - a.count;
-  });
-  health.categories = rows.length;
-
-  var catMap = {};
-  for (var ri = 0; ri < rows.length; ri++) catMap[rows[ri].name] = rows[ri].count;
-
-  var statusClass = "log-neutral";
-  if (health.status === "エラー") statusClass = "log-error";
-  else if (health.status === "入力待ち") statusClass = "log-neutral";
-  else if (rows.length) statusClass = "log-warn";
-  else statusClass = "log-ok";
-
-  var statusTitle = "ロガー: 動作OK";
-  if (health.status === "エラー") statusTitle = "ロガー: 動作エラー";
-  else if (health.status === "入力待ち") statusTitle = "ロガー: 入力待ち";
-  else if (rows.length) statusTitle = "ロガー: 動作OK / 検知あり";
-  else statusTitle = "ロガー: 動作OK / 検知なし";
-
-  var topLine = "";
-  if (health.status === "エラー") topLine = health.error;
-  else if (rows.length) topLine = rows[0].name + " " + rows[0].count + "件";
-  else topLine = "検知項目なし";
-
-  var full = "【ロガー健康】\n";
-  full += "状態: " + health.status + "\n";
-  full += "analyzeLua: " + health.analyze + "\n";
-  full += "解析ms: " + health.parseMs + "\n";
-  full += "bytes: " + health.bytes + " / scanned: " + health.scanned + " / truncated: " + (health.truncated ? "yes" : "no") + "\n";
-  full += "検知: " + findings.length + "件 / カテゴリ: " + rows.length + "\n\n";
-
-  full += "【ロガー検知】\n";
-  full += loggerLabel + " / score " + loggerScore + "\n";
-  full += (loggerHits.length ? loggerHits.join(", ") : "なし") + "\n\n";
-
-  full += "【重要カテゴリ】\n";
-  for (i = 0; i < rows.length; i++) {
-    full += rows[i].name + ": " + rows[i].count + "件\n";
-    full += "  " + (rows[i].samples.length ? rows[i].samples.join(" / ") : "-") + "\n";
-  }
-  full += "\n";
-
-  full += "【外部ホスト】\n" + (hosts.length ? hosts.join("\n") : "なし") + "\n\n";
-  full += "【URL】\n" + (urls.length ? urls.join("\n") : "なし") + "\n\n";
-
-  full += "【検知項目】\n";
-  for (i = 0; i < findings.length; i++) {
-    full += "[" + String(findings[i].level || "") + "] " + String(findings[i].title || "") + "\n";
-    full += "  " + String(findings[i].detail || "") + "\n\n";
-  }
-
-  full += "【統計】\n";
-  full += "size: " + (st.len || 0) + " bytes\n";
-  full += "lines: " + (st.lines || 0) + "\n";
-  full += "maxLine: " + (st.maxLine || 0) + "\n";
-  full += "entropy: " + (st.entropy || 0).toFixed(2) + "\n";
-  full += "printable: " + ((st.printable || 0) * 100).toFixed(1) + "%\n";
-  full += "string.char: " + (st.stringChar || 0) + "\n";
-  full += "Base64: " + (st.base64 || 0) + "\n";
-  full += "hex: " + (st.hex || 0) + "\n";
-  full += "numeric arrays: " + (st.numArray || 0) + "\n";
-  full += "string arrays: " + (st.strArray || 0) + "\n";
-  full += "escape: " + (st.escape || 0) + "\n";
-  full += "concat: " + (st.concat || 0) + "\n";
-  full += "bit ops: " + (st.bitOps ? "あり" : "なし") + "\n";
-  full += "VM index: " + (st.vmIndex || 0) + "\n";
-  full += "one-letter locals: " + (st.oneLetter || 0) + "\n";
-  full += "pcall: " + (st.pcall || 0) + "\n";
-  full += "loadstring: " + (st.loadstring || 0) + "\n";
-
-  var html = "";
-  html += '<div class="log-status ' + statusClass + '">';
-  html += '<div class="log-verdict">' + esc(statusTitle) + '</div>';
-  html += '<div class="log-reason">最重要: ' + esc(topLine) + ' / 合否判定なし・検知事実のみ / 解析 ' + esc(String(health.parseMs)) + 'ms</div>';
-  html += '<div class="log-reason">Lua ' + esc(String(health.bytes)) + 'B / 走査 ' + esc(String(health.scanned)) + 'B / 検知 ' + esc(String(health.findings)) + '件 / カテゴリ ' + esc(String(health.categories)) + ' / ロガー ' + esc(loggerLabel) + '</div>';
-  html += '<div class="row" style="margin-top:8px"><button id="loggerCopyBtn" class="gh sm">レポートコピー</button></div>';
-  html += '</div>';
-
-  function card(k, v, sub) {
-    html += '<div class="log-card"><div class="log-k">' + esc(k) + '</div><div class="log-v">' + esc(v) + '</div>';
-    if (sub) html += '<div class="log-sub2">' + esc(sub) + '</div>';
-    html += '</div>';
-  }
-
-  html += '<div class="log-grid">';
-  card("状態", health.status, health.analyze === "function" ? "analyzeLua OK" : "analyzeLua NG");
-  card("解析", health.parseMs + "ms", health.truncated ? "先頭3MB走査" : "全走査");
-  card("検知", findings.length + "件", rows.length + "カテゴリ");
-  card("外部ホスト", hosts.length + "", urls.length ? urls.length + " URL" : "URLなし");
-  card("ロガー", loggerLabel, loggerHits.length ? loggerHits.slice(0, 2).join(", ") : "score " + loggerScore);
-  card("難読化", obf + "/100", (meta.obfLikely || meta.luraphLikely) ? "手がかりあり" : "手がかりなし");
-  card("外部通信", (catMap["外部通信"] || 0) + "", (catMap["Webhook/通知"] || 0) ? "Webhook " + catMap["Webhook/通知"] + "件" : "通知系なし");
-  card("動的実行", (st.loadstring || 0) + "箇所", (st.loadstring || 0) > 0 ? "loadstring/load" : "なし");
-  card("端末操作", (catMap["端末/ファイル"] || 0) + "", (catMap["クリップボード"] || 0) ? "CLIP " + catMap["クリップボード"] + "件" : "ファイル書き込みなし");
-  html += '</div>';
-
-  html += '<div class="log-section-title">重要カテゴリ（検知密度順）</div>';
-  if (rows.length) {
-    html += '<div class="log-cats">';
-    var lim = Math.min(8, rows.length);
-    for (i = 0; i < lim; i++) {
-      var r = rows[i];
-      html += '<div class="log-cat"><div class="log-cat-head"><span>' + esc(r.name) + '</span><b>' + esc(String(r.count)) + '件</b></div>';
-      if (r.samples.length) {
-        html += '<div class="log-cat-sample">' + esc(r.samples.join(" / ").slice(0, 220)) + '</div>';
-      }
-      html += '</div>';
-    }
-    html += '</div>';
-  } else {
-    html += '<div class="log-more">検知カテゴリはありません。ロガー自体は動作しています。</div>';
-  }
-
-  if (hosts.length) {
-    html += '<div class="log-section-title">外部ホスト</div>';
-    html += '<div class="log-hosts">' + esc(hosts.slice(0, 12).join(", ")) + (hosts.length > 12 ? ' ほか' + String(hosts.length - 12) + '件' : '') + '</div>';
-  }
-
-  if (urls.length) {
-    html += '<div class="log-section-title">URL</div>';
-    html += '<div class="log-hosts">' + esc(urls.slice(0, 8).join("\n")) + (urls.length > 8 ? '<br>ほか' + String(urls.length - 8) + '件' : '') + '</div>';
-  }
-
-  box.innerHTML = html;
-
-  var det = document.createElement("div");
-  det.className = "log-details";
-  var pre = document.createElement("pre");
-  pre.className = "snip";
-  pre.textContent = full;
-  det.appendChild(pre);
-
-  var toggle = document.createElement("button");
-  toggle.className = "gh sm";
-  toggle.textContent = "詳細を開く";
-  toggle.onclick = function() {
-    if (det.style.display === "block") {
-      det.style.display = "none";
-      toggle.textContent = "詳細を開く";
-    } else {
-      det.style.display = "block";
-      toggle.textContent = "詳細を閉じる";
-    }
-  };
-
-  box.appendChild(toggle);
-  box.appendChild(det);
-
-  var copyBtn = $("loggerCopyBtn");
-  if (copyBtn && typeof cp === "function") {
-    copyBtn.onclick = function() {
-      cp(full, copyBtn, "レポートコピー");
-    };
-  }
+function renderInbox(){
+ var m=window._inbox||[];var box=$("inboxList");box.style.display="block";box.innerHTML="";
+ if(!m.length){box.textContent="なし";return;}
+ for(var i=m.length-1;i>=0;i--){(function(msg){var div=document.createElement("div");div.className="inboxmsg";div.innerHTML=esc(msg.text)+'<div class="sub">'+new Date(msg.ts*1000).toLocaleString("ja-JP")+'</div>';var del=document.createElement("button");del.className="gh sm dl";del.textContent="消す";del.onclick=async function(){try{await fetch("/api/inbox/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,mid:msg.mid})});loadInbox();renderInbox();}catch(e){}};div.append(del);box.append(div);})(m[i]);}
 }
-
-function cleanupDupIds(){
-  var ids=["loggerBtn","loggerClose","loggerBox"];
-  for(var i=0;i<ids.length;i++){
-    var els=document.querySelectorAll('[id="'+ids[i]+'"]');
-    for(var j=1;j<els.length;j++){
-      if(els[j] && els[j].parentNode) els[j].parentNode.removeChild(els[j]);
-    }
-  }
-}
-
-function ensureLoggerUI(){
-  cleanupDupIds();
-  var send=$("send");
-  var box=$("loggerBox");
-  if(box && box.tagName && box.tagName.toLowerCase()==="pre"){
-    var nb=document.createElement("div");
-    nb.id="loggerBox";
-    nb.className="snip";
-    nb.style.display="none";
-    nb.style.minHeight="180px";
-    nb.style.maxHeight="420px";
-    nb.style.overflow="auto";
-    if(box.parentNode) box.parentNode.replaceChild(nb,box);
-    box=nb;
-  }
-  if(!box){
-    box=document.createElement("div");
-    box.id="loggerBox";
-    box.className="snip";
-    box.style.display="none";
-    box.style.minHeight="180px";
-    box.style.maxHeight="420px";
-    box.style.overflow="auto";
-    if(send && send.parentNode && send.parentNode.parentNode){
-      send.parentNode.parentNode.insertBefore(box,send.parentNode.nextSibling);
-    } else if(document.body){
-      document.body.appendChild(box);
-    }
-  }
-  var btn=$("loggerBtn");
-  if(!btn && send){
-    btn=document.createElement("button");
-    btn.id="loggerBtn";
-    btn.className="gh";
-    btn.textContent="ロガー確認";
-    send.parentNode.insertBefore(btn,send.nextSibling);
-  }
-  var close=$("loggerClose");
-  if(!close && btn){
-    close=document.createElement("button");
-    close.id="loggerClose";
-    close.className="gh sm";
-    close.textContent="閉じる";
-    close.style.display="none";
-    btn.parentNode.insertBefore(close,btn.nextSibling);
-  }
-  if(btn) btn.onclick=renderLogger;
-  if(close) close.onclick=function(){
-    var b=$("loggerBox");
-    if(b) b.style.display="none";
-    close.style.display="none";
-  };
-}
-
-ensureLoggerUI();
-
-
-
-async function claimOwner(){
-  const inp=$("ownerKey2"),msg=$("ownerMsg2");
-  const code=inp.value.trim();
-  if(!code){msg.className="msg err";msg.textContent="管理コードを入れろ";return}
-  msg.className="msg";msg.textContent="確認中";
-  try{
-    const r=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,admin:code})});
-    const d=await r.json();
-    if(!r.ok){msg.className="msg err";msg.textContent=d.err||"失敗";return}
-    localStorage.setItem("nuke_admin",code);
-    inp.value="";msg.className="msg ok";msg.textContent="オーナーになった";
-    dash();
-  }catch(e){msg.className="msg err";msg.textContent="通信失敗"}
-}
-$("ownerClaim2").onclick=claimOwner;
+$("inboxToggle").onclick=function(){if($("inboxList").style.display==="block"){$("inboxList").style.display="none";}else{renderInbox();}};
+$("ownerClaim2").onclick=async function(){
+ var code=$("ownerKey2").value.trim();var msg=$("ownerMsg2");
+ if(!code){setMsg(msg,"管理コードを入れろ","err");return;}
+ setMsg(msg,"確認中…");
+ try{var r=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,admin:code})});var d=await r.json();
+  if(!r.ok){setMsg(msg,d.err||"失敗","err");return;}
+  localStorage.setItem("nuke_admin",code);$("ownerKey2").value="";setMsg(msg,"オーナーになった","ok");toast("オーナーになった","ok");dash();
+ }catch(e){setMsg(msg,"通信失敗","err");}
+};
 async function adminGet(act){
-  const out=$("adminOut");out.textContent="読込中";
-  for(let i=0;i<2;i++){
-    try{
-      const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act="+act);
-      const txt=await r.text();
-      let d;try{d=JSON.parse(txt)}catch(e){out.textContent="HTTP "+r.status+": "+txt.slice(0,200);return}
-      out.textContent=JSON.stringify(d,null,1);return;
-    }catch(e){if(i===1)out.textContent="通信失敗";}
-  }
+ var out=$("adminOut");out.textContent="読込中";
+ try{var r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act="+act);var txt=await r.text();var d;try{d=JSON.parse(txt);}catch(e){out.textContent="HTTP "+r.status+": "+txt.slice(0,200);return;}out.textContent=JSON.stringify(d,null,1);}catch(e){out.textContent="通信失敗";}
 }
 async function adminPost(act,extra){
-  const out=$("adminOut");out.textContent="実行中";
-  try{const r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))});const d=await r.json();out.textContent=JSON.stringify(d,null,1);}catch(e){out.textContent="通信失敗"}
+ var out=$("adminOut");out.textContent="実行中";
+ try{var r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))});var d=await r.json();out.textContent=JSON.stringify(d,null,1);}catch(e){out.textContent="通信失敗";}
 }
-$("ajRejects").onclick=()=>adminGet("rejects");
-$("ajBlocks").onclick=()=>adminGet("pubblock");
-$("ajClear").onclick=()=>{if(confirm("全公開停止を解除?"))adminPost("clearpub")};
-$("ajPersist").onclick=()=>adminGet("persist");
-$("ajUnban").onclick=()=>{const id=parseInt($("unbanId").value,10);if(!id)return;adminPost("untimeout",{id:id})};
-function renderAdminMsgs(list){
-  var box=$("admMsgList");
-  box.style.display="block";
-  box.innerHTML="";
-  if(!list.length){ box.textContent="なし"; return }
-  for(var i=list.length-1;i>=0;i--){
-    var m=list[i];
-    var row=document.createElement("div"); row.className="adminmsg";
-    var txt=document.createElement("div"); txt.style.flex="1";
-    txt.innerHTML=esc(m.text)+' <div class="sub">'+new Date(m.ts*1000).toLocaleString("ja-JP")+' / '+esc(m.mid)+'</div>';
-    var del=document.createElement("button"); del.className="gh sm dl"; del.textContent="削除";
-    del.onclick=(function(mid){var pid=admSel?admSel.id:0;return function(){admAct("delmsg",{id:pid,mid:mid}).then(loadAdminMsgs);};})(m.mid);
-    row.append(txt,del); box.append(row);
-  }
-}
-async function loadAdminMsgs(){
-  if(!admSel)return;
-  var box=$("admMsgList");
-  box.style.display="block"; box.textContent="読込中";
-  try{
-    const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=msgs&id="+admSel.id);
-    const d=await r.json();
-    if(!r.ok){box.textContent=d.err||"失敗";return}
-    renderAdminMsgs(d.messages||[]);
-  }catch(e){box.textContent="通信失敗"}
-}
-$("admSendMsg").onclick=()=>{
-  if(!admSel)return;
-  var text=$("admText").value.trim();
-  if(!text)return;
-  admAct("sendmsg",{id:admSel.id,text:text}).then(()=>{$("admText").value="";loadAdminMsgs();});
+$("ajRejects").onclick=function(){adminGet("rejects");};
+$("ajBlocks").onclick=function(){adminGet("pubblock");};
+$("ajClear").onclick=function(){if(confirm("全公開停止を解除?"))adminPost("clearpub");};
+$("ajPersist").onclick=function(){adminGet("persist");};
+$("ajUnban").onclick=function(){var id=parseInt($("unbanId").value,10);if(!id)return;adminPost("untimeout",{id:id});};
+function enterEdit(e){editingId=e.id;$("code").value=e.code;$("svName").value=e.name;$("code").classList.add("editing");$("doneEdit").style.display="inline-block";$("editCancel").style.display="inline-block";setMsg($("svMsg"),"編集中: "+e.name);$("code").scrollIntoView({behavior:"smooth",block:"center"});}
+function exitEdit(){editingId=null;$("code").classList.remove("editing");$("doneEdit").style.display="none";$("editCancel").style.display="none";$("svMsg").textContent="";}
+$("editCancel").onclick=function(){exitEdit();setMsg($("svMsg"),"編集を中止した");};
+$("doneEdit").onclick=async function(){
+ if(!editingId)return;var name=$("svName").value.trim(),code=$("code").value;
+ if(!code.trim()){setMsg($("svMsg"),"Luaが空","err");return;}
+ if(code.length>MAX_SAVE){setMsg($("svMsg"),"セーブは3MBまで","err");return;}
+ try{var r=await fetch("/api/saved/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,id:editingId,name:name,code:code})});var d=await r.json();
+  if(!r.ok){setMsg($("svMsg"),d.err||"失敗","err");return;}
+  exitEdit();setMsg($("svMsg"),"保存した","ok");toast("保存した","ok");loadSaves();
+ }catch(e){setMsg($("svMsg"),"通信失敗","err");}
 };
-$("admLoadMsgs").onclick=loadAdminMsgs;
-$("admClearMsgs").onclick=()=>{if(admSel&&confirm("全テキスト消去?"))admAct("clearmsgs",{id:admSel.id}).then(()=>{$("admMsgList").style.display="none";});};
-$("admLoadSaves").onclick=async()=>{
-  if(!admSel)return;
-  var box=$("admSaves");
-  box.style.display="block"; box.textContent="読込中";
-  try{
-    const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=saves&id="+admSel.id);
-    const d=await r.json();
-    if(!r.ok){box.textContent=d.err||"失敗";return}
-    var s=d.saves||[];
-    if(!s.length){box.textContent="保存なし";return}
-    box.textContent=s.map(function(x){return x.name+" / "+(x.code.length/1024).toFixed(1)+"KB\n"+x.code.slice(0,3000);}).join("\n\n---\n\n");
-  }catch(e){box.textContent="通信失敗"}
-};
-$("admLoadInfo").onclick=loadPlayers;
-
-async function loadPlayers(){
-  const box=$("admList");box.innerHTML='<div class="empty">読込中</div>';
-  try{
-    const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=players");const d=await r.json();
-    if(!r.ok){box.innerHTML='<div class="empty err">'+esc(d.err||"失敗")+'</div>';return}
-    admPlayers=d.players||[];admIpBans=d.ipbans||{};renderPlayers();
-  }catch(e){box.innerHTML='<div class="empty err">通信失敗</div>'}
-}
-function renderPlayers(){
-  const box=$("admList");box.innerHTML="";
-  if(!admPlayers.length){box.innerHTML='<div class="empty">無し</div>';return}
-  const now=Date.now()/1000;
-  for(const p of admPlayers){
-    const el=document.createElement("div");el.className="sc";el.style.cursor="pointer";
-    const icon=p.device==="Mobile"?"[Mobile]":(p.device==="Tablet"?"[Tablet]":(p.device==="Executor"?"[Exec]":"[PC]"));
-    const t=document.createElement("div");t.className="sct";t.textContent=icon+" "+p.display+" (@"+p.name+")";
-    const g=p.geo||{};
-    const tags=[p.model||p.os||p.device,p.executor||"",g.city||g.country||"",p.place?("Place:"+p.place):"",p.character?("Char:"+p.character):"",p.online?"オンライン":"オフ",p.msgs?(p.msgs+"msg"):"",p.saves?(p.saves+"save"):"",p.pub>now?"停止中":"",(p.ip&&admIpBans[p.ip]>now)?"IPban":""].filter(Boolean).join(" / ");
-    const m=document.createElement("div");m.className="scm";m.textContent=tags;
-    el.append(t,m);el.onclick=()=>selectPlayer(p);box.append(el);
-  }
-}
-function selectPlayer(p){
-  admSel=p;
-  $("admDetail").style.display="block";
-  $("admName").textContent=p.display+" (@"+p.name+") ID:"+p.id;
-  const g=p.geo||{};
-  const lines=[
-    "端末: "+(p.device||"?")+" / "+(p.model||p.os||"?"),
-    "OS: "+(p.os||"?")+" / ブラウザ: "+(p.browser||"?"),
-    "Executor: "+(p.executor||"?"),
-    "場所: "+[g.city,g.regionName,g.country].filter(Boolean).join(", ")+" / ISP: "+(g.isp||"?"),
-    "IP: "+(p.ip||"?"),
-    "Place: "+(p.place||"?")+" / Job: "+(p.job||"?")+" / GameId: "+(p.gameid||"?"),
-    "Locale: "+(p.locale||"?")+" / Character: "+(p.character||"?"),
-    "Viewport: "+(p.viewport||"?")+" / Touch: "+String(p.touch||"?")+" / Keyboard: "+String(p.keyboard||"?"),
-    "最終通信: "+(p.t?new Date(p.t*1000).toLocaleString("ja-JP"):"?"),
-    "最終情報: "+(p.info_t?new Date(p.info_t*1000).toLocaleString("ja-JP"):"?"),
-    "投稿: "+p.posts+" / 保存: "+p.saves+" / メッセージ: "+p.msgs,
-    "公開停止: "+(p.pub>Date.now()/1000?new Date(p.pub*1000).toLocaleString("ja-JP"):"無し")
-  ];
-  $("admInfo").innerHTML=lines.map(x=>"<div>"+esc(x)+"</div>").join("");
-  $("admActMsg").textContent="";
-  $("admMsgList").style.display="none";
-  $("admSaves").style.display="none";
-  $("admDetail").scrollIntoView({behavior:"smooth",block:"center"});
-}
-async function admAct(act,extra){
-  var msg=$("admActMsg");
-  if(msg){msg.className="msg";msg.textContent="実行中";}
-  try{
-    var r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))});
-    var d=await r.json();
-    if(!r.ok){if(msg){msg.className="msg err";msg.textContent=d.err||"失敗";}return false;}
-    if(msg){msg.className="msg ok";msg.textContent="完了";}
-    if(typeof loadPlayers==="function") loadPlayers();
-    return true;
-  }catch(e){if(msg){msg.className="msg err";msg.textContent="通信失敗";}return false;}
-}
-$("admRefresh").onclick=loadPlayers;
-$("admIpban").onclick=()=>{const ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("ipban",{ip:ip,hours:+$("admHours").value})};
-$("admTimeout").onclick=()=>{if(admSel)admAct("timeout",{id:admSel.id,hours:+$("admHours").value})};
-$("admUntimeout").onclick=()=>{if(admSel)admAct("untimeout",{id:admSel.id})};
-$("admUnip").onclick=()=>{const ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("unbanip",{ip:ip})};
-$("admClearIp").onclick=()=>{if(confirm("IP banを全解除?"))admAct("clearip")};
-$("admRevoke").onclick=()=>{if(admSel&&confirm("キーを失効させる?"))admAct("revoke",{id:admSel.id})};
-$("admDelposts").onclick=()=>{if(admSel&&confirm("この人の投稿を全削除?"))admAct("delposts",{id:admSel.id})};
-function enterEdit(e){
-  editingId=e.id;
-  $("code").value=e.code;
-  $("svName").value=e.name;
-  $("code").classList.add("editing");
-  $("doneEdit").style.display="inline-block";
-  $("editCancel").style.display="inline-block";
-  $("svMsg").className="msg";$("svMsg").textContent="編集中: "+e.name;
-  $("code").scrollIntoView({behavior:"smooth",block:"center"});
-}
-function exitEdit(){
-  editingId=null;
-  $("code").classList.remove("editing");
-  $("doneEdit").style.display="none";
-  $("editCancel").style.display="none";
-  $("svMsg").textContent="";
-}
-$("editCancel").onclick=()=>{exitEdit();$("svMsg").className="msg";$("svMsg").textContent="編集を中止した"};
-$("doneEdit").onclick=async()=>{
-  if(!editingId)return;
-  const name=$("svName").value.trim(),code=$("code").value;
-  if(!code.trim()){$("svMsg").className="msg err";$("svMsg").textContent="Luaが空";return}
-  if(code.length>3145728){$("svMsg").className="msg err";$("svMsg").textContent="セーブ編集は3MBまで";return}
-  try{
-    const r=await fetch("/api/saved/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,id:editingId,name:name,code:code})});
-    const d=await r.json();
-    if(!r.ok){$("svMsg").className="msg err";$("svMsg").textContent=d.err||"失敗";return}
-    exitEdit();$("svMsg").className="msg ok";$("svMsg").textContent="保存した";
-    loadSaves();
-  }catch(e){$("svMsg").className="msg err";$("svMsg").textContent="通信失敗"}
-};
-$("svSave").onclick=async()=>{
-  const name=$("svName").value.trim(),code=$("code").value;
-  if(!name){$("svMsg").className="msg err";$("svMsg").textContent="セーブ名を入れろ";return}
-  if(!code.trim()){$("svMsg").className="msg err";$("svMsg").textContent="Luaが空";return}
-  if(code.length>3145728){$("svMsg").className="msg err";$("svMsg").textContent="セーブは3MBまで（30MBは実行専用）";return}
-  try{
-    const r=await fetch("/api/saved",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,name:name,code:code})});
-    const d=await r.json();
-    if(!r.ok){$("svMsg").className="msg err";$("svMsg").textContent=d.err||"失敗";return}
-    $("svMsg").className="msg ok";$("svMsg").textContent="セーブした";
-    $("svName").value="";
-    loadSaves();
-  }catch(e){$("svMsg").className="msg err";$("svMsg").textContent="通信失敗"}
+$("svSave").onclick=async function(){
+ var name=$("svName").value.trim(),code=$("code").value;
+ if(!name){setMsg($("svMsg"),"セーブ名を入れろ","err");return;}
+ if(!code.trim()){setMsg($("svMsg"),"Luaが空","err");return;}
+ if(code.length>MAX_SAVE){setMsg($("svMsg"),"セーブは3MBまで（30MBは実行専用）","err");return;}
+ try{var r=await fetch("/api/saved",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,name:name,code:code})});var d=await r.json();
+  if(!r.ok){setMsg($("svMsg"),d.err||"失敗","err");return;}
+  setMsg($("svMsg"),"セーブした","ok");$("svName").value="";toast("セーブした","ok");loadSaves();
+ }catch(e){setMsg($("svMsg"),"通信失敗","err");}
 };
 async function runSaved(e,btn,st){
-  if(!key){st.className="scs err";st.textContent="先にリンクしろ";return}
-  btn.disabled=true;st.className="scs";st.textContent="送信中";
-  try{
-    const r=await fetch("/api/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,code:e.code})});
-    const d=await r.json();
-    if(!r.ok){st.className="scs err";st.textContent=d.err||"失敗"}
-    else{st.textContent="送信した";await waitResult(d.t,st)}
-  }catch(err){st.className="scs err";st.textContent="通信失敗"}
-  btn.disabled=false;
+ if(!key){st.className="scs err";st.textContent="先にリンクしろ";return;}
+ btn.disabled=true;st.className="scs";st.textContent="送信中";
+ try{var r;
+  if(e.code.length>1000000){r=await fetch("/api/sendraw?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:e.code});}
+  else{r=await fetch("/api/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,code:e.code})});}
+  var d=await r.json();
+  if(!r.ok){st.className="scs err";st.textContent=d.err||"失敗";}else{st.textContent="送信した";await waitResult(d.t,st);}
+ }catch(err){st.className="scs err";st.textContent="通信失敗";}
+ btn.disabled=false;
 }
 async function loadSaves(){
-  if(!key)return;
-  try{
-    const r=await fetch("/api/saved?key="+encodeURIComponent(key));
-    if(!r.ok)return;
-    const d=await r.json();saves=d.saves||[];renderSaves();
-  }catch(e){}
+ if(!key)return;
+ try{var r=await fetch("/api/saved?key="+encodeURIComponent(key));if(!r.ok)return;var d=await r.json();saves=d.saves||[];renderSaves();}catch(e){}
 }
 function renderSaves(){
-  const box=$("svList");box.innerHTML="";
-  if(!saves.length){box.innerHTML='<div class="empty">まだ無い</div>';return}
-  for(const e of saves){
-    const el=document.createElement("div");el.className="sc";
-    const t=document.createElement("div");t.className="sct";t.textContent=e.name;
-    const m=document.createElement("div");m.className="scm";m.textContent=(e.code.length/1024).toFixed(1)+"KB";
-    const row=document.createElement("div");row.className="scr";
-    const ex=document.createElement("button");ex.className="sm";ex.textContent="実行";
-    const sst=document.createElement("span");sst.className="scs";
-    ex.onclick=()=>runSaved(e,ex,sst);
-    const ed=document.createElement("button");ed.className="gh sm";ed.textContent="編集";
-    ed.onclick=()=>enterEdit(e);
-    const dl=document.createElement("button");dl.className="gh sm dl";dl.textContent="削除";
-    dl.onclick=async()=>{
-      if(!confirm("削除する?"))return;
-      try{
-        const r=await fetch("/api/saved/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,id:e.id})});
-        if(r.ok){if(editingId===e.id)exitEdit();loadSaves()}
-      }catch(err){}
-    };
-    row.append(ex,ed,dl,sst);el.append(t,m,row);box.append(el);
-  }
+ var box=$("svList");box.innerHTML="";
+ if(!saves.length){box.innerHTML='<div class="empty">まだ無い</div>';return;}
+ saves.forEach(function(e){
+  var el=document.createElement("div");el.className="sc";
+  var t=document.createElement("div");t.className="sct";t.textContent=e.name;
+  var m=document.createElement("div");m.className="scm";m.textContent=(e.code.length/1024).toFixed(1)+"KB";
+  var row=document.createElement("div");row.className="scr";
+  var ex=document.createElement("button");ex.className="sm";ex.textContent="実行";
+  var sst=document.createElement("span");sst.className="scs";
+  ex.onclick=function(){runSaved(e,ex,sst);};
+  var ed=document.createElement("button");ed.className="gh sm";ed.textContent="編集";ed.onclick=function(){enterEdit(e);};
+  var dl=document.createElement("button");dl.className="gh sm dl";dl.textContent="削除";
+  dl.onclick=async function(){if(!confirm("削除する?"))return;try{var r=await fetch("/api/saved/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,id:e.id})});if(r.ok){if(editingId===e.id)exitEdit();toast("削除した","ok");loadSaves();}}catch(err){}};
+  row.append(ex,ed,dl,sst);el.append(t,m,row);box.append(el);
+ });
 }
 $("pname").value=pubname();
-$("pname").oninput=()=>{localStorage.setItem("nuke_pubname",$("pname").value.trim());renderSide()};
-function startOwnerEdit(s){ownerEditSid=s.sid;$("ptitle").value=s.title;$("pname").value=s.author;getCode(s.sid).then(c=>{if(c!=null)$("pcode").value=c;});$("ownerSave").style.display="inline-block";$("pst").className="msg";$("pst").textContent="オーナー編集中: "+s.title;}
-$("ownerSave").onclick=async()=>{
-  if(!ownerEditSid)return;
-  const pst=$("pst");pst.className="msg";pst.textContent="保存中";
-  try{
-    const r=await fetch("/api/edit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,sid:ownerEditSid,title:$("ptitle").value.trim(),author:$("pname").value.trim(),code:$("pcode").value})});
-    const d=await r.json();
-    if(!r.ok){pst.className="msg err";pst.textContent=d.err||"失敗";return}
-    pst.className="msg ok";pst.textContent="保存した";
-    ownerEditSid=null;$("ownerSave").style.display="none";
-    $("ptitle").value="";$("pcode").value="";feed();
-  }catch(e){pst.className="msg err";pst.textContent="通信失敗"}
+$("pname").oninput=function(){localStorage.setItem("nuke_pubname",$("pname").value.trim());renderSide();};
+function startOwnerEdit(s){ownerEditSid=s.sid;$("ptitle").value=s.title;$("pname").value=s.author;getCode(s.sid).then(function(c){if(c!=null)$("pcode").value=c;});$("ownerSave").style.display="inline-block";setMsg($("pst"),"オーナー編集中: "+s.title);}
+$("ownerSave").onclick=async function(){
+ if(!ownerEditSid)return;var pst=$("pst");setMsg(pst,"保存中");
+ try{var r=await fetch("/api/edit",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,sid:ownerEditSid,title:$("ptitle").value.trim(),author:$("pname").value.trim(),code:$("pcode").value})});var d=await r.json();
+  if(!r.ok){setMsg(pst,d.err||"失敗","err");return;}
+  setMsg(pst,"保存した","ok");ownerEditSid=null;$("ownerSave").style.display="none";$("ptitle").value="";$("pcode").value="";feed();
+ }catch(e){setMsg(pst,"通信失敗","err");}
 };
-async function post(){
-  if(me&&me.pubblocked){$("pst").className="msg err";$("pst").textContent="公開利用停止中";return}
-  const title=$("ptitle").value.trim(),code=$("pcode").value,name=$("pname").value.trim();
-  const pst=$("pst");pst.className="msg";
-  if(!title||!code.trim()){pst.className="msg err";pst.textContent="タイトルとコードを入れろ";return}
-  if(name.length>20){pst.className="msg err";pst.textContent="公開名は20文字まで";return}
-  localStorage.setItem("nuke_pubname",name);renderSide();
-  pst.textContent="投稿中";
-  try{
-    const r=await fetch("/api/scripts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:title,code:code,key:key,name:name})});
-    const d=await r.json();
-    if(!r.ok){pst.className="msg err";pst.textContent=d.err||"失敗";if(d.pubblocked)dash();return}
-    pst.className="msg ok";pst.textContent="投稿した";
-    $("ptitle").value="";$("pcode").value="";feed();
-  }catch(e){pst.className="msg err";pst.textContent="通信失敗"}
-}
-$("post").onclick=post;
-$("upd").onclick=()=>feed();
-function ago(ts){
-  const s=Math.max(1,Math.floor(Date.now()/1000-ts));
-  if(s<60)return s+"秒前";if(s<3600)return Math.floor(s/60)+"分前";
-  if(s<86400)return Math.floor(s/3600)+"時間前";return Math.floor(s/86400)+"日前";
-}
-async function getCode(sid){
-  try{const r=await fetch("/api/script?sid="+sid);const d=await r.json();if(r.ok)return d.code}catch(e){}
-  return null;
-}
+$("post").onclick=async function(){
+ if(me&&me.pubblocked){setMsg($("pst"),"公開利用停止中","err");return;}
+ var title=$("ptitle").value.trim(),code=$("pcode").value,name=$("pname").value.trim();
+ if(!title||!code.trim()){setMsg($("pst"),"タイトルとコードを入れろ","err");return;}
+ if(code.length>MAX_SAVE){setMsg($("pst"),"公開は3MBまで","err");return;}
+ if(name.length>20){setMsg($("pst"),"公開名は20文字まで","err");return;}
+ localStorage.setItem("nuke_pubname",name);renderSide();setMsg($("pst"),"投稿中");
+ try{var r=await fetch("/api/scripts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:title,code:code,key:key,name:name})});var d=await r.json();
+  if(!r.ok){setMsg($("pst"),d.err||"失敗","err");if(d.pubblocked)dash();return;}
+  setMsg($("pst"),"投稿した","ok");$("ptitle").value="";$("pcode").value="";toast("投稿した","ok");feed();
+ }catch(e){setMsg($("pst"),"通信失敗","err");}
+};
+$("upd").onclick=function(){feed();};
+function ago(ts){var s=Math.max(1,Math.floor(Date.now()/1000-ts));if(s<60)return s+"秒前";if(s<3600)return Math.floor(s/60)+"分前";if(s<86400)return Math.floor(s/3600)+"時間前";return Math.floor(s/86400)+"日前";}
+async function getCode(sid){try{var r=await fetch("/api/script?sid="+sid);var d=await r.json();if(r.ok)return d.code;}catch(e){}return null;}
 async function feed(){
-  try{
-    const r=await fetch("/api/scripts?key="+encodeURIComponent(key));const d=await r.json();
-    const box=$("feed");box.innerHTML="";
-    if(!d.scripts.length){box.innerHTML='<div class="empty">まだ無い</div>';return}
-    for(const s of d.scripts){
-      const el=document.createElement("div");el.className="sc";
-      const t=document.createElement("div");t.className="sct";t.textContent=s.title;
-      const m=document.createElement("div");m.className="scm";m.textContent=s.author+" / "+ago(s.ts)+" / "+s.execs+"回 / "+(s.size/1024).toFixed(1)+"KB";
-      const row=document.createElement("div");row.className="scr";
-      const cpb=document.createElement("button");cpb.className="gh sm";cpb.textContent="コピー";
-      const ex=document.createElement("button");ex.className="sm";ex.textContent="実行";
-      const st=document.createElement("span");st.className="scs";
-      cpb.onclick=async()=>{const c=await getCode(s.sid);if(c!=null){cp(c,cpb,"コピー")}};
-      ex.onclick=async()=>{
-        if(!key){st.className="scs err";st.textContent="先にリンクしろ";return}
-        if(me&&me.pubblocked){st.className="scs err";st.textContent="公開利用停止中";return}
-        ex.disabled=true;st.className="scs";st.textContent="送信中";
-        try{
-          const r=await fetch("/api/exec",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sid:s.sid,key:key})});
-          const d=await r.json();
-          if(!r.ok){st.className="scs err";st.textContent=d.err||"失敗"}
-          else{st.textContent="送信した";await waitResult(d.t,st)}
-        }catch(e){st.className="scs err";st.textContent="通信失敗"}
-        ex.disabled=false;
-      };
-      row.append(cpb,ex);
-      if(me&&me.owner){const ed2=document.createElement("button");ed2.className="gh sm";ed2.textContent="編集";ed2.onclick=()=>startOwnerEdit(s);row.append(ed2);}
-      if(s.mine||(me&&me.owner)){
-        const del=document.createElement("button");del.className="gh sm dl";del.textContent="削除";
-        del.onclick=async()=>{
-          if(!confirm("削除する?"))return;
-          try{
-            const r=await fetch("/api/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sid:s.sid,key:key})});
-            if(r.ok){feed()}else{const d=await r.json();st.className="scs err";st.textContent=d.err||"失敗"}
-          }catch(e){st.className="scs err";st.textContent="通信失敗"}
-        };
-        row.append(del);
-      }
-      row.append(st);el.append(t,m,row);box.append(el);
-    }
-  }catch(e){}
+ try{
+  var r=await fetch("/api/scripts?key="+encodeURIComponent(key));var d=await r.json();
+  var box=$("feed");box.innerHTML="";
+  if(!d.scripts.length){box.innerHTML='<div class="empty">まだ無い</div>';return;}
+  d.scripts.forEach(function(s){
+   var el=document.createElement("div");el.className="sc";
+   var t=document.createElement("div");t.className="sct";t.textContent=s.title;
+   var m=document.createElement("div");m.className="scm";m.textContent=s.author+" / "+ago(s.ts)+" / "+s.execs+"回 / "+(s.size/1024).toFixed(1)+"KB";
+   var row=document.createElement("div");row.className="scr";
+   var cpb=document.createElement("button");cpb.className="gh sm";cpb.textContent="コピー";
+   cpb.onclick=async function(){var c=await getCode(s.sid);if(c!=null)cp(c,cpb,"コピー");};
+   var ex=document.createElement("button");ex.className="sm";ex.textContent="実行";
+   var st=document.createElement("span");st.className="scs";
+   ex.onclick=async function(){
+    if(!key){st.className="scs err";st.textContent="先にリンクしろ";return;}
+    if(me&&me.pubblocked){st.className="scs err";st.textContent="公開利用停止中";return;}
+    ex.disabled=true;st.className="scs";st.textContent="送信中";
+    try{var rr=await fetch("/api/exec",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sid:s.sid,key:key})});var dd=await rr.json();
+     if(!rr.ok){st.className="scs err";st.textContent=dd.err||"失敗";}else{st.textContent="送信した";await waitResult(dd.t,st);}
+    }catch(e){st.className="scs err";st.textContent="通信失敗";}
+    ex.disabled=false;
+   };
+   row.append(cpb,ex);
+   if(me&&me.owner){var ed2=document.createElement("button");ed2.className="gh sm";ed2.textContent="編集";ed2.onclick=function(){startOwnerEdit(s);};row.append(ed2);}
+   if(s.mine||(me&&me.owner)){var del=document.createElement("button");del.className="gh sm dl";del.textContent="削除";del.onclick=async function(){if(!confirm("削除する?"))return;try{var rr=await fetch("/api/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sid:s.sid,key:key})});if(rr.ok){toast("削除した","ok");feed();}else{var dd=await rr.json();st.className="scs err";st.textContent=dd.err||"失敗";}}catch(e){st.className="scs err";st.textContent="通信失敗";}};row.append(del);}
+   row.append(st);el.append(t,m,row);box.append(el);
+  });
+ }catch(e){}
 }
-setInterval(()=>{if(key)dash()},5000);
-setInterval(()=>{if(key&&$("vPub").style.display==="block")feed()},15000);
+async function loadPlayers(){
+ var box=$("admList");box.innerHTML='<div class="empty">読込中</div>';
+ try{var r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=players");var d=await r.json();
+  if(!r.ok){box.innerHTML='<div class="empty err">'+esc(d.err||"失敗")+'</div>';return;}
+  admPlayers=d.players||[];admIpBans=d.ipbans||{};renderPlayers();
+ }catch(e){box.innerHTML='<div class="empty err">通信失敗</div>';}
+}
+function renderPlayers(){
+ var box=$("admList");box.innerHTML="";
+ if(!admPlayers.length){box.innerHTML='<div class="empty">無し</div>';return;}
+ var now=Date.now()/1000;
+ admPlayers.forEach(function(p){
+  var el=document.createElement("div");el.className="sc";el.style.cursor="pointer";
+  var icon=p.device==="Mobile"?"[M]":(p.device==="Tablet"?"[T]":(p.device==="Executor"?"[E]":"[PC]"));
+  var t=document.createElement("div");t.className="sct";t.textContent=icon+" "+p.display+" (@"+p.name+")";
+  var g=p.geo||{};
+  var tags=[p.model||p.os||p.device,p.executor||"",g.city||g.country||"",p.place?("Place:"+p.place):"",p.online?"オンライン":"オフ",p.msgs?(p.msgs+"msg"):"",p.saves?(p.saves+"save"):"",p.pub>now?"停止中":"",(p.ip&&admIpBans[p.ip]>now)?"IPban":""].filter(Boolean).join(" / ");
+  var m=document.createElement("div");m.className="scm";m.textContent=tags;
+  el.append(t,m);el.onclick=function(){selectPlayer(p);};box.append(el);
+ });
+}
+function selectPlayer(p){
+ admSel=p;$("admDetail").style.display="block";
+ $("admName").textContent=p.display+" (@"+p.name+") ID:"+p.id;
+ var g=p.geo||{};
+ var lines=["端末: "+(p.device||"?")+" / "+(p.model||p.os||"?"),"OS: "+(p.os||"?")+" / ブラウザ: "+(p.browser||"?"),"Executor: "+(p.executor||"?"),"場所: "+[g.city,g.regionName,g.country].filter(Boolean).join(", ")+" / ISP: "+(g.isp||"?"),"IP: "+(p.ip||"?"),"Place: "+(p.place||"?")+" / Job: "+(p.job||"?")+" / GameId: "+(p.gameid||"?"),"Locale: "+(p.locale||"?")+" / Character: "+(p.character||"?"),"Viewport: "+(p.viewport||"?")+" / Touch: "+String(p.touch)+" / Keyboard: "+String(p.keyboard),"最終通信: "+(p.t?new Date(p.t*1000).toLocaleString("ja-JP"):"?"),"最終情報: "+(p.info_t?new Date(p.info_t*1000).toLocaleString("ja-JP"):"?"),"投稿: "+p.posts+" / 保存: "+p.saves+" / メッセージ: "+p.msgs,"公開停止: "+(p.pub>Date.now()/1000?new Date(p.pub*1000).toLocaleString("ja-JP"):"無し")];
+ $("admInfo").innerHTML=lines.map(function(x){return "<div>"+esc(x)+"</div>";}).join("");
+ $("admActMsg").textContent="";$("admMsgList").style.display="none";$("admSaves").style.display="none";
+ $("admDetail").scrollIntoView({behavior:"smooth",block:"center"});
+}
+async function admAct(act,extra){
+ var msg=$("admActMsg");setMsg(msg,"実行中");
+ try{var r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))});var d=await r.json();
+  if(!r.ok){setMsg(msg,d.err||"失敗","err");return false;}
+  setMsg(msg,"完了","ok");loadPlayers();return true;
+ }catch(e){setMsg(msg,"通信失敗","err");return false;}
+}
+function renderAdminMsgs(list){
+ var box=$("admMsgList");box.style.display="block";box.innerHTML="";
+ if(!list.length){box.textContent="なし";return;}
+ for(var i=list.length-1;i>=0;i--){(function(m){var row=document.createElement("div");row.className="adminmsg";var txt=document.createElement("div");txt.style.flex="1";txt.innerHTML=esc(m.text)+'<div class="sub">'+new Date(m.ts*1000).toLocaleString("ja-JP")+" / "+esc(m.mid)+'</div>';var del=document.createElement("button");del.className="gh sm dl";del.textContent="削除";var pid=admSel?admSel.id:0;del.onclick=function(){admAct("delmsg",{id:pid,mid:m.mid}).then(loadAdminMsgs);};row.append(txt,del);box.append(row);})(list[i]);}
+}
+async function loadAdminMsgs(){
+ if(!admSel)return;var box=$("admMsgList");box.style.display="block";box.textContent="読込中";
+ try{var r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=msgs&id="+admSel.id);var d=await r.json();
+  if(!r.ok){box.textContent=d.err||"失敗";return;}
+  renderAdminMsgs(d.messages||[]);
+ }catch(e){box.textContent="通信失敗";}
+}
+$("admRefresh").onclick=loadPlayers;
+$("admIpban").onclick=function(){var ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("ipban",{ip:ip,hours:+$("admHours").value});};
+$("admTimeout").onclick=function(){if(admSel)admAct("timeout",{id:admSel.id,hours:+$("admHours").value});};
+$("admUntimeout").onclick=function(){if(admSel)admAct("untimeout",{id:admSel.id});};
+$("admUnip").onclick=function(){var ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("unbanip",{ip:ip});};
+$("admClearIp").onclick=function(){if(confirm("IP banを全解除?"))admAct("clearip");};
+$("admRevoke").onclick=function(){if(admSel&&confirm("キーを失効させる?"))admAct("revoke",{id:admSel.id});};
+$("admDelposts").onclick=function(){if(admSel&&confirm("この人の投稿を全削除?"))admAct("delposts",{id:admSel.id});};
+$("admSendMsg").onclick=function(){if(!admSel)return;var text=$("admText").value.trim();if(!text)return;admAct("sendmsg",{id:admSel.id,text:text}).then(function(){$("admText").value="";loadAdminMsgs();});};
+$("admLoadMsgs").onclick=loadAdminMsgs;
+$("admClearMsgs").onclick=function(){if(admSel&&confirm("全テキスト消去?"))admAct("clearmsgs",{id:admSel.id}).then(function(){$("admMsgList").style.display="none";});};
+$("admLoadSaves").onclick=async function(){
+ if(!admSel)return;var box=$("admSaves");box.style.display="block";box.textContent="読込中";
+ try{var r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=saves&id="+admSel.id);var d=await r.json();
+  if(!r.ok){box.textContent=d.err||"失敗";return;}
+  var s=d.saves||[];
+  if(!s.length){box.textContent="保存なし";return;}
+  box.textContent=s.map(function(x){return x.name+" / "+(x.code.length/1024).toFixed(1)+"KB\n"+x.code.slice(0,3000);}).join("\n\n---\n\n");
+ }catch(e){box.textContent="通信失敗";}
+};
+$("admLoadInfo").onclick=loadPlayers;
+setInterval(function(){if(key)dash();},5000);
+setInterval(function(){if(key&&$("vPub").style.display==="block")feed();},15000);
 dash();
-/*LOGGER_V3*/
-function stripLuaComments(src){
-  var out=[], com=[], i=0, n=src.length;
-  function rep(ch,count){ var s=""; for(var k=0;k<count;k++) s+=ch; return s; }
-  while(i<n){
-    var c=src[i];
-    if(c==="["){
-      var j=i+1, eq=0;
-      while(j<n && src[j]==="="){ eq++; j++; }
-      if(j<n && src[j]==="["){
-        var close="]"+rep("=",eq)+"]";
-        var end=src.indexOf(close,j+1);
-        if(end<0) end=n-1;
-        out.push(src.slice(i,end+close.length));
-        i=end+close.length;
-        continue;
-      }
-    }
-    if(c==="-" && i+1<n && src[i+1]==="-"){
-      var j=i+2;
-      if(j<n && src[j]==="["){
-        var k=j+1, eq=0;
-        while(k<n && src[k]==="="){ eq++; k++; }
-        if(k<n && src[k]==="["){
-          var close="]"+rep("=",eq)+"]";
-          var end=src.indexOf(close,k+1);
-          if(end<0) end=n-1;
-          com.push(src.slice(i,end+close.length));
-          i=end+close.length;
-          continue;
-        }
-      }
-      var end=src.indexOf("\n",i+2);
-      if(end<0) end=n;
-      com.push(src.slice(i,end));
-      i=end;
-      continue;
-    }
-    if(c==="\"" || c==="'"){
-      var q=c;
-      out.push(c);
-      i++;
-      while(i<n){
-        var d=src[i];
-        out.push(d);
-        if(d==="\\" && i+1<n){
-          i++;
-          out.push(src[i]);
-          i++;
-          continue;
-        }
-        if(d===q){
-          i++;
-          break;
-        }
-        i++;
-      }
-      continue;
-    }
-    out.push(c);
-    i++;
-  }
-  return {active:out.join(""), comments:com.join("\n")};
-}
-
-function uniq(a){
-  var m={}, o=[];
-  for(var i=0;i<a.length;i++){
-    var k=String(a[i]);
-    if(!m[k]){ m[k]=1; o.push(a[i]); }
-  }
-  return o;
-}
-
-function countMatches(text,re){
-  var m=text.match(re);
-  return m?m.length:0;
-}
-
-function trunc(s,n){
-  s=String(s||"");
-  return s.length>n ? s.slice(0,n)+"..." : s;
-}
-
-function hostFromUrl(u){
-  u=String(u||"");
-  try{
-    if(typeof URL==="function") return new URL(u).hostname.toLowerCase();
-  }catch(e){}
-  var m=u.match(/^(?:https?:\/\/|wss?:\/\/|www\.|@)?([^\/?#\s]+)/i);
-  return m ? String(m[1]).toLowerCase() : "";
-}
-
-function extractUrls(text){
-  var re=/https?:\/\/[^\s"'<>)\]]+|wss?:\/\/[^\s"'<>)\]]+/gi;
-  var m, out=[];
-  while((m=re.exec(text)) && out.length<5000){
-    out.push(String(m[0]).replace(/[),.;]+$/,""));
-  }
-  return uniq(out);
-}
-
-function classifyUrl(u){
-  var x=String(u||"").toLowerCase();
-  if(/discord(?:app)?\.com\/api\/webhooks\//i.test(x)) return "webhook";
-  if(/hooks\.slack\.com\/services\//i.test(x)) return "webhook";
-  if(/api\.telegram\.org\/bot/i.test(x)) return "telegram_api";
-  if(/(?:transfer\.sh|file\.io|0x0\.st|uguu\.se|tmpfiles\.org|litterbox\.catbox\.moe|catbox\.moe\/user\.php|envs\.sh|ix\.io|dpaste\.com\/api|hastebin\.com\/documents|rentry\.co\/api|justpaste\.it|controlc\.com|ghostbin\.co|paste\.ee\/api|nekoweb\.org|filebin\.net|pastebin\.com\/api)/i.test(x)) return "exfil";
-  if(/discord\.gg\/|discord(?:app)?\.com\/invite\/|^https?:\/\/t\.me\//i.test(x)) return "invite";
-  if(/^https?:\/\//i.test(x) || /^wss?:\/\//i.test(x)) return "generic";
-  return "other";
-}
-
-function printable(s){
-  if(!s) return false;
-  s=String(s);
-  var ok=0;
-  for(var i=0;i<s.length;i++){
-    var c=s.charCodeAt(i);
-    if(c===9||c===10||c===13||(c>=32&&c<=126)||c>=160) ok++;
-  }
-  return ok/Math.max(1,s.length)>0.82;
-}
-
-function entropy(s){
-  s=String(s||"");
-  if(!s.length) return 0;
-  var freq={}, i, c;
-  for(i=0;i<s.length;i++){
-    c=s.charCodeAt(i)&255;
-    freq[c]=(freq[c]||0)+1;
-  }
-  var e=0;
-  for(var k in freq){
-    var p=freq[k]/s.length;
-    e -= p*Math.log(p)/Math.log(2);
-  }
-  return e;
-}
-
-function decodeNums(nums){
-  if(!nums.length || nums.length>5000) return null;
-  try{
-    var parts=[];
-    for(var i=0;i<nums.length;i+=500){
-      parts.push(String.fromCodePoint.apply(null, nums.slice(i,i+500)));
-    }
-    return parts.join("");
-  }catch(e){ return null; }
-}
-
-function decodeEscapes(s){
-  return String(s||"").replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|\\([0-7]{1,3})|\\(.)/g,function(m,ubr,u4,hx,oct,ch){
-    try{
-      if(ubr!==undefined) return String.fromCodePoint(parseInt(ubr,16));
-      if(u4!==undefined) return String.fromCharCode(parseInt(u4,16));
-      if(hx!==undefined) return String.fromCharCode(parseInt(hx,16));
-      if(oct!==undefined) return String.fromCharCode(parseInt(oct,8));
-      if(ch==="n") return "\n";
-      if(ch==="t") return "\t";
-      if(ch==="r") return "\r";
-      if(ch==="0") return "\0";
-      return ch;
-    }catch(e){ return m; }
-  });
-}
-
-function decodeStringChar(text){
-  var out=[], re=/string\.char\s*\(([^)]*)\)/gi, m, c=0;
-  while((m=re.exec(text)) && c<5000){
-    c++;
-    var args=m[1].split(","), nums=[], ok=true;
-    for(var i=0;i<args.length && i<5000;i++){
-      var a=args[i].trim();
-      if(!a) continue;
-      var n=Number(a);
-      if(!Number.isFinite(n)||n<0||n>0x10FFFF){ ok=false; break; }
-      nums.push(n);
-    }
-    if(ok && nums.length){
-      var d=decodeNums(nums);
-      if(d && printable(d)) out.push(d);
-    }
-  }
-  return out;
-}
-
-function decodeNumericArrays(text){
-  var out=[], re=/(?:\d+\s*,\s*){8,}\d+/g, m, c=0;
-  while((m=re.exec(text)) && c<1000){
-    c++;
-    var parts=m[0].split(","), nums=[], ok=true;
-    for(var i=0;i<parts.length && i<5000;i++){
-      var n=Number(parts[i].trim());
-      if(!Number.isFinite(n)||n<0||n>0x10FFFF){ ok=false; break; }
-      nums.push(n);
-    }
-    if(ok && nums.length>=8){
-      var d=decodeNums(nums);
-      if(d && printable(d)) out.push(d);
-    }
-  }
-  return out;
-}
-
-function decodeBase64(text){
-  var out=[], re=/[A-Za-z0-9+\/=_-]{24,}/g, m, c=0;
-  while((m=re.exec(text)) && c<2000){
-    c++;
-    try{
-      var s=String(m[0]).replace(/-/g,"+").replace(/_/g,"/");
-      while(s.length%4) s+="=";
-      var bin=atob(s);
-      if(printable(bin)) out.push(bin);
-    }catch(e){}
-  }
-  return out;
-}
-
-function decodeHex(text){
-  var out=[], re=/[0-9a-fA-F]{40,}/g, m, c=0;
-  while((m=re.exec(text)) && c<2000){
-    c++;
-    if(m[0].length%2!==0) continue;
-    var hs="";
-    for(var i=0;i<m[0].length && i<4000;i+=2){
-      var hc=parseInt(m[0].slice(i,i+2),16);
-      if(hc>0) hs+=String.fromCharCode(hc);
-    }
-    if(printable(hs)) out.push(hs);
-  }
-  return out;
-}
-
-function detectObfuscation(text){
-  text=String(text||"");
-  var lines=text.split("\n"), maxLine=0;
-  for(var i=0;i<lines.length;i++) if(lines[i].length>maxLine) maxLine=lines[i].length;
-  var pr=0;
-  for(i=0;i<text.length;i++){
-    var c=text.charCodeAt(i);
-    if(c===9||c===10||c===13||(c>=32&&c<=126)||c>=160) pr++;
-  }
-  var stats={
-    len:text.length,
-    lines:lines.length,
-    maxLine:maxLine,
-    entropy:entropy(text),
-    printable:text.length ? pr/text.length : 0
-  };
-
-  var stringChar=countMatches(text,/string\.char\s*\(/gi);
-  var base64=countMatches(text,/[A-Za-z0-9+\/=]{24,}/g);
-  var hex=countMatches(text,/[0-9a-fA-F]{40,}/g);
-  var numArray=countMatches(text,/(?:\d+\s*,\s*){8,}\d+/g);
-  var bitOps=countMatches(text,/\b(?:bit32|bxor|band|bor|bnot|lshift|rshift|arshift)\b/gi);
-  var vmIndex=countMatches(text,/\[[0-9]+\]/g);
-  var oneLetter=countMatches(text,/\blocal\s+[A-Za-z]\s*=/g);
-  var pcall=countMatches(text,/\bpcall\s*\(/g);
-  var loadstring=countMatches(text,/\b(?:loadstring|load)\s*\(/g);
-  var sig=countMatches(text,/luraph|lph|lura\.ph|obfuscator|protocode|virtual machine|bytecode|encrypted|decrypt|vm_|_lph|LPH_/gi);
-
-  var decoded=[];
-  var litRe=/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, lm, lc=0;
-  while((lm=litRe.exec(text)) && lc<20000){
-    lc++;
-    var inner=lm[0].slice(1,-1);
-    var dec=decodeEscapes(inner);
-    if(dec && dec!==inner) decoded.push(dec);
-  }
-  decoded=decoded.concat(decodeStringChar(text), decodeNumericArrays(text), decodeBase64(text), decodeHex(text));
-  var decodedText=decoded.join("\n");
-
-  var score=0;
-  if(sig>0) score+=25;
-  if(stats.entropy>4.3) score+=20; else if(stats.entropy>4.1) score+=10;
-  if(stringChar>20) score+=15; else if(stringChar>3) score+=8;
-  if(base64>10) score+=10;
-  if(hex>10) score+=10;
-  if(numArray>20) score+=10;
-  if(bitOps>0) score+=5;
-  if(vmIndex>80) score+=10;
-  if(oneLetter>80) score+=5;
-  if(pcall>50) score+=3;
-  if(loadstring>0) score+=10;
-  if(score>100) score=100;
-
-  var label="低";
-  if(score>=70) label="非常に高";
-  else if(score>=45) label="高";
-  else if(score>=20) label="中";
-
-  var likely=Boolean(sig>0 || bitOps>0 || vmIndex>80 || stats.entropy>4.25 || numArray>20 || base64>10 || hex>10 || score>=35);
-
-  return {
-    stats:stats,
-    score:score,
-    label:label,
-    likely:likely,
-    decodedText:decodedText,
-    decodedSamples:uniq(decoded).slice(0,12),
-    counts:{stringChar:stringChar,base64:base64,hex:hex,numArray:numArray,bitOps:bitOps,vmIndex:vmIndex,oneLetter:oneLetter,pcall:pcall,loadstring:loadstring,sig:sig}
-  };
-}
-
-function uniqTargets(arr){
-  var m={}, o=[];
-  for(var i=0;i<arr.length;i++){
-    var k=String(arr[i].url||"")+"|"+String(arr[i].kind||"");
-    if(!m[k]){ m[k]=1; o.push(arr[i]); }
-  }
-  return o;
-}
-
-function detectNetwork(text){
-  text=String(text||"");
-  var targets=[];
-  function add(url,kind){
-    if(url) targets.push({url:String(url),kind:kind});
-  }
-
-  var re, m;
-  re=/\bHttpGet\s*\(\s*["']([^"']+)["']/gi;
-  while((m=re.exec(text))) add(m[1],"get");
-  re=/\bGetAsync\s*\(\s*["']([^"']+)["']/gi;
-  while((m=re.exec(text))) add(m[1],"get");
-  re=/\bHttpPost\s*\(\s*["']([^"']+)["']/gi;
-  while((m=re.exec(text))) add(m[1],"post");
-  re=/\bPostAsync\s*\(\s*["']([^"']+)["']/gi;
-  while((m=re.exec(text))) add(m[1],"post");
-
-  var reReq=/\b(?:syn\.|http\.|arceusx\.|fluxus\.)?request\s*\(\s*\{|_request\s*\(\s*\{/gi;
-  var requestPost=0, requestGet=0, bodyCount=0;
-  while((m=reReq.exec(text))){
-    var chunk=text.substr(m.index,2500);
-    var um=chunk.match(/Url\s*=\s*["']([^"']+)["']/i);
-    var mm=chunk.match(/Method\s*=\s*["']([A-Za-z]+)["']/i);
-    var hasBody=/Body\s*=/.test(chunk);
-    if(hasBody) bodyCount++;
-    var kind="get";
-    if(mm && String(mm[1]).toUpperCase()==="POST"){
-      kind="post";
-      requestPost++;
-    } else if(hasBody){
-      kind="post";
-      requestPost++;
-    } else {
-      requestGet++;
-    }
-    if(um) add(um[1],kind);
-  }
-
-  var postApi=countMatches(text,/\bHttpPost\s*\(|\bPostAsync\s*\(/gi)+requestPost;
-  var getApi=countMatches(text,/\bHttpGet\s*\(|\bGetAsync\s*\(/gi)+requestGet;
-
-  return {
-    targets:uniqTargets(targets),
-    postApi:postApi,
-    getApi:getApi,
-    bodyApi:bodyCount,
-    requestCount:requestPost+requestGet
-  };
-}
-
-function detectLocal(text){
-  text=String(text||"");
-  return {
-    write:countMatches(text,/\b(?:writefile|appendfile)\s*\(/gi),
-    read:countMatches(text,/\breadfile\s*\(/gi),
-    dir:countMatches(text,/\b(?:makedir|makefolder|listfiles|isfile)\s*\(/gi),
-    clipSet:countMatches(text,/\bsetclipboard\s*\(/gi),
-    clipGet:countMatches(text,/\bgetclipboard\s*\(/gi),
-    capture:countMatches(text,/\b(?:screenshot|capture|getscreenshot|capturegame)\s*\(/gi)
-  };
-}
-
-function detectInput(text){
-  text=String(text||"");
-  return {
-    ui:countMatches(text,/\bUserInputService\s*\.\s*(?:InputBegan|InputChanged|KeyPressed|TouchTap|MouseButton|KeyboardKeyPressed|TouchStarted|TouchMoved|TouchEnded)/gi),
-    virtual:countMatches(text,/\bVirtualUser\b/gi)
-  };
-}
-
-function analyzeLua(code){
-  var raw=String(code||"");
-  var MAX=3000000;
-  var truncated=raw.length>MAX;
-  var scan=truncated ? raw.slice(0,MAX) : raw;
-  var stripped=stripLuaComments(scan);
-  var active=stripped.active || "";
-  var comments=stripped.comments || "";
-
-  var obf=detectObfuscation(active);
-  var allText=active + "\n" + (obf.decodedText || "");
-  var net=detectNetwork(active);
-  var local=detectLocal(active);
-  var input=detectInput(active);
-
-  var allUrls=uniq(extractUrls(allText));
-  var commentUrls=uniq(extractUrls(comments));
-
-  var webhookUrls=[], telegramUrls=[], exfilUrls=[], inviteUrls=[], genericUrls=[];
-  for(var i=0;i<allUrls.length;i++){
-    var u=allUrls[i];
-    var c=classifyUrl(u);
-    if(c==="webhook") webhookUrls.push(u);
-    else if(c==="telegram_api") telegramUrls.push(u);
-    else if(c==="exfil") exfilUrls.push(u);
-    else if(c==="invite") inviteUrls.push(u);
-    else if(c==="generic") genericUrls.push(u);
-  }
-
-  var postTargets=[], getTargets=[];
-  for(i=0;i<net.targets.length;i++){
-    if(net.targets[i].kind==="post") postTargets.push(net.targets[i].url);
-    else getTargets.push(net.targets[i].url);
-  }
-
-  var evidence=[];
-  function pushEv(key,label,count,examples,impact,importance){
-    count=Number(count||0);
-    if(count<=0) return;
-    evidence.push({
-      key:key,
-      label:label,
-      count:count,
-      examples:(examples||[]).slice(0,3).map(function(x){ return trunc(x,120); }),
-      impact:impact,
-      importance:Number(importance||0)
-    });
-  }
-
-  var webhookAll=uniq(webhookUrls.concat(telegramUrls));
-  pushEv("webhook","Webhook/API endpoint",webhookAll.length,webhookAll,"logger_strong",100);
-
-  var exfilPost=exfilUrls.length>0 && (net.postApi>0 || net.bodyApi>0 || local.write>0 || local.capture>0 || local.clipGet>0 || input.ui>0);
-  if(exfilPost) pushEv("exfil_post","外部保存/送信先URL",exfilUrls.length,exfilUrls,"logger_strong",95);
-  else if(exfilUrls.length) pushEv("exfil_url","外部保存URL（送信未確認）",exfilUrls.length,exfilUrls,"logger_weak",60);
-
-  var postExamples=postTargets.slice();
-  if(postExamples.length<3 && (net.postApi>0 || net.bodyApi>0)) postExamples.push("PostAsync / HttpPost / request POST / Body");
-  pushEv("post","外部送信API",net.postApi,postExamples,"logger_strong",98);
-
-  pushEv("file_write","ファイル書き込み",local.write,local.write?["writefile / appendfile"]:[],"logger_strong",90);
-
-  if(local.read>0 && (net.postApi>0 || local.write>0 || local.clipSet>0)){
-    pushEv("file_read_exfil","ファイル読み取り＋送信/記録",local.read,["readfile + post/write"],"logger_strong",88);
-  } else if(local.read>0){
-    pushEv("file_read","ファイル読み取り",local.read,["readfile"],"logger_weak",55);
-  }
-
-  pushEv("capture","画面/キャプチャ取得",local.capture,local.capture?["screenshot / capture"]:[],"logger_strong",87);
-
-  var clipCount=local.clipSet+local.clipGet;
-  if(clipCount>0){
-    var clipStrong=net.postApi>0 || local.write>0 || local.capture>0;
-    pushEv("clipboard","クリップボード操作",clipCount,[local.clipSet?"setclipboard":"", local.clipGet?"getclipboard":""].filter(Boolean),clipStrong?"logger_strong":"logger_weak",clipStrong?82:62);
-  }
-
-  var inputCount=input.ui+input.virtual;
-  if(inputCount>0){
-    var inputStrong=net.postApi>0 || local.write>0 || local.clipGet>0 || local.capture>0;
-    pushEv("input","入力監視",inputCount,[input.ui?"UserInputService":"", input.virtual?"VirtualUser":""].filter(Boolean),inputStrong?"logger_strong":"logger_weak",inputStrong?92:58);
-  }
-
-  var getExamples=getTargets.slice();
-  if(getExamples.length<3 && net.getApi>0) getExamples.push("HttpGet / GetAsync / request GET");
-  pushEv("get","外部取得API",net.getApi,getExamples,"not_logger",40);
-
-  pushEv("invite","招待リンク",inviteUrls.length,inviteUrls,"not_logger",20);
-  pushEv("url","通常URL",genericUrls.length,genericUrls,"not_logger",10);
-  pushEv("comment","コメント内URL",commentUrls.length,commentUrls,"not_logger",5);
-
-  if(obf.likely){
-    pushEv("obf","難読化/VM手がかり",1,[
-      "score "+obf.score+"/100",
-      "string.char "+obf.counts.stringChar,
-      "Base64 "+obf.counts.base64,
-      "hex "+obf.counts.hex,
-      "entropy "+obf.stats.entropy.toFixed(2)
-    ],"context",50);
-  }
-
-  evidence.sort(function(a,b){ return b.importance-a.importance; });
-
-  var strong=false, weak=false;
-  for(i=0;i<evidence.length;i++){
-    if(evidence[i].impact==="logger_strong") strong=true;
-    else if(evidence[i].impact==="logger_weak") weak=true;
-  }
-
-  var hasInteraction=net.postApi>0 || net.getApi>0 || local.write>0 || local.read>0 || local.capture>0 || local.clipSet>0 || local.clipGet>0 || input.ui>0 || allUrls.length>0;
-  var uncertain=!strong && !weak && obf.score>=70 && hasInteraction;
-
-  var loggerClass = strong ? "strong" : uncertain ? "unknown" : weak ? "weak" : "none";
-  var loggerLabel = {
-    strong:"ロガー: 強",
-    weak:"ロガー: 弱",
-    none:"ロガー: なし",
-    unknown:"ロガー: 不明"
-  }[loggerClass];
-  var possibility = {
-    strong:"可能性: 高",
-    weak:"可能性: 中",
-    none:"可能性: 低",
-    unknown:"断定不可"
-  }[loggerClass];
-
-  var notLogger=[];
-  if(inviteUrls.length) notLogger.push("招待リンク");
-  if(genericUrls.length) notLogger.push("通常URL");
-  if(commentUrls.length) notLogger.push("コメント内URL");
-  if(net.getApi>0 && net.postApi===0 && local.write===0 && local.capture===0) notLogger.push("外部取得のみ");
-  var notLoggerLabel=notLogger.length ? "ロガーではない要素: "+notLogger.join(", ") : "";
-
-  var reason="";
-  if(strong){
-    var s=[];
-    for(i=0;i<evidence.length && s.length<3;i++) if(evidence[i].impact==="logger_strong") s.push(evidence[i].label);
-    reason="送信/記録/Webhookの証拠: "+s.join(", ");
-  } else if(weak){
-    var w=[];
-    for(i=0;i<evidence.length && w.length<3;i++) if(evidence[i].impact==="logger_weak") w.push(evidence[i].label);
-    reason="弱い証拠: "+w.join(", ");
-  } else if(uncertain){
-    reason="難読化が強く、復号できない部分があるため断定できない";
-  } else {
-    reason=notLoggerLabel || "通信・記録・Webhookは見つからなかった";
-  }
-
-  var hosts=uniq(allUrls.map(hostFromUrl).filter(Boolean));
-
-  return {
-    findings:[],
-    meta:{
-      truncated:truncated,
-      stats:obf.stats,
-      hosts:hosts,
-      urls:allUrls,
-      webhookUrls:webhookUrls,
-      telegramUrls:telegramUrls,
-      exfilUrls:exfilUrls,
-      inviteUrls:inviteUrls,
-      genericUrls:genericUrls,
-      commentUrls:commentUrls,
-      postTargets:uniq(postTargets),
-      getTargets:uniq(getTargets),
-      evidence:evidence,
-      loggerClass:loggerClass,
-      loggerLabel:loggerLabel,
-      possibility:possibility,
-      reason:reason,
-      notLoggerLabel:notLoggerLabel,
-      obfScore:obf.score,
-      obfLabel:obf.label,
-      obfLikely:obf.likely,
-      decodedSamples:obf.decodedSamples,
-      counts:{
-        webhook:webhookAll.length,
-        post:net.postApi,
-        get:net.getApi,
-        invite:inviteUrls.length,
-        url:genericUrls.length,
-        comment:commentUrls.length,
-        fileWrite:local.write,
-        fileRead:local.read,
-        clip:clipCount,
-        capture:local.capture,
-        input:inputCount,
-        obf:obf.score
-      }
-    }
-  };
-}
-
-function loggerSelfTest(){
-  if(window.__loggerSelfTestCache) return window.__loggerSelfTestCache;
-  var tests=[
-    {name:"Webhook送信", code:'game:GetService("HttpService"):PostAsync("https://discord.com/api/webhooks/1/abc","{}")', expect:"strong"},
-    {name:"Discord招待のみ", code:'local u="https://discord.gg/abc" print(u)', expect:"none"},
-    {name:"通常GET", code:'game:HttpGet("https://example.com/data")', expect:"none"},
-    {name:"ファイル書き込み", code:'writefile("log.txt","x")', expect:"strong"},
-    {name:"コメント内Webhook", code:'-- https://discord.com/api/webhooks/1/abc\nprint("ok")', expect:"none"},
-    {name:"string.char難読化Webhook", code:'local u=string.char(104,116,116,112,115,58,47,47,100,105,115,99,111,114,100,46,99,111,109,47,97,112,105,47,119,101,98,104,111,111,107,115,47,49,47,97,98,99) print(u)', expect:"strong"}
-  ];
-  var results=[], ok=true;
-  for(var i=0;i<tests.length;i++){
-    try{
-      var r=analyzeLua(tests[i].code);
-      var got=(r && r.meta && r.meta.loggerClass) || "error";
-      var pass=got===tests[i].expect;
-      if(!pass) ok=false;
-      results.push({name:tests[i].name, expect:tests[i].expect, got:got, pass:pass});
-    }catch(e){
-      ok=false;
-      results.push({name:tests[i].name, expect:tests[i].expect, got:"exception", pass:false, err:String(e&&e.message||e)});
-    }
-  }
-  var obj={ok:ok, results:results};
-  window.__loggerSelfTestCache=obj;
-  return obj;
-}
-
-function renderLogger(){
-  var t0=(typeof performance!=="undefined" && performance.now) ? performance.now() : Date.now();
-  try{ ensureLoggerUI(); }catch(e){}
-  var box=$("loggerBox");
-  if(!box) return;
-  box.style.display="block";
-  var close=$("loggerClose");
-  if(close) close.style.display="inline-block";
-
-  var codeEl=$("code");
-  var code=codeEl ? String(codeEl.value||"") : "";
-  var health={
-    status:"OK",
-    error:"",
-    bytes:code.length,
-    scanned:0,
-    parseMs:0,
-    truncated:false,
-    analyze:typeof analyzeLua
-  };
-
-  var res={findings:[],meta:{
-    hosts:[],urls:[],webhookUrls:[],telegramUrls:[],exfilUrls:[],inviteUrls:[],genericUrls:[],commentUrls:[],
-    postTargets:[],getTargets:[],evidence:[],loggerClass:"unknown",loggerLabel:"ロガー: 不明",possibility:"断定不可",
-    reason:"解析前",notLoggerLabel:"",obfScore:0,obfLabel:"低",obfLikely:false,decodedSamples:[],
-    stats:{len:0,lines:0,maxLine:0,entropy:0,printable:0},counts:{webhook:0,post:0,get:0,invite:0,url:0,comment:0,fileWrite:0,fileRead:0,clip:0,capture:0,input:0,obf:0},truncated:false
-  }};
-
-  try{
-    if(typeof analyzeLua!=="function") throw new Error("analyzeLua未定義");
-    if(!code.trim()) health.status="入力待ち";
-    else {
-      res=analyzeLua(code)||res;
-      health.status="OK";
-    }
-  }catch(e){
-    health.status="エラー";
-    health.error=String(e&&e.message||e);
-  }
-
-  var t1=(typeof performance!=="undefined" && performance.now) ? performance.now() : Date.now();
-  health.parseMs=Math.round((t1-t0)*10)/10;
-
-  var meta=res.meta||{};
-  var counts=meta.counts||{};
-  var evidence=meta.evidence||[];
-  health.truncated=Boolean(meta.truncated);
-  health.scanned=Number(meta.stats && meta.stats.len || 0);
-
-  var self=loggerSelfTest();
-  var engineTitle = health.status==="エラー" ? "ロガーエンジン: 異常" : health.status==="入力待ち" ? "ロガーエンジン: 待機" : "ロガーエンジン: 正常";
-  var selfTitle = "自己診断: " + (self.ok ? "合格" : "不合格");
-  var loggerTitle = meta.loggerLabel || "ロガー判定: 不明";
-  var statusClass = "log-neutral";
-  if(health.status==="エラー") statusClass="log-error";
-  else if(!self.ok) statusClass="log-warn";
-  else if(meta.loggerClass==="strong" || meta.loggerClass==="unknown" || evidence.length>0) statusClass="log-warn";
-  else statusClass="log-ok";
-
-  function impactLabel(x){
-    if(x==="logger_strong") return "ロガー: 強";
-    if(x==="logger_weak") return "ロガー: 弱";
-    if(x==="not_logger") return "ロガーではない";
-    if(x==="context") return "解析精度";
-    return x||"-";
-  }
-  function impactClass(x){
-    if(x==="logger_strong") return "log-imp-strong";
-    if(x==="logger_weak") return "log-imp-weak";
-    if(x==="not_logger") return "log-imp-not";
-    return "log-imp-context";
-  }
-
-  var html="";
-  html+='<div class="log-status '+statusClass+'">';
-  html+='<div class="log-verdict">'+esc(engineTitle)+' / '+esc(selfTitle)+'</div>';
-  html+='<div class="log-reason">'+esc(loggerTitle)+' / '+esc(meta.possibility||"")+'</div>';
-  html+='<div class="log-reason">'+esc(meta.reason||"")+'</div>';
-  if(meta.notLoggerLabel) html+='<div class="log-note">'+esc(meta.notLoggerLabel)+'</div>';
-  html+='<div class="log-note">Lua '+esc(String(health.bytes))+'B / 走査 '+esc(String(health.scanned))+'B / 解析 '+esc(String(health.parseMs))+'ms / 検知 '+esc(String(evidence.length))+'カテゴリ</div>';
-  html+='<div class="row" style="margin-top:8px"><button id="loggerCopyBtn" class="gh sm">レポートコピー</button></div>';
-  html+='</div>';
-
-  function card(k,v,sub){
-    html+='<div class="log-card"><div class="log-k">'+esc(k)+'</div><div class="log-v">'+esc(v)+'</div>';
-    if(sub) html+='<div class="log-sub2">'+esc(sub)+'</div>';
-    html+='</div>';
-  }
-
-  html+='<div class="log-grid">';
-  card("状態", health.status, health.analyze==="function" ? "analyzeLua OK" : "analyzeLua NG");
-  card("自己診断", self.ok?"合格":"不合格", self.results.length+"/"+self.results.length+" tests");
-  card("ロガー", (meta.loggerClass||"unknown"), meta.possibility||"");
-  card("根拠", evidence.length+"件", (counts.webhook||0)+" webhook / "+(counts.post||0)+" post");
-  card("送信", (counts.post||0)+"", (counts.webhook||0)?"Webhook "+counts.webhook:"Body/POST");
-  card("取得", (counts.get||0)+"", "GETのみはロガー扱いしない");
-  card("招待", (counts.invite||0)+"", "ロガーではない");
-  card("URL", ((counts.url||0)+(counts.comment||0))+"", "通常 "+(counts.url||0)+" / コメント "+(counts.comment||0));
-  card("記録", ((counts.fileWrite||0)+(counts.capture||0)+(counts.clip||0))+"", "file "+(counts.fileWrite||0)+" / cap "+(counts.capture||0)+" / clip "+(counts.clip||0));
-  card("入力", (counts.input||0)+"", "UserInput/VirtualUser");
-  card("難読化", meta.obfLabel||"なし", (meta.obfLikely?"手がかりあり":"手がかりなし")+" / score "+String(meta.obfScore||0));
-  html+='</div>';
-
-  html+='<div class="log-section-title">根拠（上から重要）</div>';
-  if(evidence.length){
-    html+='<div class="log-cats">';
-    for(var i=0;i<evidence.length && i<12;i++){
-      var e=evidence[i];
-      html+='<div class="log-cat"><div class="log-cat-head"><span>'+esc(e.label)+'</span><b>'+esc(String(e.count))+'件</b></div>';
-      html+='<div class="log-cat-sample"><span class="'+impactClass(e.impact)+'">'+esc(impactLabel(e.impact))+'</span>';
-      if(e.examples && e.examples.length) html+=' / '+esc(e.examples.join(" / "));
-      html+='</div></div>';
-    }
-    html+='</div>';
-  } else {
-    html+='<div class="log-more">検知カテゴリはありません。ロガー自体は動作しています。</div>';
-  }
-
-  function listSection(title, arr, note){
-    arr=arr||[];
-    if(!arr.length) return;
-    html+='<div class="log-section-title">'+esc(title)+'</div>';
-    html+='<div class="log-hosts">'+esc(arr.slice(0,12).join("\n"))+(arr.length>12?'<br>ほか'+String(arr.length-12)+'件':'')+'</div>';
-    if(note) html+='<div class="log-note">'+esc(note)+'</div>';
-  }
-
-  listSection("Webhook/API endpoint", uniq((meta.webhookUrls||[]).concat(meta.telegramUrls||[])), "この種別がある場合はロガー強");
-  listSection("外部送信先", meta.postTargets||[], "POST/Body/request POSTに渡されたURL");
-  listSection("外部取得先", meta.getTargets||[], "GETのみは通常ロガー扱いしない");
-  listSection("外部保存/投稿URL", meta.exfilUrls||[], "送信・記録・入力取得が同時にあればロガー強");
-  listSection("招待リンク", meta.inviteUrls||[], "Discord/T招待はロガーではない");
-  listSection("通常URL", meta.genericUrls||[], "単なる文字列/参照はロガーではない");
-  listSection("コメント内URL", meta.commentUrls||[], "コメントは実行されない。参考のみ");
-  listSection("復号サンプル", meta.decodedSamples||[], "string.char / Base64 / 16進 / エスケープから復元された文字列");
-
-  box.innerHTML=html;
-
-  var full="【ロガー自己診断】\n";
-  for(i=0;i<self.results.length;i++){
-    var sr=self.results[i];
-    full+=(sr.pass?"PASS":"FAIL")+" "+sr.name+" expect="+sr.expect+" got="+sr.got+(sr.err?" err="+sr.err:"")+"\n";
-  }
-  full+="\n【エンジン】\n";
-  full+="status="+health.status+"\nanalyzeLua="+health.analyze+"\nbytes="+health.bytes+"\nscanned="+health.scanned+"\nparseMs="+health.parseMs+"\ntruncated="+(health.truncated?"yes":"no")+"\n\n";
-  full+="【ロガー判定】\n";
-  full+=loggerTitle+"\n"+(meta.possibility||"")+"\n"+(meta.reason||"")+"\n"+(meta.notLoggerLabel||"")+"\n\n";
-  full+="【根拠】\n";
-  for(i=0;i<evidence.length;i++){
-    full+=evidence[i].label+": "+evidence[i].count+"件 / "+impactLabel(evidence[i].impact)+"\n";
-    full+="  "+(evidence[i].examples||[]).join(" / ")+"\n";
-  }
-  full+="\n【Webhook/API】\n"+(((meta.webhookUrls||[]).concat(meta.telegramUrls||[])).join("\n")||"なし")+"\n";
-  full+="\n【送信先】\n"+((meta.postTargets||[]).join("\n")||"なし")+"\n";
-  full+="\n【取得先】\n"+((meta.getTargets||[]).join("\n")||"なし")+"\n";
-  full+="\n【招待リンク】\n"+((meta.inviteUrls||[]).join("\n")||"なし")+"\n";
-  full+="\n【通常URL】\n"+((meta.genericUrls||[]).join("\n")||"なし")+"\n";
-  full+="\n【コメント内URL】\n"+((meta.commentUrls||[]).join("\n")||"なし")+"\n";
-  full+="\n【統計】\n";
-  full+="len="+((meta.stats&&meta.stats.len)||0)+" lines="+((meta.stats&&meta.stats.lines)||0)+" maxLine="+((meta.stats&&meta.stats.maxLine)||0)+"\n";
-  full+="entropy="+(((meta.stats&&meta.stats.entropy)||0).toFixed(2))+" printable="+((((meta.stats&&meta.stats.printable)||0)*100).toFixed(1))+"%\n";
-  full+="obf="+(meta.obfScore||0)+"/100 ("+(meta.obfLabel||"なし")+")\n";
-
-  var det=document.createElement("div");
-  det.className="log-details";
-  var pre=document.createElement("pre");
-  pre.className="snip";
-  pre.textContent=full;
-  det.appendChild(pre);
-
-  var toggle=document.createElement("button");
-  toggle.className="gh sm";
-  toggle.textContent="詳細を開く";
-  toggle.onclick=function(){
-    if(det.style.display==="block"){
-      det.style.display="none";
-      toggle.textContent="詳細を開く";
-    } else {
-      det.style.display="block";
-      toggle.textContent="詳細を閉じる";
-    }
-  };
-
-  box.appendChild(toggle);
-  box.appendChild(det);
-
-  var copyBtn=$("loggerCopyBtn");
-  if(copyBtn && typeof cp==="function"){
-    copyBtn.onclick=function(){ cp(full, copyBtn, "レポートコピー"); };
-  }
-}
-
-
-/*LOGGER_DEF_TOP*/
-function escDef(s){
-  if(typeof esc==="function") return esc(s);
-  return String(s==null?"":s).replace(/[&<>"']/g,function(c){return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c];});
-}
-
-function getDefiniteLoggerUrls(meta){
-  var out=[];
-  function add(x){
-    x=String(x||"").trim();
-    if(x && out.indexOf(x)<0) out.push(x);
-  }
-  if(!meta) return out;
-
-  var ev={};
-  var evidence=meta.evidence||[];
-  for(var i=0;i<evidence.length;i++){
-    if(evidence[i] && evidence[i].key) ev[evidence[i].key]=evidence[i];
-  }
-
-  var c=meta.counts||{};
-  var strongRecord = Number(c.post||0)>0 || Number(c.fileWrite||0)>0 || Number(c.capture||0)>0 || Number(c.input||0)>0 || Number(c.clip||0)>0;
-
-  var web=meta.webhookUrls||[];
-  for(i=0;i<web.length;i++) add(web[i]);
-
-  var tg=meta.telegramUrls||[];
-  for(i=0;i<tg.length;i++) add(tg[i]);
-
-  var post=meta.postTargets||[];
-  for(i=0;i<post.length;i++) add(post[i]);
-
-  var exfil=meta.exfilUrls||[];
-  if(ev["exfil_post"] || strongRecord){
-    for(i=0;i<exfil.length;i++) add(exfil[i]);
-  }
-
-  return out;
-}
-
-if(typeof analyzeLua==="function"){
-  var __origAnalyzeLuaDef=analyzeLua;
-  analyzeLua=function(code){
-    var r=__origAnalyzeLuaDef(code);
-    window.__lastLoggerMetaDef = r && r.meta ? r.meta : null;
-    return r;
-  };
-}
-
-if(typeof renderLogger==="function"){
-  var __origRenderLoggerDef=renderLogger;
-  renderLogger=function(){
-    __origRenderLoggerDef();
-    try{
-      var meta=window.__lastLoggerMetaDef;
-      var box=$("loggerBox");
-      if(!box) return;
-
-      var urls=getDefiniteLoggerUrls(meta);
-      var div=document.createElement("div");
-      div.className="log-status " + (urls.length ? "log-definite" : "log-definite-none");
-
-      var html="";
-      html+='<div class="log-verdict">確実にロガーだと思うURL</div>';
-      if(urls.length){
-        html+='<div class="log-reason">'+escDef(String(urls.length))+'件 / 送信・記録・Webhook証拠あり / 招待リンク・通常URL・コメント内URL・GETのみはここに出しません</div>';
-        html+='<div class="log-hosts">'+escDef(urls.slice(0,20).join("\n"))+(urls.length>20?'<br>ほか'+escDef(String(urls.length-20))+'件':'')+'</div>';
-      }else{
-        html+='<div class="log-reason">なし / 招待リンク・通常URL・コメント内URL・GETのみはロガー確定URLには含めません</div>';
-      }
-      div.innerHTML=html;
-
-      // 上段の説明/状態の下に挿入する。
-      var firstStatus=box.querySelector(".log-status");
-      if(firstStatus && firstStatus.nextSibling){
-        box.insertBefore(div, firstStatus.nextSibling);
-      } else {
-        box.appendChild(div);
-      }
-
-      var detPre=box.querySelector(".log-details pre");
-      var oldFull=detPre ? detPre.textContent : "";
-      var definiteText="【確実にロガーだと思うURL】\n"+(urls.length ? urls.join("\n") : "なし")+"\n\n";
-
-      var copyBtn=$("loggerCopyBtn");
-      if(copyBtn && typeof cp==="function"){
-        copyBtn.onclick=function(){
-          var report=oldFull.replace("【根拠】", definiteText + "【根拠】");
-          if(report===oldFull) report=oldFull + "\n\n" + definiteText;
-          cp(report, copyBtn, "レポートコピー");
-        };
-      }
-    }catch(e){}
-  };
-}
-
-/*LOGGER_OBF_STRICT*/
-function obfHasSuspicious(s){
-  s=String(s||"").toLowerCase();
-  return /https?:|wss?:|discord|webhook|hooks\.slack|api\.telegram|telegram|pastebin|rentry|ghostbin|dpaste|hastebin|file\.io|0x0|transfer\.sh|envs\.sh|ix\.io|justpaste|controlc|nekoweb|filebin|paste\.ee|litterbox|catbox|loadstring|writefile|readfile|appendfile|setclipboard|getclipboard|screenshot|capture|httpget|httppost|postasync|getasync|request|httpservice|game:getservice|namecall|fireclickdetector|firetouchinterest|fireremote|getgenv|setgenv|queue_on_teleport|bit32|bxor|band|bor|vm_|opcode|decrypt|encrypt|bytecode/i.test(s);
-}
-
-function obfPrintableRatio(s){
-  s=String(s||"");
-  if(!s.length) return 0;
-  var ok=0;
-  for(var i=0;i<s.length;i++){
-    var c=s.charCodeAt(i);
-    if(c===9||c===10||c===13||(c>=32&&c<=126)||c>=160) ok++;
-  }
-  return ok/s.length;
-}
-
-function obfEntropy(s){
-  s=String(s||"");
-  if(!s.length) return 0;
-  var freq={};
-  for(var i=0;i<s.length;i++){
-    var c=s.charCodeAt(i)&255;
-    freq[c]=(freq[c]||0)+1;
-  }
-  var e=0;
-  for(var k in freq){
-    var p=freq[k]/s.length;
-    e -= p*Math.log(p)/Math.log(2);
-  }
-  return e;
-}
-
-function obfDecodeNums(nums){
-  if(!nums.length || nums.length>5000) return null;
-  try{
-    var parts=[];
-    for(var i=0;i<nums.length;i+=500){
-      parts.push(String.fromCodePoint.apply(null, nums.slice(i,i+500)));
-    }
-    return parts.join("");
-  }catch(e){return null;}
-}
-
-function obfDecodeEscapes(s){
-  return String(s||"").replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|\\([0-7]{1,3})|\\(.)/g,function(m,ubr,u4,hx,oct,ch){
-    try{
-      if(ubr!==undefined) return String.fromCodePoint(parseInt(ubr,16));
-      if(u4!==undefined) return String.fromCharCode(parseInt(u4,16));
-      if(hx!==undefined) return String.fromCharCode(parseInt(hx,16));
-      if(oct!==undefined) return String.fromCharCode(parseInt(oct,8));
-      if(ch==="n") return "\n";
-      if(ch==="t") return "\t";
-      if(ch==="r") return "\r";
-      if(ch==="0") return "\0";
-      return ch;
-    }catch(e){return m;}
-  });
-}
-
-function detectObfuscation(text){
-  text=String(text||"");
-  var lines=text.split("\n");
-  var maxLine=0, sumLine=0;
-  for(var li=0;li<lines.length;li++){
-    if(lines[li].length>maxLine) maxLine=lines[li].length;
-    sumLine += lines[li].length;
-  }
-
-  var pr=0;
-  for(var pi=0;pi<text.length;pi++){
-    var pc=text.charCodeAt(pi);
-    if(pc===9||pc===10||pc===13||(pc>=32&&pc<=126)||pc>=160) pr++;
-  }
-
-  var stats={
-    len:text.length,
-    lines:lines.length,
-    maxLine:maxLine,
-    avgLine:lines.length ? Math.round(sumLine/lines.length) : 0,
-    entropy:obfEntropy(text),
-    printable:text.length ? pr/text.length : 0
-  };
-
-  var decoded=[];
-  var samples=[];
-  var decodedSeen={};
-  function addDecoded(s){
-    s=String(s||"");
-    if(!s || decodedSeen[s]) return;
-    decodedSeen[s]=1;
-    decoded.push(s);
-    if(samples.length<12) samples.push(s.length>160 ? s.slice(0,160)+"..." : s);
-  }
-
-  var counts={
-    stringCharRaw:0,
-    numArrayRaw:0,
-    base64Raw:0,
-    hexRaw:0,
-    escapeRaw:0,
-    bitOpsRaw:0,
-    vmIndexRaw:0,
-    oneLetterRaw:0,
-    pcallRaw:0,
-    loadstringRaw:0,
-    sigRaw:0
-  };
-
-  var strict={
-    stringChar:0,
-    numArray:0,
-    base64:0,
-    hex:0,
-    escape:0
-  };
-
-  var m, i, n, d, args, nums, ok;
-
-  // string.char: 復号できた文字列が怪しい場合だけ難読化にする
-  var reSC=/string\.char\s*\(([^)]*)\)/gi;
-  while((m=reSC.exec(text)) && counts.stringCharRaw<10000){
-    counts.stringCharRaw++;
-    args=m[1].split(",");
-    nums=[];
-    ok=true;
-    for(i=0;i<args.length && i<5000;i++){
-      var a=args[i].trim();
-      if(!a) continue;
-      n=Number(a);
-      if(!Number.isFinite(n)||n<0||n>0x10FFFF){ok=false;break;}
-      nums.push(n);
-    }
-    if(ok && nums.length){
-      d=obfDecodeNums(nums);
-      if(d && d.length>=12 && (obfHasSuspicious(d) || (obfEntropy(d)>4.2 && d.length>=40))){
-        strict.stringChar++;
-        addDecoded(d);
-      }
-    }
-  }
-
-  // 数値配列: 座標や設定配列を誤検知しない。復号して怪しい文字列になる場合だけ。
-  var reNum=/(?:\d+\s*,\s*){8,}\d+/g;
-  while((m=reNum.exec(text)) && counts.numArrayRaw<2000){
-    counts.numArrayRaw++;
-    var parts=m[0].split(",");
-    nums=[];
-    ok=true;
-    for(i=0;i<parts.length && i<5000;i++){
-      n=Number(parts[i].trim());
-      if(!Number.isFinite(n)||n<0||n>0x10FFFF){ok=false;break;}
-      nums.push(n);
-    }
-    if(ok && nums.length>=8){
-      d=obfDecodeNums(nums);
-      if(d && d.length>=30 && (obfHasSuspicious(d) || obfEntropy(d)>4.2)){
-        strict.numArray++;
-        addDecoded(d);
-      }
-    }
-  }
-
-  // Base64風: 長いID/トークンだけでは数えない。復号内容が怪しいか、非常に高いエントロピーの可読文字列だけ。
-  var reB64=/[A-Za-z0-9+\/=]{24,}/g;
-  while((m=reB64.exec(text)) && counts.base64Raw<5000){
-    counts.base64Raw++;
-    try{
-      var b=String(m[0]).replace(/-/g,"+").replace(/_/g,"/");
-      while(b.length%4) b+="=";
-      var bin=atob(b);
-      if(bin && bin.length>=30 && obfPrintableRatio(bin)>=0.82){
-        if(obfHasSuspicious(bin) || (obfEntropy(bin)>4.3 && bin.length>=64)){
-          strict.base64++;
-          addDecoded(bin);
-        }
-      }
-    }catch(e){}
-  }
-
-  // 16進: SHA等のハッシュだけでは数えない。復号して怪しい文字列になる場合だけ。
-  var reHex=/[0-9a-fA-F]{40,}/g;
-  while((m=reHex.exec(text)) && counts.hexRaw<5000){
-    counts.hexRaw++;
-    if(m[0].length%2!==0) continue;
-    var hs="";
-    for(i=0;i<m[0].length && i<4000;i+=2){
-      var hc=parseInt(m[0].slice(i,i+2),16);
-      if(hc>0) hs+=String.fromCharCode(hc);
-    }
-    if(hs && hs.length>=30 && obfPrintableRatio(hs)>=0.82){
-      if(obfHasSuspicious(hs) || obfEntropy(hs)>4.3){
-        strict.hex++;
-        addDecoded(hs);
-      }
-    }
-  }
-
-  // エスケープ: \n だけでは数えない。復号結果が怪しい場合だけ。
-  var litRe=/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
-  while((m=litRe.exec(text)) && counts.escapeRaw<20000){
-    counts.escapeRaw++;
-    var inner=m[0].slice(1,-1);
-    var dec=obfDecodeEscapes(inner);
-    if(dec && dec!==inner && dec.length>=12 && (obfHasSuspicious(dec) || obfEntropy(dec)>4.2)){
-      strict.escape++;
-      addDecoded(dec);
-    }
-  }
-
-  counts.sigRaw=(text.match(/luraph|lph|lura\.ph|obfuscator|protocode|virtual machine|bytecode|encrypted|decrypt|vm_|_lph|LPH_/gi)||[]).length;
-  counts.bitOpsRaw=(text.match(/\b(?:bit32|bxor|band|bor|bnot|lshift|rshift|arshift)\b/gi)||[]).length;
-  counts.vmIndexRaw=(text.match(/\[[0-9]+\]/g)||[]).length;
-  counts.oneLetterRaw=(text.match(/\blocal\s+[A-Za-z]\s*=/g)||[]).length;
-  counts.pcallRaw=(text.match(/\bpcall\s*\(/g)||[]).length;
-  counts.loadstringRaw=(text.match(/\b(?:loadstring|load)\s*\(/g)||[]).length;
-
-  var strictSignals =
-    (strict.stringChar>0?1:0) +
-    (strict.numArray>0?1:0) +
-    (strict.base64>0?1:0) +
-    (strict.hex>0?1:0) +
-    (strict.escape>0?1:0);
-
-  var score=0;
-
-  // 明確な難読化署名
-  if(counts.sigRaw>0) score += 35;
-
-  // 復号できた怪しい文字列が複数系統ある場合だけ強くする
-  if(strictSignals>=3) score += 25;
-  else if(strictSignals>=2) score += 15;
-  else if(strictSignals===1) score += 5;
-
-  // ビット演算/VM的テーブル/1文字変数/pcallは、単独では難読化にしない。他の証拠と組み合わさった場合だけ。
-  if(counts.bitOpsRaw>0 && (strictSignals>=1 || counts.sigRaw>0 || counts.vmIndexRaw>200)) score += 8;
-  if(counts.vmIndexRaw>250 && (strictSignals>=1 || counts.bitOpsRaw>0 || counts.oneLetterRaw>120)) score += 10;
-  if(counts.oneLetterRaw>150 && (strictSignals>=1 || counts.vmIndexRaw>200 || stats.maxLine>50000)) score += 7;
-  if(counts.pcallRaw>150 && (strictSignals>=1 || counts.sigRaw>0)) score += 4;
-
-  // loadstringは難読化には数えない。動的実行として別。
-  // エントロピー/超長行も、単独では弱くする。
-  if(stats.entropy>4.45 && stats.len>5000) score += 12;
-  else if(stats.entropy>4.35 && stats.len>5000) score += 6;
-
-  if(stats.maxLine>100000 && stats.entropy>4.1) score += 10;
-  else if(stats.maxLine>50000 && stats.entropy>4.0) score += 5;
-
-  if(score>100) score=100;
-
-  var label="なし";
-  if(score>=65) label="非常に高";
-  else if(score>=40) label="高";
-  else if(score>=20) label="中";
-
-  var likely=Boolean(counts.sigRaw>0 || strictSignals>=2 || score>=25);
-
-  return {
-    stats:stats,
-    score:score,
-    label:label,
-    likely:likely,
-    decodedText:decoded.join("\n"),
-    decodedSamples:samples.slice(0,12),
-    counts:{
-      stringChar:strict.stringChar,
-      numArray:strict.numArray,
-      base64:strict.base64,
-      hex:strict.hex,
-      escape:strict.escape,
-      bitOps:counts.bitOpsRaw,
-      vmIndex:counts.vmIndexRaw,
-      oneLetter:counts.oneLetterRaw,
-      pcall:counts.pcallRaw,
-      loadstring:counts.loadstringRaw,
-      sig:counts.sigRaw,
-      raw:counts
-    }
-  };
-}
-
 </script>
-<a class="discord-fab" href="https://discord.gg/96zU9bJ5W4" target="_blank" rel="noopener noreferrer" aria-label="Discord"><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M20.317 4.369a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.211.375-.445.865-.608 1.249a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.036A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.946 2.418-2.157 2.418z"/></svg></a>
+<script>
+"use strict";
+(function(){
+function L$(i){return document.getElementById(i);}
+function lesc(s){if(typeof esc==="function")return esc(s);return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
+function stripLuaComments(src){
+ var out=[],com=[],i=0,n=src.length;
+ function rep(ch,c){var s="";for(var k=0;k<c;k++)s+=ch;return s;}
+ while(i<n){
+  var c=src[i];
+  if(c==="["){var j=i+1,eq=0;while(j<n&&src[j]==="="){eq++;j++;}if(j<n&&src[j]==="["){var close="]"+rep("=",eq)+"]";var end=src.indexOf(close,j+1);if(end<0)end=n-1;out.push(src.slice(i,end+close.length));i=end+close.length;continue;}}
+  if(c==="-"&&i+1<n&&src[i+1]==="-"){
+   var j2=i+2;
+   if(j2<n&&src[j2]==="["){var k=j2+1,eq2=0;while(k<n&&src[k]==="="){eq2++;k++;}if(k<n&&src[k]==="["){var close2="]"+rep("=",eq2)+"]";var end2=src.indexOf(close2,k+1);if(end2<0)end2=n-1;com.push(src.slice(i,end2+close2.length));i=end2+close2.length;continue;}}
+   var end3=src.indexOf("\n",i+2);if(end3<0)end3=n;com.push(src.slice(i,end3));i=end3;continue;
+  }
+  if(c==="\""||c==="'"){var q=c;out.push(c);i++;while(i<n){var d=src[i];out.push(d);if(d==="\\"&&i+1<n){i++;out.push(src[i]);i++;continue;}if(d===q){i++;break;}i++;}continue;}
+  out.push(c);i++;
+ }
+ return {active:out.join(""),comments:com.join("\n")};
+}
+function uniq(a){var m={},o=[];for(var i=0;i<a.length;i++){var k=String(a[i]);if(!m[k]){m[k]=1;o.push(a[i]);}}return o;}
+function trunc(s,n){s=String(s||"");return s.length>n?s.slice(0,n)+"...":s;}
+function hostFromUrl(u){try{if(typeof URL==="function")return new URL(u).hostname.toLowerCase();}catch(e){}var m=String(u).match(/^(?:https?:\/\/|wss?:\/\/|www\.|@)?([^\/?#\s]+)/i);return m?m[1].toLowerCase():"";}
+function extractUrls(text){var re=/https?:\/\/[^\s"'<>)\]]+|wss?:\/\/[^\s"'<>)\]]+/gi,m,out=[];while((m=re.exec(text))&&out.length<5000){out.push(String(m[0]).replace(/[),.;]+$/,""));}return uniq(out);}
+function classifyUrl(u){var x=String(u||"").toLowerCase();
+ if(/discord(?:app)?\.com\/api\/webhooks\//.test(x))return "webhook";
+ if(/hooks\.slack\.com\/services\//.test(x))return "webhook";
+ if(/api\.telegram\.org\/bot/.test(x))return "telegram_api";
+ if(/(?:transfer\.sh|file\.io|0x0\.st|uguu\.se|tmpfiles\.org|litterbox\.catbox\.moe|catbox\.moe\/user\.php|envs\.sh|ix\.io|dpaste\.com\/api|hastebin\.com\/documents|rentry\.co\/api|justpaste\.it|controlc\.com|ghostbin\.co|paste\.ee\/api|nekoweb\.org|filebin\.net|pastebin\.com\/api)/.test(x))return "exfil";
+ if(/discord\.gg\/|discord(?:app)?\.com\/invite\/|^https?:\/\/t\.me\//.test(x))return "invite";
+ if(/^https?:\/\//.test(x)||/^wss?:\/\//.test(x))return "generic";
+ return "other";}
+function printable(s){if(!s)return false;s=String(s);var ok=0;for(var i=0;i<s.length;i++){var c=s.charCodeAt(i);if(c===9||c===10||c===13||(c>=32&&c<=126)||c>=160)ok++;}return ok/Math.max(1,s.length)>0.82;}
+function entropy(s){s=String(s||"");if(!s.length)return 0;var f={};for(var i=0;i<s.length;i++){var c=s.charCodeAt(i)&255;f[c]=(f[c]||0)+1;}var e=0;for(var k in f){var p=f[k]/s.length;e-=p*Math.log(p)/Math.log(2);}return e;}
+function decodeNums(nums){if(!nums.length||nums.length>5000)return null;try{var parts=[];for(var i=0;i<nums.length;i+=500){parts.push(String.fromCodePoint.apply(null,nums.slice(i,i+500)));}return parts.join("");}catch(e){return null;}}
+function decodeEscapes(s){return String(s||"").replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|\\([0-7]{1,3})|\\(.)/g,function(m,ubr,u4,hx,oct,ch){try{if(ubr!==undefined)return String.fromCodePoint(parseInt(ubr,16));if(u4!==undefined)return String.fromCharCode(parseInt(u4,16));if(hx!==undefined)return String.fromCharCode(parseInt(hx,16));if(oct!==undefined)return String.fromCharCode(parseInt(oct,8));if(ch==="n")return "\n";if(ch==="t")return "\t";if(ch==="r")return "\r";if(ch==="0")return "\0";return ch;}catch(e){return m;}});}
+function obfSuspicious(s){s=String(s||"").toLowerCase();return /https?:|wss?:|discord|webhook|hooks\.slack|api\.telegram|telegram|pastebin|rentry|ghostbin|dpaste|hastebin|file\.io|0x0|transfer\.sh|envs\.sh|ix\.io|justpaste|controlc|nekoweb|filebin|paste\.ee|litterbox|catbox|loadstring|writefile|readfile|appendfile|setclipboard|getclipboard|screenshot|capture|httpget|httppost|postasync|getasync|request|httpservice|game:getservice|namecall|fireclickdetector|firetouchinterest|fireremote|getgenv|setgenv|queue_on_teleport|bit32|bxor|band|bor|vm_|opcode|decrypt|encrypt|bytecode/.test(s);}
+function detectObfuscation(text){
+ text=String(text||"");
+ var lines=text.split("\n"),maxLine=0;for(var li=0;li<lines.length;li++){if(lines[li].length>maxLine)maxLine=lines[li].length;}
+ var pr=0;for(var pi=0;pi<text.length;pi++){var pc=text.charCodeAt(pi);if(pc===9||pc===10||pc===13||(pc>=32&&pc<=126)||pc>=160)pr++;}
+ var stats={len:text.length,lines:lines.length,maxLine:maxLine,entropy:entropy(text),printable:text.length?pr/text.length:0};
+ var decoded=[],samples=[],seen={};
+ function addD(s){s=String(s||"");if(!s||seen[s])return;seen[s]=1;decoded.push(s);if(samples.length<12)samples.push(trunc(s,160));}
+ var strict={stringChar:0,numArray:0,base64:0,hex:0,escape:0};
+ var m,i,n,d,ok,nums;
+ var reSC=/string\.char\s*\(([^)]*)\)/gi,cSC=0;
+ while((m=reSC.exec(text))&&cSC<10000){cSC++;var args=m[1].split(",");nums=[];ok=true;for(i=0;i<args.length&&i<5000;i++){var a=args[i].trim();if(!a)continue;n=Number(a);if(!Number.isFinite(n)||n<0||n>0x10FFFF){ok=false;break;}nums.push(n);}if(ok&&nums.length){d=decodeNums(nums);if(d&&d.length>=12&&(obfSuspicious(d)||(entropy(d)>4.2&&d.length>=40))){strict.stringChar++;addD(d);}}}
+ var reNum=/(?:\d+\s*,\s*){8,}\d+/g,cNum=0;
+ while((m=reNum.exec(text))&&cNum<2000){cNum++;var parts=m[0].split(",");nums=[];ok=true;for(i=0;i<parts.length&&i<5000;i++){n=Number(parts[i].trim());if(!Number.isFinite(n)||n<0||n>0x10FFFF){ok=false;break;}nums.push(n);}if(ok&&nums.length>=8){d=decodeNums(nums);if(d&&d.length>=30&&(obfSuspicious(d)||entropy(d)>4.2)){strict.numArray++;addD(d);}}}
+ var reB64=/[A-Za-z0-9+\/=]{24,}/g,cB=0;
+ while((m=reB64.exec(text))&&cB<5000){cB++;try{var b=String(m[0]).replace(/-/g,"+").replace(/_/g,"/");while(b.length%4)b+="=";var bin=atob(b);if(bin&&bin.length>=30&&printable(bin)&&(obfSuspicious(bin)||(entropy(bin)>4.3&&bin.length>=64))){strict.base64++;addD(bin);}}catch(e){}}
+ var reHex=/[0-9a-fA-F]{40,}/g,cH=0;
+ while((m=reHex.exec(text))&&cH<5000){cH++;if(m[0].length%2!==0)continue;var hs="";for(i=0;i<m[0].length&&i<4000;i+=2){var hc=parseInt(m[0].slice(i,i+2),16);if(hc>0)hs+=String.fromCharCode(hc);}if(hs&&hs.length>=30&&printable(hs)&&(obfSuspicious(hs)||entropy(hs)>4.3)){strict.hex++;addD(hs);}}
+ var litRe=/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,cE=0;
+ while((m=litRe.exec(text))&&cE<20000){cE++;var inner=m[0].slice(1,-1);var dec=decodeEscapes(inner);if(dec&&dec!==inner&&dec.length>=12&&(obfSuspicious(dec)||entropy(dec)>4.2)){strict.escape++;addD(dec);}}
+ var sig=(text.match(/luraph|lph|lura\.ph|obfuscator|protocode|virtual machine|bytecode|encrypted|decrypt|vm_|_lph|LPH_/gi)||[]).length;
+ var bitOps=(text.match(/\b(?:bit32|bxor|band|bor|bnot|lshift|rshift|arshift)\b/gi)||[]).length;
+ var vmIndex=(text.match(/\[[0-9]+\]/g)||[]).length;
+ var oneLetter=(text.match(/\blocal\s+[A-Za-z]\s*=/g)||[]).length;
+ var pcall=(text.match(/\bpcall\s*\(/g)||[]).length;
+ var loadstring=(text.match(/\b(?:loadstring|load)\s*\(/g)||[]).length;
+ var sSig=(strict.stringChar>0?1:0)+(strict.numArray>0?1:0)+(strict.base64>0?1:0)+(strict.hex>0?1:0)+(strict.escape>0?1:0);
+ var score=0;
+ if(sig>0)score+=35;
+ if(sSig>=3)score+=25;else if(sSig>=2)score+=15;else if(sSig===1)score+=5;
+ if(bitOps>0&&(sSig>=1||sig>0||vmIndex>200))score+=8;
+ if(vmIndex>250&&(sSig>=1||bitOps>0||oneLetter>120))score+=10;
+ if(oneLetter>150&&(sSig>=1||vmIndex>200||maxLine>50000))score+=7;
+ if(pcall>150&&(sSig>=1||sig>0))score+=4;
+ if(stats.entropy>4.45&&stats.len>5000)score+=12;else if(stats.entropy>4.35&&stats.len>5000)score+=6;
+ if(maxLine>100000&&stats.entropy>4.1)score+=10;else if(maxLine>50000&&stats.entropy>4.0)score+=5;
+ if(score>100)score=100;
+ var label="なし";if(score>=65)label="非常に高";else if(score>=40)label="高";else if(score>=20)label="中";
+ var likely=Boolean(sig>0||sSig>=2||score>=25);
+ return {stats:stats,score:score,label:label,likely:likely,decodedText:decoded.join("\n"),decodedSamples:samples,counts:{stringChar:strict.stringChar,numArray:strict.numArray,base64:strict.base64,hex:strict.hex,escape:strict.escape,bitOps:bitOps,vmIndex:vmIndex,oneLetter:oneLetter,pcall:pcall,loadstring:loadstring,sig:sig}};
+}
+function detectNetwork(text){
+ text=String(text||"");var targets=[],m;
+ function add(u,k){if(u)targets.push({url:String(u),kind:k});}
+ var re;
+ re=/\bHttpGet\s*\(\s*["']([^"']+)["']/gi;while((m=re.exec(text)))add(m[1],"get");
+ re=/\bGetAsync\s*\(\s*["']([^"']+)["']/gi;while((m=re.exec(text)))add(m[1],"get");
+ re=/\bHttpPost\s*\(\s*["']([^"']+)["']/gi;while((m=re.exec(text)))add(m[1],"post");
+ re=/\bPostAsync\s*\(\s*["']([^"']+)["']/gi;while((m=re.exec(text)))add(m[1],"post");
+ var reReq=/\b(?:syn\.|http\.|arceusx\.|fluxus\.)?request\s*\(\s*\{|http_request\s*\(\s*\{/gi,rp=0,rg=0,bc=0;
+ while((m=reReq.exec(text))){var chunk=text.substr(m.index,2500);var um=chunk.match(/Url\s*=\s*["']([^"']+)["']/i);var mm=chunk.match(/Method\s*=\s*["']([A-Za-z]+)["']/i);var hb=/Body\s*=/.test(chunk);if(hb)bc++;var k="get";if(mm&&String(mm[1]).toUpperCase()==="POST"){k="post";rp++;}else if(hb){k="post";rp++;}else{rg++;}if(um)add(um[1],k);}
+ var seen={},ut=[];for(var i=0;i<targets.length;i++){var kk=targets[i].url+"|"+targets[i].kind;if(!seen[kk]){seen[kk]=1;ut.push(targets[i]);}}
+ return {targets:ut,postApi:(text.match(/\bHttpPost\s*\(|\bPostAsync\s*\(/gi)||[]).length+rp,getApi:(text.match(/\bHttpGet\s*\(|\bGetAsync\s*\(/gi)||[]).length+rg,bodyApi:bc};
+}
+function detectLocal(text){return {write:(text.match(/\b(?:writefile|appendfile)\s*\(/gi)||[]).length,read:(text.match(/\breadfile\s*\(/gi)||[]).length,clipSet:(text.match(/\bsetclipboard\s*\(/gi)||[]).length,clipGet:(text.match(/\bgetclipboard\s*\(/gi)||[]).length,capture:(text.match(/\b(?:screenshot|capture|getscreenshot|capturegame)\s*\(/gi)||[]).length};}
+function detectInput(text){return {ui:(text.match(/\bUserInputService\s*\.\s*(?:InputBegan|InputChanged|KeyPressed|TouchTap|MouseButton|KeyboardKeyPressed|TouchStarted|TouchMoved|TouchEnded)/gi)||[]).length,virtual:(text.match(/\bVirtualUser\b/gi)||[]).length};}
+function analyzeLua(code){
+ var raw=String(code||"");var MAX=3000000;var truncated=raw.length>MAX;var scan=truncated?raw.slice(0,MAX):raw;
+ var st=stripLuaComments(scan);var active=st.active||"",comments=st.comments||"";
+ var obf=detectObfuscation(active);
+ var allText=active+"\n"+(obf.decodedText||"");
+ var net=detectNetwork(active),local=detectLocal(active),input=detectInput(active);
+ var allUrls=uniq(extractUrls(allText)),commentUrls=uniq(extractUrls(comments));
+ var webhookUrls=[],telegramUrls=[],exfilUrls=[],inviteUrls=[],genericUrls=[];
+ for(var i=0;i<allUrls.length;i++){var u=allUrls[i],c=classifyUrl(u);
+  if(c==="webhook")webhookUrls.push(u);else if(c==="telegram_api")telegramUrls.push(u);else if(c==="exfil")exfilUrls.push(u);else if(c==="invite")inviteUrls.push(u);else if(c==="generic")genericUrls.push(u);}
+ var postTargets=[],getTargets=[];
+ for(i=0;i<net.targets.length;i++){if(net.targets[i].kind==="post")postTargets.push(net.targets[i].url);else getTargets.push(net.targets[i].url);}
+ var evidence=[];
+ function pushEv(key,label,count,examples,impact,importance){count=Number(count||0);if(count<=0)return;evidence.push({key:key,label:label,count:count,examples:(examples||[]).slice(0,3).map(function(x){return trunc(x,120);}),impact:impact,importance:Number(importance||0)});}
+ var webhookAll=uniq(webhookUrls.concat(telegramUrls));
+ pushEv("webhook","Webhook/API endpoint",webhookAll.length,webhookAll,"logger_strong",100);
+ var strongRecord=net.postApi>0||local.write>0||local.capture>0||local.clipGet>0||input.ui>0;
+ if(exfilUrls.length&&strongRecord)pushEv("exfil_post","外部保存/送信先URL",exfilUrls.length,exfilUrls,"logger_strong",95);
+ else if(exfilUrls.length)pushEv("exfil_url","外部保存URL（送信未確認）",exfilUrls.length,exfilUrls,"logger_weak",60);
+ var postEx=postTargets.slice();if(postEx.length<3&&net.postApi>0)postEx.push("PostAsync / HttpPost / request POST");
+ pushEv("post","外部送信API",net.postApi,postEx,"logger_strong",98);
+ pushEv("file_write","ファイル書き込み",local.write,local.write?["writefile / appendfile"]:[],"logger_strong",90);
+ if(local.read>0&&(net.postApi>0||local.write>0))pushEv("file_read_exfil","ファイル読み取り＋送信/記録",local.read,["readfile + post/write"],"logger_strong",88);
+ else if(local.read>0)pushEv("file_read","ファイル読み取り",local.read,["readfile"],"logger_weak",55);
+ pushEv("capture","画面/キャプチャ取得",local.capture,local.capture?["screenshot / capture"]:[],"logger_strong",87);
+ var clip=local.clipSet+local.clipGet;
+ if(clip>0)pushEv("clipboard","クリップボード操作",clip,[local.clipSet?"setclipboard":"",local.clipGet?"getclipboard":""].filter(Boolean),(net.postApi>0||local.write>0)?"logger_strong":"logger_weak",80);
+ var inp=input.ui+input.virtual;
+ if(inp>0)pushEv("input","入力監視",inp,[input.ui?"UserInputService":"",input.virtual?"VirtualUser":""].filter(Boolean),(net.postApi>0||local.write>0)?"logger_strong":"logger_weak",78);
+ var getEx=getTargets.slice();if(getEx.length<3&&net.getApi>0)getEx.push("HttpGet / GetAsync / request GET");
+ pushEv("get","外部取得API",net.getApi,getEx,"not_logger",40);
+ pushEv("invite","招待リンク",inviteUrls.length,inviteUrls,"not_logger",20);
+ pushEv("url","通常URL",genericUrls.length,genericUrls,"not_logger",10);
+ pushEv("comment","コメント内URL",commentUrls.length,commentUrls,"not_logger",5);
+ if(obf.likely)pushEv("obf","難読化/VM手がかり",1,["score "+obf.score+"/100","string.char "+obf.counts.stringChar,"Base64 "+obf.counts.base64,"hex "+obf.counts.hex],"context",50);
+ evidence.sort(function(a,b){return b.importance-a.importance;});
+ var strong=false,weak=false;
+ for(i=0;i<evidence.length;i++){if(evidence[i].impact==="logger_strong")strong=true;else if(evidence[i].impact==="logger_weak")weak=true;}
+ var hasInteract=net.postApi>0||net.getApi>0||local.write>0||local.read>0||local.capture>0||clip>0||input.ui>0||allUrls.length>0;
+ var uncertain=!strong&&!weak&&obf.score>=70&&hasInteract;
+ var loggerClass=strong?"strong":uncertain?"unknown":weak?"weak":"none";
+ var loggerLabel={strong:"ロガー: 強",weak:"ロガー: 弱",none:"ロガー: なし",unknown:"ロガー: 不明"}[loggerClass];
+ var possibility={strong:"可能性: 高",weak:"可能性: 中",none:"可能性: 低",unknown:"断定不可"}[loggerClass];
+ var notLogger=[];
+ if(inviteUrls.length)notLogger.push("招待リンク");
+ if(genericUrls.length)notLogger.push("通常URL");
+ if(commentUrls.length)notLogger.push("コメント内URL");
+ if(net.getApi>0&&net.postApi===0&&local.write===0&&local.capture===0)notLogger.push("外部取得のみ");
+ var reason="";
+ if(strong){var s=[];for(i=0;i<evidence.length&&s.length<3;i++)if(evidence[i].impact==="logger_strong")s.push(evidence[i].label);reason="送信/記録/Webhookの証拠: "+s.join(", ");}
+ else if(weak){var w=[];for(i=0;i<evidence.length&&w.length<3;i++)if(evidence[i].impact==="logger_weak")w.push(evidence[i].label);reason="弱い証拠: "+w.join(", ");}
+ else if(uncertain)reason="難読化が強く、復号できない部分があるため断定できない";
+ else reason=notLogger.length?("ロガーではない要素: "+notLogger.join(", ")):"通信・記録・Webhookは見つからなかった";
+ var definite=uniq(webhookAll.concat(postTargets).concat(strongRecord?exfilUrls:[]));
+ return {findings:[],meta:{truncated:truncated,stats:obf.stats,hosts:uniq(allUrls.map(hostFromUrl).filter(Boolean)),urls:allUrls,webhookUrls:webhookUrls,telegramUrls:telegramUrls,exfilUrls:exfilUrls,inviteUrls:inviteUrls,genericUrls:genericUrls,commentUrls:commentUrls,postTargets:uniq(postTargets),getTargets:uniq(getTargets),evidence:evidence,loggerClass:loggerClass,loggerLabel:loggerLabel,possibility:possibility,reason:reason,notLoggerLabel:notLogger.length?("ロガーではない要素: "+notLogger.join(", ")):"",obfScore:obf.score,obfLabel:obf.label,obfLikely:obf.likely,decodedSamples:obf.decodedSamples,definite:definite,counts:{webhook:webhookAll.length,post:net.postApi,get:net.getApi,invite:inviteUrls.length,url:genericUrls.length,comment:commentUrls.length,fileWrite:local.write,fileRead:local.read,clip:clip,capture:local.capture,input:inp,obf:obf.score}}};
+}
+var selfCache=null;
+function loggerSelfTest(){
+ if(selfCache)return selfCache;
+ var tests=[
+  {name:"Webhook送信",code:'game:GetService("HttpService"):PostAsync("https://discord.com/api/webhooks/1/abc","{}")',expect:"strong"},
+  {name:"Discord招待のみ",code:'local u="https://discord.gg/abc" print(u)',expect:"none"},
+  {name:"通常GET",code:'game:HttpGet("https://example.com/data")',expect:"none"},
+  {name:"ファイル書き込み",code:'writefile("log.txt","x")',expect:"strong"},
+  {name:"コメント内Webhook",code:'-- https://discord.com/api/webhooks/1/abc\nprint("ok")',expect:"none"},
+  {name:"string.char Webhook",code:'local u=string.char(104,116,116,112,115,58,47,47,100,105,115,99,111,114,100,46,99,111,109,47,97,112,105,47,119,101,98,104,111,111,107,115,47,49,47,97,98,99) print(u)',expect:"strong"}
+ ];
+ var results=[],ok=true;
+ for(var i=0;i<tests.length;i++){try{var r=analyzeLua(tests[i].code);var got=r&&r.meta?r.meta.loggerClass:"error";var pass=got===tests[i].expect;if(!pass)ok=false;results.push({name:tests[i].name,expect:tests[i].expect,got:got,pass:pass});}catch(e){ok=false;results.push({name:tests[i].name,expect:tests[i].expect,got:"exception",pass:false,err:String(e&&e.message||e)});}}
+ selfCache={ok:ok,results:results};return selfCache;
+}
+function renderLogger(){
+ var t0=(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
+ var box=L$("loggerBox");if(!box)return;
+ box.style.display="block";var close=L$("loggerClose");if(close)close.style.display="inline-block";
+ var codeEl=L$("code");var code=codeEl?String(codeEl.value||""):"";
+ var health={status:"OK",error:"",bytes:code.length,scanned:0,parseMs:0,truncated:false};
+ var res={meta:{}};
+ try{
+  if(!code.trim())health.status="入力待ち";
+  else res=analyzeLua(code)||res;
+ }catch(e){health.status="エラー";health.error=String(e&&e.message||e);}
+ var t1=(typeof performance!=="undefined"&&performance.now)?performance.now():Date.now();
+ health.parseMs=Math.round((t1-t0)*10)/10;
+ var meta=res.meta||{};var counts=meta.counts||{};var evidence=meta.evidence||[];
+ health.truncated=Boolean(meta.truncated);health.scanned=(meta.stats&&meta.stats.len)||0;
+ var self=loggerSelfTest();
+ var engineTitle=health.status==="エラー"?"ロガーエンジン: 異常":health.status==="入力待ち"?"ロガーエンジン: 待機":"ロガーエンジン: 正常";
+ var statusClass=health.status==="エラー"?"log-error":(!self.ok||meta.loggerClass==="strong"||meta.loggerClass==="unknown"||evidence.length>0)?"log-warn":health.status==="入力待ち"?"log-neutral":"log-ok";
+ function impLabel(x){return x==="logger_strong"?"ロガー: 強":x==="logger_weak"?"ロガー: 弱":x==="not_logger"?"ロガーではない":"解析精度";}
+ function impClass(x){return x==="logger_strong"?"log-imp-strong":x==="logger_weak"?"log-imp-weak":x==="not_logger"?"log-imp-not":"log-imp-context";}
+ var html="";
+ html+='<div class="log-status '+statusClass+'">';
+ html+='<div class="log-verdict">'+lesc(engineTitle)+' / 自己診断: '+(self.ok?"合格":"不合格")+'</div>';
+ html+='<div class="log-reason">'+lesc(meta.loggerLabel||"ロガー: 入力待ち")+' / '+lesc(meta.possibility||"")+'</div>';
+ if(meta.reason)html+='<div class="log-reason">'+lesc(meta.reason)+'</div>';
+ if(meta.notLoggerLabel)html+='<div class="log-note">'+lesc(meta.notLoggerLabel)+'</div>';
+ if(health.error)html+='<div class="log-note err">'+lesc(health.error)+'</div>';
+ html+='<div class="log-note">Lua '+health.bytes+'B / 走査 '+health.scanned+'B / 解析 '+health.parseMs+'ms / 検知 '+evidence.length+'カテゴリ</div>';
+ html+='<div class="row" style="margin-top:8px"><button id="loggerCopyBtn" class="gh sm">レポートコピー</button></div>';
+ html+='</div>';
+ var def=meta.definite||[];
+ html+='<div class="log-status '+(def.length?"log-definite":"log-definite-none")+'">';
+ html+='<div class="log-verdict">確実にロガーだと思うURL</div>';
+ if(def.length){html+='<div class="log-reason">'+def.length+'件 / 送信・記録・Webhook証拠あり / 招待・通常URL・コメント・GETのみは含めない</div>';html+='<div class="log-hosts">'+lesc(def.slice(0,20).join("\n"))+(def.length>20?"\nほか"+(def.length-20)+"件":"")+'</div>';}
+ else html+='<div class="log-reason">なし</div>';
+ html+='</div>';
+ function card(k,v,sub){html+='<div class="log-card"><div class="log-k">'+lesc(k)+'</div><div class="log-v">'+lesc(v)+'</div>'+(sub?'<div class="log-sub2">'+lesc(sub)+'</div>':"")+'</div>';}
+ html+='<div class="log-grid">';
+ card("状態",health.status,"analyzeLua OK");
+ card("自己診断",self.ok?"合格":"不合格",self.results.length+" tests");
+ card("ロガー",meta.loggerClass||"-",meta.possibility||"");
+ card("送信",(counts.post||0)+"",(counts.webhook||0)+" webhook");
+ card("取得",(counts.get||0)+"","GETのみはロガー扱いしない");
+ card("招待",(counts.invite||0)+"","ロガーではない");
+ card("URL",((counts.url||0)+(counts.comment||0))+"","通常 "+(counts.url||0)+" / コメント "+(counts.comment||0));
+ card("記録",((counts.fileWrite||0)+(counts.capture||0)+(counts.clip||0))+"","file "+(counts.fileWrite||0)+" / cap "+(counts.capture||0)+" / clip "+(counts.clip||0));
+ card("難読化",meta.obfLabel||"なし",(meta.obfLikely?"手がかりあり":"手がかりなし")+" / score "+(meta.obfScore||0));
+ html+='</div>';
+ html+='<div class="log-section-title">根拠（上から重要）</div>';
+ if(evidence.length){html+='<div class="log-cats">';for(var i=0;i<evidence.length&&i<12;i++){var e=evidence[i];html+='<div class="log-cat"><div class="log-cat-head"><span>'+lesc(e.label)+'</span><b>'+e.count+'件</b></div><div class="log-cat-sample"><span class="'+impClass(e.impact)+'">'+lesc(impLabel(e.impact))+'</span>'+(e.examples&&e.examples.length?' / '+lesc(e.examples.join(" / ")):"")+'</div></div>';}html+='</div>';}
+ else html+='<div class="log-more">検知カテゴリはありません。ロガー自体は動作しています。</div>';
+ function listSec(title,arr,note){arr=arr||[];if(!arr.length)return;html+='<div class="log-section-title">'+lesc(title)+'</div><div class="log-hosts">'+lesc(arr.slice(0,12).join("\n"))+(arr.length>12?"\nほか"+(arr.length-12)+"件":"")+'</div>'+(note?'<div class="log-note">'+lesc(note)+'</div>':"");}
+ listSec("Webhook/API endpoint",uniq((meta.webhookUrls||[]).concat(meta.telegramUrls||[])),"この種別はロガー強");
+ listSec("外部送信先",meta.postTargets||[],"POST/Bodyに渡されたURL");
+ listSec("外部取得先",meta.getTargets||[],"GETのみはロガー扱いしない");
+ listSec("招待リンク",meta.inviteUrls||[],"ロガーではない");
+ listSec("通常URL",meta.genericUrls||[],"単なる文字列/参照");
+ listSec("コメント内URL",meta.commentUrls||[],"実行されない。参考のみ");
+ listSec("復号サンプル",meta.decodedSamples||[],"string.char / Base64 / 16進 / エスケープ復元");
+ box.innerHTML=html;
+ var full="【自己診断】\n";for(i=0;i<self.results.length;i++){var sr=self.results[i];full+=(sr.pass?"PASS":"FAIL")+" "+sr.name+" expect="+sr.expect+" got="+sr.got+"\n";}
+ full+="\n【エンジン】\nstatus="+health.status+" bytes="+health.bytes+" scanned="+health.scanned+" parseMs="+health.parseMs+" truncated="+(health.truncated?"yes":"no")+"\n";
+ full+="\n【判定】\n"+(meta.loggerLabel||"")+" "+(meta.possibility||"")+"\n"+(meta.reason||"")+"\n"+(meta.notLoggerLabel||"")+"\n";
+ full+="\n【確実にロガーだと思うURL】\n"+(def.length?def.join("\n"):"なし")+"\n";
+ full+="\n【根拠】\n";for(i=0;i<evidence.length;i++){full+=evidence[i].label+": "+evidence[i].count+"件 / "+impLabel(evidence[i].impact)+"\n  "+(evidence[i].examples||[]).join(" / ")+"\n";}
+ full+="\n【統計】\nentropy="+(((meta.stats&&meta.stats.entropy)||0).toFixed(2))+" obf="+(meta.obfScore||0)+"/100 ("+(meta.obfLabel||"なし")+")\n";
+ var det=document.createElement("div");det.className="log-details";
+ var pre=document.createElement("pre");pre.className="snip";pre.textContent=full;det.appendChild(pre);
+ var toggle=document.createElement("button");toggle.className="gh sm";toggle.textContent="詳細を開く";
+ toggle.onclick=function(){if(det.style.display==="block"){det.style.display="none";toggle.textContent="詳細を開く";}else{det.style.display="block";toggle.textContent="詳細を閉じる";}};
+ box.appendChild(toggle);box.appendChild(det);
+ var copyBtn=L$("loggerCopyBtn");
+ if(copyBtn&&typeof cp==="function")copyBtn.onclick=function(){cp(full,copyBtn,"レポートコピー");};
+}
+function ensureLoggerUI(){
+ var btn=L$("loggerBtn"),close=L$("loggerClose"),box=L$("loggerBox");
+ if(btn)btn.onclick=renderLogger;
+ if(close)close.onclick=function(){if(box)box.style.display="none";close.style.display="none";};
+}
+try{ensureLoggerUI();}catch(e){}
+})();
+</script>
 </body>
 </html>
