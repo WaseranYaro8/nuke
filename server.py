@@ -19,16 +19,13 @@ else:
 TTL, ONLINE = 120, 15
 MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 8, 200000, 100000, 1000, 60
 L = threading.Lock()
-KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK = {}, {}, [], {}, {}
+KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, IPBANS = {}, {}, [], {}, {}, {}
 Q, SEEN, REP, UC, RL = {}, {}, {}, {}, {}
+SESSIONS, GEO_CACHE, REJECT_LOG = {}, {}, []
 OWNER_ID = None
-REJECT_LOG = []
-SESSIONS = {}
-CONSENTS = {}
-IPBANS = {}
-GEO_CACHE = {}
 NEED_RESTORE = [False]
 DIRTY = [False]
+PERSIST = {"t": 0}
 GIST_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
 OWNER_ENV = os.environ.get("OWNER_ID", "")
@@ -36,15 +33,15 @@ GH_OWNER = None
 GH_SHA = None
 GH_REPO = "nuke-db"
 
-LUA = r"""-- NUKE / ワセ・ヌケ
+LUA = r"""
 local BASE = "__BASE__"
 local key = (getgenv and getgenv().NukeKey) or NukeKey
-if type(key) ~= "string" or key == "" then warn("[NUKE] NukeKeyが無い") return end
+if type(key) ~= "string" or key == "" then return end
 local Players = game:GetService("Players")
 local Http = game:GetService("HttpService")
 local lp = Players.LocalPlayer
 local req = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
-if not req then warn("[NUKE] HTTP非対応のexecutor") return end
+if not req then return end
 local function get(p)
     local ok, r = pcall(req, {Url = BASE .. p, Method = "GET", Headers = {["ngrok-skip-browser-warning"] = "true", ["serveo-skip-browser-warning"] = "true"}})
     if not ok or not r then return end
@@ -62,11 +59,10 @@ local qot = queue_on_teleport or (syn and syn.queue_on_teleport)
 if qot then
     pcall(qot, ('getgenv().NukeKey = "%s" loadstring(game:HttpGet("%s/client.lua"))()'):format(key, BASE))
 end
-print("[NUKE] linked: " .. lp.Name .. " [" .. lp.UserId .. "]")
 task.spawn(function()
     while true do
         local d = get("/api/poll?key=" .. Http:UrlEncode(key) .. "&id=" .. lp.UserId)
-        if d and d.bad then warn("[NUKE] キーが無効") break end
+        if d and d.bad then return end
         if d and type(d.codes) == "table" then
             for _, code in ipairs(d.codes) do
                 task.spawn(function()
@@ -85,7 +81,7 @@ end)
 def _ghreq(method, url, payload=None):
     data = json.dumps(payload).encode() if payload is not None else None
     r = urllib.request.Request(url, data=data, method=method,
-        headers={"User-Agent": "nuke", "Authorization": "token " + GIST_TOKEN,
+        headers={"User-Agent": "Mozilla/5.0", "Authorization": "token " + GIST_TOKEN,
                  "Content-Type": "application/json", "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(r, timeout=10) as x:
         return json.loads(x.read().decode())
@@ -138,22 +134,21 @@ def db_save(data):
             GH_SHA = None
 
 def snapshot():
-    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "saves": SAVES, "pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS, "consents": CONSENTS}
+    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "saves": SAVES, "pubblock": PUBBLOCK, "ipbans": IPBANS, "owner": OWNER_ID}
 
 def load():
-    global KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, OWNER_ID, Q
+    global KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, IPBANS, OWNER_ID, Q
     try:
         with open(DB) as f: d = json.load(f)
     except Exception: d = {}
-    NEED_RESTORE[0] = bool(GIST_TOKEN)
     KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); SAVES = d.get("saves", {})
+    PUBBLOCK = {int(k): float(v) for k, v in d.get("pubblock", {}).items() if str(k).isdigit()}
+    IPBANS = {str(k): float(v) for k, v in d.get("ipbans", {}).items()}
     OWNER_ID = int(OWNER_ENV) if OWNER_ENV.strip().isdigit() else d.get("owner")
-    PUBBLOCK = {}
-    IPBANS = d.get("ipbans", {})
-    CONSENTS = d.get("consents", {})
     BYID = {v["id"]: k for k, v in KEYS.items()}
     now = time.time()
     Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in d.get("queue", {}).items() if k in KEYS}
+    NEED_RESTORE[0] = bool(GIST_TOKEN)
 
 def save():
     os.makedirs(os.path.dirname(DB), exist_ok=True)
@@ -263,20 +258,27 @@ def moderate(title, name, code):
 def parse_ua(ua):
     ua = ua or ""
     dev, osn, model, browser = "PC", "Unknown", "", "Unknown"
-    if "Roblox" in ua or "WinInet" in ua or "Hydra" in ua or "Delta" in ua: dev = "Executor"
+    if "Roblox" in ua or "WinInet" in ua or "Hydra" in ua or "Delta" in ua or "Codex" in ua or "Wave" in ua or "Fluxus" in ua:
+        dev = "Executor"
     if "Android" in ua:
-        osn = "Android"; dev = "Tablet" if "Tablet" in ua or ("Mobile" not in ua and "SM-" in ua) else "Mobile"
+        osn = "Android"; dev = "Mobile"
         m = re.search(r"Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))", ua)
         if m: model = m.group(1).strip()
-    elif "iPhone" in ua: osn, dev, model = "iOS", "Mobile", "iPhone"
-    elif "iPad" in ua: osn, dev, model = "iOS", "Tablet", "iPad"
-    elif "Windows" in ua: osn = "Windows"
-    elif "Mac OS" in ua: osn = "macOS"
-    elif "Linux" in ua: osn = "Linux"
+    elif "iPhone" in ua:
+        osn, dev, model = "iOS", "Mobile", "iPhone"
+    elif "iPad" in ua:
+        osn, dev, model = "iOS", "Tablet", "iPad"
+    elif "Windows" in ua:
+        osn = "Windows"
+    elif "Mac OS" in ua:
+        osn = "macOS"
+    elif "Linux" in ua:
+        osn = "Linux"
     for b in ["Edg", "Chrome", "Firefox", "Safari"]:
         if b in ua:
             browser = {"Edg": "Edge"}.get(b, b); break
-    if dev == "Executor": browser = "Roblox/Executor"
+    if dev == "Executor":
+        browser = "Roblox/Executor"
     return {"device": dev, "os": osn, "model": model, "browser": browser}
 
 def geo(ip):
@@ -284,7 +286,7 @@ def geo(ip):
     if not ip or ip.startswith(("127.", "10.", "192.168.", "172.")) or ip == "::1":
         GEO_CACHE[ip] = {"country": "Local"}; return GEO_CACHE[ip]
     try:
-        r = urllib.request.Request("http://ip-api.com/json/%s?fields=status,country,regionName,city,zip,lat,lon,timezone,isp,org,as,mobile,proxy,hosting" % ip, headers={"User-Agent": "nuke"})
+        r = urllib.request.Request("http://ip-api.com/json/%s?fields=status,country,regionName,city,isp" % ip, headers={"User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(r, timeout=5) as x:
             d = json.loads(x.read().decode())
         GEO_CACHE[ip] = d if d.get("status") == "success" else {"country": "?"}
@@ -302,13 +304,13 @@ def touch(uid, ip, ua):
         else:
             SESSIONS[uid] = info
 
+def is_owner(uid):
+    return OWNER_ID is not None and uid == OWNER_ID
+
 def ip_blocked(ip, uid):
     if uid is not None and is_owner(uid): return False
     with L:
         return IPBANS.get(ip, 0) > time.time()
-
-def is_owner(uid):
-    return OWNER_ID is not None and uid == OWNER_ID
 
 def _admin_ok(ak):
     return OWNER_ID is not None and bool(ak) and ak == BYID.get(OWNER_ID)
@@ -365,7 +367,24 @@ def rate(ip, bucket, n):
             RL[kk] = h; return False
         h.append(now); RL[kk] = h; return True
 
+def refresh_persist():
+    own = _ghrepo()
+    dbok = False
+    if own:
+        try:
+            _ghreq("GET", "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO)); dbok = True
+        except Exception:
+            dbok = False
+    with L:
+        PERSIST.update({"t": time.time(), "token": bool(GIST_TOKEN), "repo": own, "db": dbok,
+                        "keys": len(KEYS), "posts": len(SCRIPTS),
+                        "saves": sum(len(v) for v in SAVES.values())})
+
 class H(BaseHTTPRequestHandler):
+    server_version = ""
+    sys_version = ""
+    def send_response(self, code, message=None):
+        self.send_response_only(code, message)
     def log_message(self, *a): pass
     def _j(self, obj, code=200):
         b = json.dumps(obj).encode(); self.send_response(code)
@@ -373,7 +392,11 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def _file(self, path, ctype):
-        b = open(path, "rb").read(); self.send_response(200)
+        try:
+            with open(path, "rb") as f: b = f.read()
+        except OSError:
+            return self._j({"err": "not found"}, 404)
+        self.send_response(200)
         self.send_header("Content-Type", ctype); self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def _body(self):
@@ -385,9 +408,11 @@ class H(BaseHTTPRequestHandler):
         ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
         ua = self.headers.get("User-Agent", "")
         if p.startswith("/api/"):
-            with L: vv = KEYS.get(q.get("key", [""])[0])
-            if vv: touch(vv["id"], ip, ua)
-            if ip_blocked(ip, vv["id"] if vv else None): return self._j({"err": "IP停止中"}, 403)
+            kk = q.get("key", [""])[0]
+            with L: vv = KEYS.get(kk)
+            uid = vv["id"] if vv else None
+            if uid is not None: touch(uid, ip, ua)
+            if ip_blocked(ip, uid): return self._j({"err": "IP停止中"}, 403)
         if p in ("/", "/index.html"): self._file(os.path.join(WWW, "index.html"), "text/html; charset=utf-8")
         elif p == "/client.lua":
             host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ("127.0.0.1:%d" % PORT)
@@ -451,13 +476,10 @@ class H(BaseHTTPRequestHandler):
             with L: lst = SAVES.get(str(v["id"]), [])
             self._j({"saves": lst})
         elif p == "/api/admin":
-            if not rate(ip, "admin", 30): return self._j({"err": "レート制限"}, 429)
             if not _admin_ok(q.get("key", [""])[0]): return self._j({"err": "オーナーのみ"}, 403)
             act = q.get("act", [""])[0]
             with L:
-                if act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS, "consents": CONSENTS})
-                elif act == "persist": self._j(PERSIST)
-                elif act == "players":
+                if act == "players":
                     out = []
                     for k, v in KEYS.items():
                         uid = v["id"]; ss = SESSIONS.get(uid, {})
@@ -467,12 +489,10 @@ class H(BaseHTTPRequestHandler):
                                     "device": ss.get("device", ""), "model": ss.get("model", ""),
                                     "os": ss.get("os", ""), "browser": ss.get("browser", ""),
                                     "t": ss.get("t", 0), "geo": GEO_CACHE.get(ss.get("ip", ""), {}),
-                                    "tel": ss.get("tel", {}), "created": v.get("created", 0),
-                                    "saves": len(SAVES.get(str(uid), [])),
-                                    "consent": CONSENTS.get(str(uid), CONSENTS.get(ss.get("ip", ""), {})),
                                     "posts": len([x for x in SCRIPTS if x.get("owner") == uid])})
                     self._j({"players": out, "ipbans": IPBANS})
-                elif act == "ipbans": self._j({"ipbans": IPBANS})
+                elif act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS})
+                elif act == "persist": self._j(dict(PERSIST))
                 elif act == "rejects": self._j({"rejects": REJECT_LOG[-50:]})
                 elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
                 elif act == "sync": save(); self._j({"ok": True})
@@ -485,15 +505,17 @@ class H(BaseHTTPRequestHandler):
         try: d = self._body()
         except Exception: return self._j({"err": "bad body"}, 400)
         ua = self.headers.get("User-Agent", "")
-        if p.startswith("/api/") and p not in ("/api/admin", "/api/owner"):
-            with L: vv = KEYS.get(str(d.get("key") or ""))
-            if vv: touch(vv["id"], ip, ua)
-            if ip_blocked(ip, vv["id"] if vv else None): return self._j({"err": "IP停止中"}, 403)
+        if p.startswith("/api/"):
+            k0 = str(d.get("key") or "")
+            with L: vv = KEYS.get(k0)
+            uid0 = vv["id"] if vv else None
+            if uid0 is not None: touch(uid0, ip, ua)
+            if ip_blocked(ip, uid0): return self._j({"err": "IP停止中"}, 403)
         if p == "/api/admin":
             if not rate(ip, "admin", 30): return self._j({"err": "レート制限"}, 429)
             if not _admin_ok(str(d.get("key") or "")): return self._j({"err": "オーナーのみ"}, 403)
             act = str(d.get("act") or "")
-            if act == "unbanpub":
+            if act in ("unbanpub", "untimeout"):
                 try: uid = int(d.get("id"))
                 except (TypeError, ValueError): return self._j({"err": "id"}, 400)
                 with L: PUBBLOCK.pop(uid, None); save()
@@ -506,14 +528,9 @@ class H(BaseHTTPRequestHandler):
                 if not ip0: return self._j({"err": "ip無し"}, 400)
                 with L: IPBANS[ip0] = time.time() + hrs * 3600; save()
                 return self._j({"ok": True})
-            if act == "unbanuser":
-                try: uid = int(d.get("id"))
-                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
-                ips = {ss.get("ip") for ss in SESSIONS.values() if ss.get("ip")}
-                with L:
-                    for ip0 in list(IPBANS):
-                        if ip0 in ips or any(SESSIONS.get(u, {}).get("ip") == ip0 for u in [uid]): IPBANS.pop(ip0, None)
-                    save()
+            if act == "unbanip":
+                ip0 = str(d.get("ip") or "")
+                with L: IPBANS.pop(ip0, None); save()
                 return self._j({"ok": True})
             if act == "clearip":
                 with L: IPBANS.clear(); save()
@@ -523,11 +540,6 @@ class H(BaseHTTPRequestHandler):
                 except (TypeError, ValueError): return self._j({"err": "id"}, 400)
                 hrs = float(d.get("hours") or 24)
                 with L: PUBBLOCK[uid] = time.time() + hrs * 3600; save()
-                return self._j({"ok": True})
-            if act == "untimeout":
-                try: uid = int(d.get("id"))
-                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
-                with L: PUBBLOCK.pop(uid, None); save()
                 return self._j({"ok": True})
             if act == "revoke":
                 try: uid = int(d.get("id"))
@@ -542,13 +554,6 @@ class H(BaseHTTPRequestHandler):
                 except (TypeError, ValueError): return self._j({"err": "id"}, 400)
                 with L:
                     SCRIPTS[:] = [x for x in SCRIPTS if x.get("owner") != uid]; save()
-                return self._j({"ok": True})
-            if act == "unbanip":
-                ip0 = str(d.get("ip") or "")
-                with L: IPBANS.pop(ip0, None); save()
-                return self._j({"ok": True})
-            if act == "clearip":
-                with L: IPBANS.clear(); save()
                 return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
         if p == "/api/owner":
@@ -722,42 +727,10 @@ class H(BaseHTTPRequestHandler):
                 if not e: return self._j({"err": "無い"}, 404)
                 lst.remove(e); save()
             return self._j({"ok": True})
-        elif p == "/api/consent":
-            aid = str(d.get("aid") or "")[:40]
-            k = str(d.get("key") or "")
-            with L: v = KEYS.get(k)
-            tag = str(v["id"]) if v else (aid or ip)
-            with L:
-                CONSENTS[tag] = {"t": time.time(), "ip": ip, "ua": ua}
-                if v: SESSIONS.setdefault(v["id"], {})["ip"] = ip
-                save()
-            return self._j({"ok": True})
-        elif p == "/api/telemetry":
-            k = str(d.get("key") or ""); info = d.get("info") or {}
-            with L: v = KEYS.get(k)
-            if not v: return self._j({"err": "キーが違う"}, 404)
-            if not isinstance(info, dict): return self._j({"err": "info"}, 400)
-            clean = {str(kk)[:20]: str(vv)[:120] for kk, vv in list(info.items())[:20]}
-            with L:
-                ss = SESSIONS.setdefault(v["id"], {"ip": ip, "ua": ua, "t": time.time()})
-                ss["tel"] = clean; ss["t"] = time.time()
-            return self._j({"ok": True})
         else: self._j({"err": "not found"}, 404)
 
-PERSIST = {"t": 0}
-def refresh_persist():
-    own = _ghrepo()
-    dbok = False
-    if own:
-        try:
-            _ghreq("GET", "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO)); dbok = True
-        except Exception: dbok = False
-    with L:
-        PERSIST.update({"t": time.time(), "token": bool(GIST_TOKEN), "repo": own, "db": dbok,
-                        "keys": len(KEYS), "posts": len(SCRIPTS),
-                        "saves": sum(len(v) for v in SAVES.values())})
-
 def watchdog():
+    global OWNER_ID
     last = 0
     lastflush = 0
     while True:
@@ -771,20 +744,37 @@ def watchdog():
                 db_save(data)
             if now - last > 30:
                 last = now
-                g = db_load() if NEED_RESTORE[0] else None
-                NEED_RESTORE[0] = False
+                if NEED_RESTORE[0]:
+                    NEED_RESTORE[0] = False
+                    g = db_load()
+                    if g:
+                        with L:
+                            for k, v in g.get("keys", {}).items():
+                                KEYS.setdefault(k, v)
+                            BYID.clear(); BYID.update({v["id"]: k for k, v in KEYS.items()})
+                            for uid, lst in g.get("saves", {}).items():
+                                SAVES.setdefault(str(uid), lst)
+                            for k, v in g.get("pubblock", {}).items():
+                                try: PUBBLOCK.setdefault(int(k), float(v))
+                                except Exception: pass
+                            for k, v in g.get("ipbans", {}).items():
+                                IPBANS.setdefault(str(k), float(v))
+                            existing = {s.get("sid") for s in SCRIPTS}
+                            for s in g.get("scripts", []):
+                                if s.get("sid") not in existing:
+                                    SCRIPTS.append(s); existing.add(s.get("sid"))
+                            if OWNER_ID is None: OWNER_ID = g.get("owner")
+                            save()
                 refresh_persist()
-                for ss in list(SESSIONS.values()):
-                    ip0 = ss.get("ip")
-                    if ip0 and ip0 not in GEO_CACHE: geo(ip0)
+                with L:
+                    ips = list({ss.get("ip") for ss in SESSIONS.values() if ss.get("ip") and ss["ip"] not in GEO_CACHE})
+                for ip0 in ips[:20]:
+                    geo(ip0)
                 with L:
                     bad = []
                     for sc0 in SCRIPTS:
                         if is_owner(sc0.get("owner")): continue
                         f0, r0, sv0 = moderate(sc0["title"], sc0["author"], sc0["code"])
-                        if f0 and r0 == "spam" and lua_coherence(sc0["code"]):
-                            if ai_verdict(sc0["title"], sc0["author"], sc0["code"]) == "OK":
-                                f0 = False
                         if f0: bad.append((sc0, sv0))
                     for s, sv in bad:
                         SCRIPTS.remove(s)
@@ -805,13 +795,6 @@ def watchdog():
                                 if o: PUBBLOCK[o] = now + 86400
                             bad = bad or ss
                     if bad: save()
-                    if g:
-                        KEYS.update(g.get("keys", {}))
-                        BYID.update({v["id"]: k for k, v in KEYS.items()})
-                        SAVES.update(g.get("saves", {}))
-                        if OWNER_ID is None: OWNER_ID = g.get("owner")
-                        SCRIPTS.extend(g.get("scripts", []))
-                        save()
         except Exception:
             pass
 
@@ -819,7 +802,6 @@ def main():
     try: load()
     except Exception: pass
     threading.Thread(target=watchdog, daemon=True).start()
-    print("NUKE http://0.0.0.0:%d" % PORT)
     ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
 
 if __name__ == "__main__":

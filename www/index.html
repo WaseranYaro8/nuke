@@ -30,9 +30,10 @@ nav{display:flex;border-bottom:1px solid rgba(255,255,255,.06);background:rgba(2
 .tab.act{color:#f5f7f8;border-color:#cfd4d9;text-shadow:0 0 18px rgba(255,255,255,.18)}
 main,#gate{flex:1;width:100%;max-width:680px;margin:0 auto;padding:18px 18px calc(env(safe-area-inset-bottom) + 18px)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-input,textarea{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef1f4;border-radius:8px;padding:10px 12px;font:14px ui-monospace,Menlo,Consolas,monospace;width:100%;transition:.18s}
+input,textarea,select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef1f4;border-radius:8px;padding:10px 12px;font:14px ui-monospace,Menlo,Consolas,monospace;width:100%;transition:.18s}
+select{font:13px system-ui,-apple-system,sans-serif}
 input::placeholder,textarea::placeholder{color:#596068}
-input:focus,textarea:focus{outline:none;border-color:#8d939a;background:rgba(255,255,255,.055);box-shadow:0 0 0 3px rgba(255,255,255,.055)}
+input:focus,textarea:focus,select:focus{outline:none;border-color:#8d939a;background:rgba(255,255,255,.055);box-shadow:0 0 0 3px rgba(255,255,255,.055)}
 button{background:linear-gradient(180deg,#f7f8fa 0%,#c8cdd3 54%,#a8aeb5 100%);color:#070809;border:0;border-radius:8px;padding:10px 18px;font-weight:800;cursor:pointer;white-space:nowrap;font-size:13px;box-shadow:0 1px 0 rgba(255,255,255,.55) inset,0 8px 18px rgba(0,0,0,.35);transition:.16s}
 button:hover{filter:brightness(1.06);transform:translateY(-1px)}
 button:active{transform:translateY(0);filter:brightness(.96)}
@@ -69,7 +70,7 @@ h2{font-size:12px;color:#81878e;font-weight:800;margin:20px 0 8px;letter-spacing
 .pubmain{flex:1;min-width:0}
 @media(max-width:620px){.pubwrap{flex-direction:column}.side{width:100%;position:static}.side .top{flex-direction:row;align-items:center}}
 footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid rgba(255,255,255,.06);color:#5d636a;font-size:12px;text-align:center}
-#app,#prev,#autoBox,#doneEdit,#editCancel,#ownerSave,#ownerAdminBox{display:none}
+#app,#prev,#autoBox,#doneEdit,#editCancel,#ownerSave,#ownerAdminBox,#loggerBox,#loggerClose,#tabAdm,#ownerCard,#vPub,#vUse,#vAdm{display:none}
 ::selection{background:rgba(255,255,255,.18);color:#fff}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-track{background:#070809}
@@ -85,12 +86,11 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 .use h3{color:#eef1f4;font-size:14px;font-weight:800;margin-bottom:6px;letter-spacing:.04em}
 .use ol,.use ul{margin:0;padding-left:18px;color:#b9bec4;font-size:13px}
 .use li{margin:3px 0}
-select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef1f4;border-radius:8px;padding:8px 10px;font:13px system-ui,sans-serif}
 .editing{border-color:#cfd4d9 !important;box-shadow:0 0 0 3px rgba(255,255,255,.08)}
 </style>
 </head>
 <body>
-<header><b><img src="/icon-192.png" alt="">NUKE</b><span>ワセ / ヌケ</span></header>
+<header><b><img src="/icon-192.png" alt="">NUKE</b><span></span></header>
 <div id="gate">
  <h2 style="margin-top:0">自分のRoblox IDを入れる</h2>
  <div class="row"><input id="q" placeholder="Roblox ID / ユーザー名" autocomplete="off"><button id="qBtn">開く</button></div>
@@ -104,11 +104,11 @@ select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef
  <div class="note">キーを発行してExecutorで実行するとリンクされる。キーはID専用。</div>
 </div>
 <div id="app">
-<nav><div class="tab act" id="tabPer">個人</div><div class="tab" id="tabPub">公開</div><div class="tab" id="tabUse">使い方</div><div class="tab" id="tabAdm" style="display:none">管理</div></nav>
+<nav><div class="tab act" id="tabPer">個人</div><div class="tab" id="tabPub">公開</div><div class="tab" id="tabUse">使い方</div><div class="tab" id="tabAdm">管理</div></nav>
 <main>
 <div id="vPer">
  <div class="card" style="margin-top:0">
-  <div class="top"><img id="dav" alt=""><div><div class="nm" id="ddn"></div><div class="sub" id="dun"></div><div class="sub" id="didn"></div><div class="sub"><span class="dot" id="dot"></span><span id="onst"></span><span class="sub" id="ownerBadge" style="display:none;margin-left:8px">OWNER</span></div><div class="sub" id="keyLine" style="margin-top:4px"></div></div></div>
+  <div class="top"><img id="dav" alt=""><div><div class="nm" id="ddn"></div><div class="sub" id="dun"></div><div class="sub" id="didn"></div><div class="sub"><span class="dot" id="dot"></span><span id="onst"></span><span class="sub" id="ownerBadge">OWNER</span></div><div class="sub" id="keyLine"></div></div></div>
   <div class="snip" id="snip"></div>
   <div class="row" style="margin-top:10px"><button id="snipCp" class="sm">コピー</button><button id="keyCp" class="gh sm">キーコピー</button><button id="regen" class="gh sm">再発行</button><button id="out" class="gh sm">キー削除</button><label class="sw"><input type="checkbox" id="autoSw"><span></span>オート起動</label></div>
   <div id="autoBox">
@@ -117,21 +117,24 @@ select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef
    <div class="row" style="margin-top:8px"><button id="autoCp" class="sm">Auto Run用コピー</button></div>
   </div>
  </div>
- <div class="card" id="ownerCard" style="display:none">
-  <h2 style="margin-top:0">管理</h2>
-
-   <div class="row"><button id="ajRejects" class="gh sm">拒否ログ</button><button id="ajBlocks" class="gh sm">公開停止一覧</button><button id="ajClear" class="gh sm">全停止解除</button><button id="ajPersist" class="gh sm">永続化確認</button></div>
-   <div class="row" style="margin-top:8px"><input id="unbanId" placeholder="解除するRoblox ID"><button id="ajUnban" class="gh sm">停止解除</button></div>
-   <pre class="snip" id="adminOut" style="max-height:220px;overflow:auto"></pre>
- </div>
- <textarea id="code" placeholder="-- Luaを貼る" spellcheck="false"></textarea>
- <div class="row" style="margin-top:10px"><button id="send">実行</button><button id="doneEdit" class="gh">編集完了</button><button id="editCancel" class="gh sm">やめる</button><span class="msg" id="st"></span></div>
+ <textarea id="code" placeholder="-- Luaを貼る / .lua .txt をドラッグ&ドロップ" spellcheck="false"></textarea>
+ <div class="row" style="margin-top:10px"><button id="fileBtn" class="gh">ファイル読込</button><input id="codeFile" type="file" accept=".lua,.txt,text/plain,application/octet-stream" style="display:none"></div>
+ <div class="row" style="margin-top:10px"><button id="send">実行</button><button id="loggerBtn" class="gh">ロガー確認</button><button id="loggerClose" class="gh sm">閉じる</button><button id="doneEdit" class="gh">編集完了</button><button id="editCancel" class="gh sm">やめる</button><span class="msg" id="st"></span></div>
+ <pre id="loggerBox" class="snip" style="min-height:160px;max-height:360px;overflow:auto"></pre>
  <div class="row" style="margin-top:10px"><input id="svName" placeholder="セーブ名（40文字まで）" maxlength="40" autocomplete="off"><button id="svSave" class="gh">セーブ</button></div>
  <div class="msg" id="svMsg"></div>
  <h2>セーブ済み</h2>
  <div id="svList"><div class="empty">まだ無い</div></div>
+ <div class="card" id="ownerCard">
+  <h2 style="margin-top:0">管理</h2>
+  <div id="ownerAdminBox">
+   <div class="row"><button id="ajRejects" class="gh sm">拒否ログ</button><button id="ajBlocks" class="gh sm">停止一覧</button><button id="ajClear" class="gh sm">全解除</button><button id="ajPersist" class="gh sm">状態確認</button></div>
+   <div class="row" style="margin-top:8px"><input id="unbanId" placeholder="解除するRoblox ID"><button id="ajUnban" class="gh sm">解除</button></div>
+   <pre class="snip" id="adminOut" style="max-height:220px;overflow:auto"></pre>
+  </div>
+ </div>
 </div>
-<div id="vPub" style="display:none">
+<div id="vPub">
  <div class="pubwrap">
   <div class="side">
    <div class="card">
@@ -140,7 +143,7 @@ select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef
    <div class="note">公開名は自由。IDは出ない。</div>
   </div>
   <div class="pubmain">
-   <div class="note err" id="pubBlockNote" style="display:none">公開利用停止中（規約違反）。個人タブは通常どおり使えます。</div>
+   <div class="note err" id="pubBlockNote">公開利用停止中（規約違反）。個人タブは通常どおり使えます。</div>
    <input id="pname" placeholder="公開名（20文字まで）" maxlength="20" autocomplete="off">
    <input id="ptitle" placeholder="タイトル" autocomplete="off" style="margin-top:8px">
    <textarea id="pcode" placeholder="-- 公開するLua" spellcheck="false" style="min-height:120px"></textarea>
@@ -152,55 +155,53 @@ select{background:rgba(255,255,255,.035);border:1px solid var(--line);color:#eef
   </div>
  </div>
 </div>
-<div id="vUse" style="display:none">
+<div id="vUse">
  <div class="use"><h3>1. はじめかた</h3><ol><li>自分のRoblox IDを入れて「開く」</li><li>アイコンと名前を確認して「キーを発行」</li><li>個人タブのスニペットをコピー</li><li>Executorで実行 → 「リンク中」になれば完了</li></ol></div>
  <div class="use"><h3>2. オート起動</h3><ol><li>個人タブの「オート起動」をON</li><li>「Auto Run用コピー」を押す</li><li>ExecutorのAuto Run / Startupに1回貼る</li><li>以後Roblox起動だけで自動リンク。キーは変わらない</li></ol><div class="note">再発行は手動で押した時だけ。現在のキーが必要。</div></div>
- <div class="use"><h3>3. Luaを実行</h3><ol><li>個人タブの欄にLuaを貼る</li><li>「実行」を押す</li><li>結果が右に表示される</li></ol><div class="note">個人タブは規約違反でも停止されない。</div></div>
- <div class="use"><h3>4. セーブと編集</h3><ol><li>名前を入れて「セーブ」→ 一覧に保存</li><li>一覧の「実行」でそのままExecutorへ</li><li>「編集」→ Luaが貼り場に出る</li><li>書き換えて「編集完了」で保存</li><li>「やめる」で中止。「削除」でセーブ削除</li></ol></div>
- <div class="use"><h3>5. 公開</h3><ol><li>公開名（20文字）とタイトルとLuaを入れる</li><li>「投稿」→ 一覧に出る</li><li>「実行」は自分のExecutorだけに届く</li><li>自分の投稿は「削除」できる</li></ol><div class="note">スパム・悪口は自動削除＋公開利用停止（個人タブは使える）。同じコードの二重投稿は拒否。</div></div>
- <div class="use"><h3>6. キー管理</h3><ul><li>再発行 = 新しいキー（現在のキーが必要）</li><li>キー削除 = この端末からキーを消す</li><li>リロードしてもキー・ID・セーブは保持</li></ul></div>
- <div class="use"><h3>7. 困った時</h3><ul><li>リンクされない → Executorでスニペット再実行</li><li>公開利用停止 → 個人タブは使える。管理者に連絡</li><li>サイトが重い → 少々待てば自動復旧</li></ul></div>
- <div class="use" id="ownerUse"><h3>8. オーナー / 管理</h3>
+ <div class="use"><h3>3. Luaを実行</h3><ol><li>個人タブの欄にLuaを貼るか「ファイル読込」で .lua / .txt を読む</li><li>「実行」を押す</li><li>結果が右に表示される</li></ol><div class="note">個人タブは規約違反でも停止されない。</div></div>
+ <div class="use"><h3>4. ロガー確認</h3><ol><li>Luaを貼る/読む</li><li>「ロガー確認」を押す</li><li>その時だけコンソールが出る</li><li>Webhook・外部通信・loadstring・ファイル操作・難読化などを日本語で表示</li></ol><div class="note">コードは実行せず、ブラウザ内で静的解析だけする。外部へは送らない。</div></div>
+ <div class="use"><h3>5. セーブと編集</h3><ol><li>名前を入れて「セーブ」→ 一覧に保存</li><li>一覧の「実行」でそのままExecutorへ</li><li>「編集」→ Luaが貼り場に出る</li><li>書き換えて「編集完了」で保存</li><li>「やめる」で中止。「削除」でセーブ削除</li></ol></div>
+ <div class="use"><h3>6. 公開</h3><ol><li>公開名（20文字）とタイトルとLuaを入れる</li><li>「投稿」→ 一覧に出る</li><li>「実行」は自分のExecutorだけに届く</li><li>自分の投稿は「削除」できる</li></ol><div class="note">スパム・悪口は自動削除＋公開利用停止（個人タブは使える）。同じコードの二重投稿は拒否。</div></div>
+ <div class="use"><h3>7. キー管理</h3><ul><li>再発行 = 新しいキー（現在のキーが必要）</li><li>キー削除 = この端末からキーを消す</li><li>リロードしてもキー・ID・セーブは保持</li></ul></div>
+ <div class="use"><h3>8. 困った時</h3><ul><li>リンクされない → Executorでスニペット再実行</li><li>公開利用停止 → 個人タブは使える。管理者に連絡</li><li>サイトが重い → 少々待てば自動復旧</li></ul></div>
+ <div class="use" id="ownerUse"><h3>9. オーナー</h3>
   <div id="ownerClaimBox">
    <div class="row"><input id="ownerKey2" type="password" placeholder="管理コード"><button id="ownerClaim2" class="gh sm">オーナーになる</button></div>
    <div class="msg" id="ownerMsg2"></div>
   </div>
-
  </div>
 </div>
-<div id="vAdm" style="display:none">
- <div class="row"><button id="admRefresh" class="gh sm">🔄 更新</button><span class="msg" id="admMsg"></span></div>
- <h2>IP ban中</h2>
- <div id="admIpList"><div class="empty">無し</div></div>
+<div id="vAdm">
+ <div class="row"><button id="admRefresh" class="gh sm">更新</button><span class="msg" id="admMsg"></span></div>
  <h2>プレイヤー</h2>
  <div id="admList"><div class="empty">読込中</div></div>
- <div class="card" id="admDetail" style="display:none">
+ <div class="card" id="admDetail">
   <div class="nm" id="admName"></div>
   <div class="sub" id="admInfo"></div>
   <div class="row" style="margin-top:10px"><input id="admIp" placeholder="IP手動指定" style="flex:1"><select id="admHours"><option value="1">1時間</option><option value="24" selected>1日</option><option value="168">7日</option></select></div>
   <div class="row" style="margin-top:8px">
-   <button id="admIpban" class="gh sm">🌐 IP ban</button>
-   <button id="admTimeout" class="gh sm">⏱ タイムアウト</button>
-   <button id="admUntimeout" class="gh sm">🔓 停止解除</button>
-   <button id="admUnip" class="gh sm">🌐 IP解除</button><button id="admClearIp" class="gh sm">🧹 IP全解除</button>
-   <button id="admUnbanUser" class="gh sm">🔓 この人のIP全解除</button>
-   <button id="admRevoke" class="gh sm">⛔ キー失効</button>
-   <button id="admDelposts" class="gh sm dl">🗑 投稿削除</button>
+   <button id="admIpban" class="gh sm">IP ban</button>
+   <button id="admTimeout" class="gh sm">タイムアウト</button>
+   <button id="admUntimeout" class="gh sm">停止解除</button>
+   <button id="admUnip" class="gh sm">IP解除</button>
+   <button id="admClearIp" class="gh sm">IP全解除</button>
+   <button id="admRevoke" class="gh sm">キー失効</button>
+   <button id="admDelposts" class="gh sm dl">投稿削除</button>
   </div>
   <div class="msg" id="admActMsg"></div>
  </div>
 </div>
 </main>
 </div>
-<div id="consentNote" style="display:none;position:fixed;left:12px;right:12px;bottom:12px;z-index:50;background:rgba(10,12,15,.92);border:1px solid var(--line2);border-radius:10px;padding:10px 12px;font-size:12px;color:#b9bec4;backdrop-filter:blur(8px)">このサイトは利用状況（端末・接続・IPベースのおおよその地域）を計測します。利用により同意したものとみなされます。</div>
-<footer>ワセ × ヌケ</footer>
+<footer>NUKE</footer>
 <script>
 const $=i=>document.getElementById(i);
 let key=localStorage.getItem("nuke_key")||"";
 let me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null,recovering=false;
+let admSel=null,admPlayers=[],admIpBans={};
 const ls=()=>"getgenv().NukeKey = \""+key+"\"\nloadstring(game:HttpGet(\""+location.origin+"/client.lua\"))()";
 function pubname(){return localStorage.getItem("nuke_pubname")||""}
-function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
 function cpFallback(text,done){var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){}document.body.removeChild(ta);}
 function cp(text,btn,label){var done=function(){btn.textContent="コピーした";setTimeout(function(){btn.textContent=label;},1200);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done).catch(function(){cpFallback(text,done);});}else{cpFallback(text,done);}}
 function fillCard(p,d){$(p+"av").src=d.icon||"";$(p+"dn").textContent=d.display;$(p+"un").textContent="@"+d.name;$(p+"idn").textContent="ID: "+d.id;}
@@ -212,13 +213,13 @@ function tab(w){
   $("vPub").style.display=w==="pub"?"block":"none";
   $("vUse").style.display=w==="use"?"block":"none";
   $("vAdm").style.display=w==="adm"?"block":"none";
-  $("tabAdm").className="tab"+(w==="adm"?" act":"");
-  if(w==="adm")loadPlayers();
   $("tabPer").className="tab"+(w==="per"?" act":"");
   $("tabPub").className="tab"+(w==="pub"?" act":"");
   $("tabUse").className="tab"+(w==="use"?" act":"");
+  $("tabAdm").className="tab"+(w==="adm"?" act":"");
   if(w==="pub")feed();
   if(w==="per")loadSaves();
+  if(w==="adm")loadPlayers();
 }
 $("tabPer").onclick=()=>tab("per");
 $("tabPub").onclick=()=>tab("pub");
@@ -283,15 +284,13 @@ async function dash(){
     $("ownerBadge").style.display=me.owner?"inline":"none";
     $("keyLine").textContent="キー: "+key;
     $("tabAdm").style.display=me.owner?"block":"none";
-    if(!me.owner&&$("vAdm").style.display!=="none")tab("per");
     $("ownerCard").style.display=me.owner?"block":"none";
-    $("ownerUse").style.display=(me.owner||me.ownerSet)?"none":"block";
-    $("pubBlockNote").style.display=me.pubblocked?"block":"none";
-    $("ownerClaimBox").style.display=me.owner?"none":"block";
     $("ownerAdminBox").style.display=me.owner?"block":"none";
+    $("ownerUse").style.display=(me.owner||me.ownerSet)?"none":"block";
+    if(!me.owner&&$("vAdm").style.display==="block")tab("per");
+    $("pubBlockNote").style.display=me.pubblocked?"block":"none";
     $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
     if($("vPer").style.display!=="none")loadSaves();
-    sendTel();
   }catch(e){}
 }
 async function waitResult(t0,el){
@@ -325,6 +324,78 @@ function syncAuto(){$("autoBox").style.display=$("autoSw").checked?"block":"none
 $("autoSw").onchange=()=>{localStorage.setItem("nuke_auto",$("autoSw").checked?"1":"0");syncAuto();};
 $("autoCp").onclick=()=>cp($("autoSnip").textContent,$("autoCp"),"Auto Run用コピー");
 syncAuto();
+function readFile(file,target,msg){
+  if(!file)return;
+  if(file.size>200000){msg.className="msg err";msg.textContent="ファイルは200KBまで";return}
+  const r=new FileReader();
+  r.onload=()=>{target.value=r.result;msg.className="msg ok";msg.textContent="読み込んだ: "+file.name;};
+  r.onerror=()=>{msg.className="msg err";msg.textContent="読み込み失敗";};
+  r.readAsText(file);
+}
+$("fileBtn").onclick=()=>$("codeFile").click();
+$("codeFile").onchange=e=>{readFile(e.target.files[0],$("code"),$("st"));e.target.value="";};
+window.addEventListener("dragover",e=>e.preventDefault());
+window.addEventListener("drop",e=>e.preventDefault());
+["dragenter","dragover"].forEach(ev=>$("code").addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();$("code").classList.add("editing");}));
+["dragleave","drop"].forEach(ev=>$("code").addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();$("code").classList.remove("editing");}));
+$("code").addEventListener("drop",e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)readFile(f,$("code"),$("st"));});
+function analyzeLua(code){
+  const findings=[];
+  const urls=[];
+  const add=(level,title,detail)=>findings.push({level,title,detail});
+  if(!code||!code.trim())return[{level:"情報",title:"空",detail:"コードがありません。"}];
+  const m=code.match(/https?:\/\/[^\s"'<>)\]]+/gi);
+  if(m)for(const u of m)if(!urls.includes(u))urls.push(u);
+  if(/discord(?:app)?\.com\/api\/webhooks/i.test(code))add("危険","Discord Webhook","Discordへ通知/送信するWebhook URLが含まれています。外部に情報が飛ぶ可能性があります。");
+  const http=[
+    [/\bgame:GetService\s*\(\s*["']HttpService["']\s*\)/i,"HttpService","RobloxのHTTP通信サービスを使っています。外部とデータやり取りする可能性があります。"],
+    [/\bHttpGet\s*\(/i,"HttpGet","ゲーム外からコードやデータを取り込む可能性があります。"],
+    [/\bHttpPost\s*\(/i,"HttpPost","外部へデータを送信する可能性があります。"],
+    [/\brequest\s*\(|\bhttp_request\s*\(|\bsyn\.request\s*\(|\bHttpRequest\s*\(/i,"HTTPリクエスト","ExecutorのHTTPリクエスト機能です。外部通信に使われます。"],
+    [/\bfetch\s*\(/i,"fetch","外部通信に使える関数です。Luaで混入されていると危険。"]
+  ];
+  for(const [rx,title,detail] of http)if(rx.test(code))add("注意",title,detail);
+  if(/\bloadstring\s*\(/i.test(code))add("危険","コード実行(loadstring)","文字列をLuaとして実行します。外部取得コードは特に危険です。");
+  if(/\bload\s*\(/i.test(code))add("注意","コード実行(load)","Luaコードを動的に実行する可能性があります。");
+  if(/\brequire\s*\(/i.test(code))add("情報","モジュール読み込み(require)","別モジュールを読み込んでいます。");
+  if(/\bgetgenv\b|\bsetgenv\b|\bgetrenv\b|\bsetrenv\b/i.test(code))add("注意","環境変数操作","Executor内部の変数を読み書きしています。設定窃取/改変の可能性。");
+  if(/\bqueue_on_teleport\b/i.test(code))add("注意","テレポート再実行","マップ移動後に自動で再実行されます。永続化/隠し実行に使われやすい。");
+  if(/\bwritefile\b|\breadfile\b|\bisfile\b|\blistfiles\b|\bappendfile\b|\bmakedir\b|\bmakefolder\b/i.test(code))add("危険","ファイル操作","端末のファイルを読み書きする可能性があります。個人情報窃取リスク。");
+  if(/\bsetclipboard\b|\bclipboard\b|\bcopy\s*\(/i.test(code))add("注意","クリップボード","クリップボードに書き込む/読む可能性があります。");
+  if(/\bgethiddenproperty\b|\bsethiddenproperty\b|\bgetproperties\b/i.test(code))add("注意","非公開プロパティ","Robloxの隠しプロパティを操作しています。");
+  if(/\bgetrawmetatable\b|\bsetreadonly\b|\bhookfunction\b|\bhookmetamethod\b|\bnamecall\b|\bfireclickdetector\b|\bfiretouchinterest\b|\bfireremoteevent\b|\bfireremote\b/i.test(code))add("注意","エクスプロイトAPI","Roblox内部/RemoteEventを直接操作する機能です。");
+  if(/\bdecompile\b|\bdeobfuscate\b|\bgetscripts\b|\bgetcallingscript\b|\bgetnamecallmethod\b|\bcheckcaller\b/i.test(code))add("注意","スクリプト解析","他のスクリプトを解析/取得しています。");
+  if(/\bIdentifyExecutor\b|\bisexecutorcallable\b|\bgetcallbacks\b|\bqueueinstance\b|\bclonefunction\b|\brestorefunction\b/i.test(code))add("注意","Executor検知/操作","Executor判定や関数差し替えに使われます。");
+  if(/\bVirtualUser\b|\bUserInputService\b|\bmouse\b|\bkeyboard\b|\bscreenshot\b|\bcapture\b/i.test(code))add("注意","入力/画面","操作や画面情報を扱う可能性があります。");
+  if(/\bTeleportService\b|\bTeleport\b/i.test(code))add("情報","テレポート","別サーバー/マップへ移動する可能性があります。");
+  if(/\bPlayers:GetPlayers\b|\bGetPlayers\b/i.test(code))add("情報","プレイヤー一覧","他のプレイヤー情報を取得しています。");
+  if((code.match(/string\.char/gi)||[]).length>5)add("注意","難読化(string.char)","文字をコードで組み立てる難読化の可能性があります。");
+  if(/(?:[A-Za-z0-9+\/=]{120,})/.test(code))add("注意","長いBase64風文字列","難読化/埋め込みデータの可能性。");
+  if(/[0-9a-fA-F]{80,}/.test(code))add("注意","長い16進文字列","難読化/埋め込みデータの可能性。");
+  if(/\[\[[\s\S]{500,}\]\]/.test(code))add("注意","大きな文字列ブロック","埋め込みデータ/難読化の可能性。");
+  if(urls.length){
+    const domains=urls.map(u=>{try{return new URL(u).hostname}catch(e){return u.slice(0,80)}});
+    add("情報","URL "+urls.length+"件",domains.slice(0,10).join(", ")+(urls.length>10?" ほか":""));
+  }
+  if(!findings.length)add("情報","検知なし","外部通信・Webhook・危険APIは見つかりませんでした。");
+  return findings;
+}
+function renderLogger(){
+  const box=$("loggerBox");
+  box.style.display="block";
+  $("loggerClose").style.display="inline-block";
+  const f=analyzeLua($("code").value);
+  const order={"危険":0,"注意":1,"情報":2};
+  f.sort((a,b)=>order[a.level]-order[b.level]);
+  const counts={"危険":0,"注意":0,"情報":0};
+  for(const x of f)counts[x.level]++;
+  let out="【ロガー確認】 危険:"+counts["危険"]+" 注意:"+counts["注意"]+" 情報:"+counts["情報"]+"\n\n";
+  for(const x of f){out+="["+x.level+"] "+x.title+"\n  "+x.detail+"\n\n";}
+  out+="※これは静的解析です。コードは実行していません。外部へも送っていません。";
+  box.textContent=out;
+}
+$("loggerBtn").onclick=renderLogger;
+$("loggerClose").onclick=()=>{$("loggerBox").style.display="none";$("loggerClose").style.display="none";};
 async function claimOwner(){
   const inp=$("ownerKey2"),msg=$("ownerMsg2");
   const code=inp.value.trim();
@@ -359,7 +430,64 @@ $("ajRejects").onclick=()=>adminGet("rejects");
 $("ajBlocks").onclick=()=>adminGet("pubblock");
 $("ajClear").onclick=()=>{if(confirm("全公開停止を解除?"))adminPost("clearpub")};
 $("ajPersist").onclick=()=>adminGet("persist");
-$("ajUnban").onclick=()=>{const id=parseInt($("unbanId").value,10);if(!id)return;adminPost("unbanpub",{id:id})};
+$("ajUnban").onclick=()=>{const id=parseInt($("unbanId").value,10);if(!id)return;adminPost("untimeout",{id:id})};
+async function loadPlayers(){
+  const box=$("admList");box.innerHTML='<div class="empty">読込中</div>';
+  try{
+    const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=players");const d=await r.json();
+    if(!r.ok){box.innerHTML='<div class="empty err">'+esc(d.err||"失敗")+'</div>';return}
+    admPlayers=d.players||[];admIpBans=d.ipbans||{};renderPlayers();
+  }catch(e){box.innerHTML='<div class="empty err">通信失敗</div>'}
+}
+function renderPlayers(){
+  const box=$("admList");box.innerHTML="";
+  if(!admPlayers.length){box.innerHTML='<div class="empty">無し</div>';return}
+  const now=Date.now()/1000;
+  for(const p of admPlayers){
+    const el=document.createElement("div");el.className="sc";el.style.cursor="pointer";
+    const icon=p.device==="Mobile"?"[Mobile]":(p.device==="Tablet"?"[Tablet]":(p.device==="Executor"?"[Exec]":"[PC]"));
+    const t=document.createElement("div");t.className="sct";t.textContent=icon+" "+p.display+" (@"+p.name+")";
+    const g=p.geo||{};
+    const tags=[p.model||p.os||p.device,g.city||g.country||"",p.online?"オンライン":"オフ",p.pub>now?"停止中":"",(p.ip&&admIpBans[p.ip]>now)?"IPban":""].filter(Boolean).join(" / ");
+    const m=document.createElement("div");m.className="scm";m.textContent=tags;
+    el.append(t,m);el.onclick=()=>selectPlayer(p);box.append(el);
+  }
+}
+function selectPlayer(p){
+  admSel=p;
+  $("admDetail").style.display="block";
+  $("admName").textContent=p.display+" (@"+p.name+") ID:"+p.id;
+  const g=p.geo||{};
+  const lines=[
+    "端末: "+(p.device||"?")+" / "+(p.model||p.os||"?"),
+    "OS: "+(p.os||"?")+" / ブラウザ: "+(p.browser||"?"),
+    "場所: "+[g.city,g.regionName,g.country].filter(Boolean).join(", ")+" / ISP: "+(g.isp||"?"),
+    "IP: "+(p.ip||"?"),
+    "最終: "+(p.t?new Date(p.t*1000).toLocaleString("ja-JP"):"?"),
+    "投稿: "+p.posts,
+    "公開停止: "+(p.pub>Date.now()/1000?new Date(p.pub*1000).toLocaleString("ja-JP"):"無し")
+  ];
+  $("admInfo").innerHTML=lines.map(x=>"<div>"+esc(x)+"</div>").join("");
+  $("admActMsg").textContent="";
+  $("admDetail").scrollIntoView({behavior:"smooth",block:"center"});
+}
+async function admAct(act,extra){
+  const msg=$("admActMsg");msg.className="msg";msg.textContent="実行中";
+  try{
+    const r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))});
+    const d=await r.json();
+    if(!r.ok){msg.className="msg err";msg.textContent=d.err||"失敗";return}
+    msg.className="msg ok";msg.textContent="完了";loadPlayers();
+  }catch(e){msg.className="msg err";msg.textContent="通信失敗"}
+}
+$("admRefresh").onclick=loadPlayers;
+$("admIpban").onclick=()=>{const ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("ipban",{ip:ip,hours:+$("admHours").value})};
+$("admTimeout").onclick=()=>{if(admSel)admAct("timeout",{id:admSel.id,hours:+$("admHours").value})};
+$("admUntimeout").onclick=()=>{if(admSel)admAct("untimeout",{id:admSel.id})};
+$("admUnip").onclick=()=>{const ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("unbanip",{ip:ip})};
+$("admClearIp").onclick=()=>{if(confirm("IP banを全解除?"))admAct("clearip")};
+$("admRevoke").onclick=()=>{if(admSel&&confirm("キーを失効させる?"))admAct("revoke",{id:admSel.id})};
+$("admDelposts").onclick=()=>{if(admSel&&confirm("この人の投稿を全削除?"))admAct("delposts",{id:admSel.id})};
 function enterEdit(e){
   editingId=e.id;
   $("code").value=e.code;
@@ -531,101 +659,8 @@ async function feed(){
     }
   }catch(e){}
 }
-let admSel=null,admPlayers=[],admIpBans={};
-async function loadPlayers(){
-  const box=$("admList");box.innerHTML='<div class="empty">読込中</div>';
-  try{
-    const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=players");const d=await r.json();
-    if(!r.ok){box.innerHTML='<div class="empty err">'+esc(d.err||"失敗")+'</div>';return}
-    admPlayers=d.players||[];admIpBans=d.ipbans||{};renderPlayers();renderIpBans();
-  }catch(e){box.innerHTML='<div class="empty err">通信失敗</div>'}
-}
-function renderPlayers(){
-  const box=$("admList");box.innerHTML="";
-  if(!admPlayers.length){box.innerHTML='<div class="empty">無し</div>';return}
-  const now=Date.now()/1000;
-  for(const p of admPlayers){
-    const el=document.createElement("div");el.className="sc";el.style.cursor="pointer";
-    const icon=p.device==="Mobile"?"📱":(p.device==="Tablet"?"📟":(p.device==="Executor"?"🎮":"🖥"));
-    const t=document.createElement("div");t.className="sct";t.textContent=icon+" "+p.display+" (@"+p.name+")";
-    const g=p.geo||{};
-    const tags=[p.model||p.os||p.device,g.city||g.country||"",p.online?"🟢オンライン":"⚪オフ",p.pub>now?"⏱停止中":"",(p.ip&&admIpBans[p.ip]>now)?"🌐IPban":""].filter(Boolean).join(" / ");
-    const m=document.createElement("div");m.className="scm";m.textContent=tags;
-    el.append(t,m);el.onclick=()=>selectPlayer(p);box.append(el);
-  }
-}
-function selectPlayer(p){
-  admSel=p;
-  $("admDetail").style.display="block";
-  $("admName").textContent=p.display+" (@"+p.name+") ID:"+p.id;
-  const g=p.geo||{};
-  const lines=[
-    "📱 端末: "+(p.device||"?")+" / "+(p.model||p.os||"?"),
-    "🧭 OS: "+(p.os||"?")+" / ブラウザ: "+(p.browser||"?"),
-    "📍 場所(概算): "+[g.city,g.regionName,g.country].filter(Boolean).join(", ")+" / ZIP: "+(g.zip||"?"),
-    "🗺 座標: "+(g.lat!=null?g.lat+","+g.lon:"?")+" / TZ: "+(g.timezone||"?"),
-    "🏢 ISP: "+(g.isp||"?")+" / ORG: "+(g.org||"?")+" / AS: "+(g.as||"?"),
-    "📡 回線: "+(g.mobile?"モバイル":"固定")+(g.proxy?" / プロキシ":"")+(g.hosting?" / ホスティング":""),
-    "🖥 画面: "+((p.tel||{}).screen||"?")+" / 言語: "+((p.tel||{}).lang||"?")+" / TZ: "+((p.tel||{}).tz||"?"),
-    "⚙ CPU: "+((p.tel||{}).cores||"?")+" / RAM: "+((p.tel||{}).mem||"?")+"GB / 接続: "+((p.tel||{}).conn||"?")+" / タッチ: "+((p.tel||{}).touch||"?"),
-    "✅ 同意: "+(p.consent&&p.consent.t?new Date(p.consent.t*1000).toLocaleString("ja-JP"):"未記録"),
-    "🌐 IP: "+(p.ip||"?"),
-    "🕒 最終: "+(p.t?new Date(p.t*1000).toLocaleString("ja-JP"):"?"),
-    "📦 投稿: "+p.posts,
-    "⏱ 公開停止: "+(p.pub>Date.now()/1000?new Date(p.pub*1000).toLocaleString("ja-JP"):"無し")
-  ];
-  $("admInfo").innerHTML=lines.map(x=>"<div>"+esc(x)+"</div>").join("");
-  $("admActMsg").textContent="";
-  $("admDetail").scrollIntoView({behavior:"smooth",block:"center"});
-}
-async function admAct(act,extra){
-  const msg=$("admActMsg");msg.className="msg";msg.textContent="実行中";
-  try{
-    const r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))});
-    const d=await r.json();
-    if(!r.ok){msg.className="msg err";msg.textContent=d.err||"失敗";return}
-    msg.className="msg ok";msg.textContent="完了";loadPlayers();
-  }catch(e){msg.className="msg err";msg.textContent="通信失敗"}
-}
-function renderIpBans(){
-  const box=$("admIpList");box.innerHTML="";
-  const now=Date.now()/1000;const ent=Object.entries(admIpBans).filter(([ip,u])=>u>now);
-  if(!ent.length){box.innerHTML='<div class="empty">無し</div>';return}
-  for(const [ip,u] of ent){
-    const el=document.createElement("div");el.className="sc";
-    const row=document.createElement("div");row.className="scr";
-    const tx=document.createElement("span");tx.className="scs";tx.textContent="🌐 "+ip+" → "+new Date(u*1000).toLocaleString("ja-JP");
-    const b=document.createElement("button");b.className="gh sm";b.textContent="🔓 解除";
-    b.onclick=()=>admAct("unbanip",{ip:ip});
-    row.append(tx,b);el.append(row);box.append(el);
-  }
-}
-$("admUnbanUser").onclick=()=>{if(admSel)admAct("unbanuser",{id:admSel.id})};
-$("admRefresh").onclick=loadPlayers;
-$("admIpban").onclick=()=>{const ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("ipban",{ip:ip,hours:+$("admHours").value})};
-$("admTimeout").onclick=()=>{if(admSel)admAct("timeout",{id:admSel.id,hours:+$("admHours").value})};
-$("admUntimeout").onclick=()=>{if(admSel)admAct("untimeout",{id:admSel.id})};
-$("admUnip").onclick=()=>{const ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("unbanip",{ip:ip})};
-$("admClearIp").onclick=()=>{if(confirm("IP banを全解除?"))admAct("clearip")};
-$("admRevoke").onclick=()=>{if(admSel&&confirm("キーを失効させる?"))admAct("revoke",{id:admSel.id})};
-$("admDelposts").onclick=()=>{if(admSel&&confirm("この人の投稿を全削除?"))admAct("delposts",{id:admSel.id})};
-let aid=localStorage.getItem("nuke_aid");
-if(!aid){aid=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem("nuke_aid",aid);}
-fetch("/api/consent",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({aid:aid,key:key||""})}).catch(()=>{});
-if(!sessionStorage.getItem("nuke_consent_shown")){
-  sessionStorage.setItem("nuke_consent_shown","1");
-  $("consentNote").style.display="block";
-  setTimeout(()=>{$("consentNote").style.display="none";},8000);
-}
-let telSent=false;
-function sendTel(){
-  if(telSent||!key)return;telSent=true;
-  const n=navigator,c=n.connection||{};
-  const info={screen:screen.width+"x"+screen.height,lang:n.language,tz:(Intl.DateTimeFormat().resolvedOptions().timeZone||""),platform:n.platform,cores:n.hardwareConcurrency,mem:n.deviceMemory,conn:c.effectiveType||"",touch:n.maxTouchPoints,vendor:n.vendor||""};
-  fetch("/api/telemetry",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,info:info})}).catch(()=>{});
-}
 setInterval(()=>{if(key)dash()},5000);
-setInterval(()=>{if(key&&$("vPub").style.display!=="none")feed()},15000);
+setInterval(()=>{if(key&&$("vPub").style.display==="block")feed()},15000);
 dash();
 </script>
 </body>
