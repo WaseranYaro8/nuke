@@ -17,7 +17,8 @@ else:
     DB = os.path.join(BASE_DIR, "db.json")
 
 TTL, ONLINE = 120, 15
-MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 8, 200000, 100000, 1000, 60
+MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 8, 31457280, 1048576, 1000, 60
+MAXSAVE = 1048576
 L = threading.Lock()
 KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, IPBANS = {}, {}, [], {}, {}, {}
 Q, SEEN, REP, UC, RL = {}, {}, {}, {}, {}
@@ -33,7 +34,7 @@ GH_OWNER = None
 GH_SHA = None
 GH_REPO = "nuke-db"
 
-LUA = r"""
+LUA = r"""-- NUKE / ワセ・ヌケ
 local BASE = "__BASE__"
 local key = (getgenv and getgenv().NukeKey) or NukeKey
 if type(key) ~= "string" or key == "" then return end
@@ -134,7 +135,7 @@ def db_save(data):
             GH_SHA = None
 
 def snapshot():
-    return {"keys": KEYS, "scripts": SCRIPTS, "queue": Q, "saves": SAVES, "pubblock": PUBBLOCK, "ipbans": IPBANS, "owner": OWNER_ID}
+    return {"keys": KEYS, "scripts": SCRIPTS, "saves": SAVES, "pubblock": PUBBLOCK, "ipbans": IPBANS, "owner": OWNER_ID}
 
 def load():
     global KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, IPBANS, OWNER_ID, Q
@@ -401,7 +402,7 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 1000000: raise ValueError
+        if n > 33 * 1024 * 1024: raise ValueError
         return json.loads(self.rfile.read(n).decode() or "{}")
     def do_GET(self):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
@@ -500,11 +501,33 @@ class H(BaseHTTPRequestHandler):
         else: self._j({"err": "not found"}, 404)
     def do_POST(self):
         global OWNER_ID
-        p = urllib.parse.urlparse(self.path).path
+        u = urllib.parse.urlparse(self.path); p = u.path; q = urllib.parse.parse_qs(u.query)
         ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+        ua = self.headers.get("User-Agent", "")
+        if p == "/api/sendraw":
+            k = q.get("key", [""])[0]
+            with L: v = KEYS.get(k)
+            uid = v["id"] if v else None
+            if uid is not None: touch(uid, ip, ua)
+            if ip_blocked(ip, uid): return self._j({"err": "IP停止中"}, 403)
+            if not v: return self._j({"err": "キーが違う"}, 404)
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > 33 * 1024 * 1024: return self._j({"err": "デカすぎ"}, 413)
+            try: code = self.rfile.read(n).decode("utf-8", errors="replace")
+            except Exception: return self._j({"err": "読込失敗"}, 400)
+            if not code.strip(): return self._j({"err": "空"}, 400)
+            if len(code) > MAXCODE: return self._j({"err": "デカすぎ"}, 413)
+            now = time.time()
+            with L:
+                dq = [x for x in Q.get(k, []) if now - x[0] < TTL]
+                if len(dq) >= MAXQ: return self._j({"err": "キュー満杯"}, 429)
+                if sum(len(c) for _, c in dq) + len(code) > 35 * 1024 * 1024:
+                    return self._j({"err": "キュー容量超過"}, 429)
+                dq.append((now, code)); Q[k] = dq; save()
+                on = now - SEEN.get(k, 0) < ONLINE
+            return self._j({"ok": True, "online": on, "t": now})
         try: d = self._body()
         except Exception: return self._j({"err": "bad body"}, 400)
-        ua = self.headers.get("User-Agent", "")
         if p.startswith("/api/"):
             k0 = str(d.get("key") or "")
             with L: vv = KEYS.get(k0)
@@ -600,6 +623,8 @@ class H(BaseHTTPRequestHandler):
             with L:
                 dq = [x for x in Q.get(k, []) if now - x[0] < TTL]
                 if len(dq) >= MAXQ: return self._j({"err": "キュー満杯"}, 429)
+                if sum(len(c) for _, c in dq) + len(code) > 35 * 1024 * 1024:
+                    return self._j({"err": "キュー容量超過"}, 429)
                 dq.append((now, code)); Q[k] = dq; save()
                 on = now - SEEN.get(k, 0) < ONLINE
             self._j({"ok": True, "online": on, "t": now})
@@ -701,7 +726,7 @@ class H(BaseHTTPRequestHandler):
                 name = str(d.get("name") or "").strip(); code = d.get("code") or ""
                 if not name or len(name) > 40: return self._j({"err": "名前不正（40文字まで）"}, 400)
                 if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
-                if len(code) > MAXCODE: return self._j({"err": "デカすぎ"}, 413)
+                if len(code) > MAXSAVE: return self._j({"err": "セーブは1MBまで"}, 413)
                 with L:
                     lst = SAVES.setdefault(uk, [])
                     if len(lst) >= MAXSAVES: return self._j({"err": "セーブ上限"}, 429)
@@ -713,7 +738,7 @@ class H(BaseHTTPRequestHandler):
                 eid = str(d.get("id") or ""); name = str(d.get("name") or "").strip(); code = d.get("code") or ""
                 if len(name) > 40: return self._j({"err": "名前不正"}, 400)
                 if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
-                if len(code) > MAXCODE: return self._j({"err": "デカすぎ"}, 413)
+                if len(code) > MAXSAVE: return self._j({"err": "セーブは1MBまで"}, 413)
                 with L:
                     e = next((x for x in SAVES.get(uk, []) if x["id"] == eid), None)
                     if not e: return self._j({"err": "無い"}, 404)

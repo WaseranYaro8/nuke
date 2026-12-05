@@ -87,10 +87,14 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 .use ol,.use ul{margin:0;padding-left:18px;color:#b9bec4;font-size:13px}
 .use li{margin:3px 0}
 .editing{border-color:#cfd4d9 !important;box-shadow:0 0 0 3px rgba(255,255,255,.08)}
+
+.discord-fab{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#5865F2 0%,#4752C4 100%);box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.12);z-index:50;text-decoration:none;transition:.16s}
+.discord-fab:hover{transform:translateY(-2px);filter:brightness(1.08)}
+.discord-fab svg{width:28px;height:28px;fill:#fff}
 </style>
 </head>
 <body>
-<header><b><img src="/icon-192.png" alt="">NUKE</b><span></span></header>
+<header><b><img src="/icon-192.png" alt="">NUKE</b><span>ワセ / ヌケ</span></header>
 <div id="gate">
  <h2 style="margin-top:0">自分のRoblox IDを入れる</h2>
  <div class="row"><input id="q" placeholder="Roblox ID / ユーザー名" autocomplete="off"><button id="qBtn">開く</button></div>
@@ -193,7 +197,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 </div>
 </main>
 </div>
-<footer>NUKE</footer>
+<footer>ワセ × ヌケ</footer>
 <script>
 const $=i=>document.getElementById(i);
 let key=localStorage.getItem("nuke_key")||"";
@@ -312,7 +316,12 @@ $("send").onclick=async()=>{
   busy=true;$("send").disabled=true;
   const st=$("st");st.className="msg";st.textContent="送信中";
   try{
-    const r=await fetch("/api/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,code:code})});
+    let r;
+    if(code.length>1000000){
+      r=await fetch("/api/sendraw?key="+encodeURIComponent(key),{method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:code});
+    }else{
+      r=await fetch("/api/send",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,code:code})});
+    }
     const d=await r.json();
     if(!r.ok){st.className="msg err";st.textContent=d.err||"失敗"}
     else{st.textContent=d.online?"送信した":"送信した（未リンク・120秒保持）";await waitResult(d.t,st)}
@@ -326,9 +335,10 @@ $("autoCp").onclick=()=>cp($("autoSnip").textContent,$("autoCp"),"Auto Run用コ
 syncAuto();
 function readFile(file,target,msg){
   if(!file)return;
-  if(file.size>200000){msg.className="msg err";msg.textContent="ファイルは200KBまで";return}
+  const MAX_FILE=30*1024*1024;
+  if(file.size>MAX_FILE){msg.className="msg err";msg.textContent="ファイルは30MBまで";return}
   const r=new FileReader();
-  r.onload=()=>{target.value=r.result;msg.className="msg ok";msg.textContent="読み込んだ: "+file.name;};
+  r.onload=()=>{target.value=r.result;msg.className="msg ok";msg.textContent="読み込んだ: "+file.name+" ("+(file.size/1024/1024).toFixed(2)+"MB)";};
   r.onerror=()=>{msg.className="msg err";msg.textContent="読み込み失敗";};
   r.readAsText(file);
 }
@@ -510,6 +520,7 @@ $("doneEdit").onclick=async()=>{
   if(!editingId)return;
   const name=$("svName").value.trim(),code=$("code").value;
   if(!code.trim()){$("svMsg").className="msg err";$("svMsg").textContent="Luaが空";return}
+  if(code.length>1048576){$("svMsg").className="msg err";$("svMsg").textContent="セーブ編集は1MBまで";return}
   try{
     const r=await fetch("/api/saved/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,id:editingId,name:name,code:code})});
     const d=await r.json();
@@ -522,6 +533,7 @@ $("svSave").onclick=async()=>{
   const name=$("svName").value.trim(),code=$("code").value;
   if(!name){$("svMsg").className="msg err";$("svMsg").textContent="セーブ名を入れろ";return}
   if(!code.trim()){$("svMsg").className="msg err";$("svMsg").textContent="Luaが空";return}
+  if(code.length>1048576){$("svMsg").className="msg err";$("svMsg").textContent="セーブは1MBまで（30MBは実行専用）";return}
   try{
     const r=await fetch("/api/saved",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,name:name,code:code})});
     const d=await r.json();
@@ -663,5 +675,6 @@ setInterval(()=>{if(key)dash()},5000);
 setInterval(()=>{if(key&&$("vPub").style.display==="block")feed()},15000);
 dash();
 </script>
+<a class="discord-fab" href="https://discord.gg/96zU9bJ5W4" target="_blank" rel="noopener noreferrer" aria-label="Discord"><svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M20.317 4.369a19.79 19.79 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.211.375-.445.865-.608 1.249a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.036A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028 14.09 14.09 0 0 0 1.226-1.994.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128c.126-.094.252-.192.372-.291a.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.009c.12.099.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.331c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.086-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.332-.946 2.418-2.157 2.418z"/></svg></a>
 </body>
 </html>
