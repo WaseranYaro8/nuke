@@ -2104,7 +2104,7 @@ function analyzeLua(code){
   pushEv("url","通常URL",genericUrls.length,genericUrls,"not_logger",10);
   pushEv("comment","コメント内URL",commentUrls.length,commentUrls,"not_logger",5);
 
-  if(obf.likely || obf.score>0){
+  if(obf.likely){
     pushEv("obf","難読化/VM手がかり",1,[
       "score "+obf.score+"/100",
       "string.char "+obf.counts.stringChar,
@@ -2334,7 +2334,7 @@ function renderLogger(){
   card("URL", ((counts.url||0)+(counts.comment||0))+"", "通常 "+(counts.url||0)+" / コメント "+(counts.comment||0));
   card("記録", ((counts.fileWrite||0)+(counts.capture||0)+(counts.clip||0))+"", "file "+(counts.fileWrite||0)+" / cap "+(counts.capture||0)+" / clip "+(counts.clip||0));
   card("入力", (counts.input||0)+"", "UserInput/VirtualUser");
-  card("難読化", (meta.obfScore||0)+"/100", meta.obfLabel||"低");
+  card("難読化", meta.obfLabel||"なし", (meta.obfLikely?"手がかりあり":"手がかりなし")+" / score "+String(meta.obfScore||0));
   html+='</div>';
 
   html+='<div class="log-section-title">根拠（上から重要）</div>';
@@ -2394,7 +2394,7 @@ function renderLogger(){
   full+="\n【統計】\n";
   full+="len="+((meta.stats&&meta.stats.len)||0)+" lines="+((meta.stats&&meta.stats.lines)||0)+" maxLine="+((meta.stats&&meta.stats.maxLine)||0)+"\n";
   full+="entropy="+(((meta.stats&&meta.stats.entropy)||0).toFixed(2))+" printable="+((((meta.stats&&meta.stats.printable)||0)*100).toFixed(1))+"%\n";
-  full+="obf="+(meta.obfScore||0)+"/100 ("+(meta.obfLabel||"低")+")\n";
+  full+="obf="+(meta.obfScore||0)+"/100 ("+(meta.obfLabel||"なし")+")\n";
 
   var det=document.createElement("div");
   det.className="log-details";
@@ -2519,6 +2519,287 @@ if(typeof renderLogger==="function"){
         };
       }
     }catch(e){}
+  };
+}
+
+/*LOGGER_OBF_STRICT*/
+function obfHasSuspicious(s){
+  s=String(s||"").toLowerCase();
+  return /https?:|wss?:|discord|webhook|hooks\.slack|api\.telegram|telegram|pastebin|rentry|ghostbin|dpaste|hastebin|file\.io|0x0|transfer\.sh|envs\.sh|ix\.io|justpaste|controlc|nekoweb|filebin|paste\.ee|litterbox|catbox|loadstring|writefile|readfile|appendfile|setclipboard|getclipboard|screenshot|capture|httpget|httppost|postasync|getasync|request|httpservice|game:getservice|namecall|fireclickdetector|firetouchinterest|fireremote|getgenv|setgenv|queue_on_teleport|bit32|bxor|band|bor|vm_|opcode|decrypt|encrypt|bytecode/i.test(s);
+}
+
+function obfPrintableRatio(s){
+  s=String(s||"");
+  if(!s.length) return 0;
+  var ok=0;
+  for(var i=0;i<s.length;i++){
+    var c=s.charCodeAt(i);
+    if(c===9||c===10||c===13||(c>=32&&c<=126)||c>=160) ok++;
+  }
+  return ok/s.length;
+}
+
+function obfEntropy(s){
+  s=String(s||"");
+  if(!s.length) return 0;
+  var freq={};
+  for(var i=0;i<s.length;i++){
+    var c=s.charCodeAt(i)&255;
+    freq[c]=(freq[c]||0)+1;
+  }
+  var e=0;
+  for(var k in freq){
+    var p=freq[k]/s.length;
+    e -= p*Math.log(p)/Math.log(2);
+  }
+  return e;
+}
+
+function obfDecodeNums(nums){
+  if(!nums.length || nums.length>5000) return null;
+  try{
+    var parts=[];
+    for(var i=0;i<nums.length;i+=500){
+      parts.push(String.fromCodePoint.apply(null, nums.slice(i,i+500)));
+    }
+    return parts.join("");
+  }catch(e){return null;}
+}
+
+function obfDecodeEscapes(s){
+  return String(s||"").replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|\\([0-7]{1,3})|\\(.)/g,function(m,ubr,u4,hx,oct,ch){
+    try{
+      if(ubr!==undefined) return String.fromCodePoint(parseInt(ubr,16));
+      if(u4!==undefined) return String.fromCharCode(parseInt(u4,16));
+      if(hx!==undefined) return String.fromCharCode(parseInt(hx,16));
+      if(oct!==undefined) return String.fromCharCode(parseInt(oct,8));
+      if(ch==="n") return "\n";
+      if(ch==="t") return "\t";
+      if(ch==="r") return "\r";
+      if(ch==="0") return "\0";
+      return ch;
+    }catch(e){return m;}
+  });
+}
+
+function detectObfuscation(text){
+  text=String(text||"");
+  var lines=text.split("\n");
+  var maxLine=0, sumLine=0;
+  for(var li=0;li<lines.length;li++){
+    if(lines[li].length>maxLine) maxLine=lines[li].length;
+    sumLine += lines[li].length;
+  }
+
+  var pr=0;
+  for(var pi=0;pi<text.length;pi++){
+    var pc=text.charCodeAt(pi);
+    if(pc===9||pc===10||pc===13||(pc>=32&&pc<=126)||pc>=160) pr++;
+  }
+
+  var stats={
+    len:text.length,
+    lines:lines.length,
+    maxLine:maxLine,
+    avgLine:lines.length ? Math.round(sumLine/lines.length) : 0,
+    entropy:obfEntropy(text),
+    printable:text.length ? pr/text.length : 0
+  };
+
+  var decoded=[];
+  var samples=[];
+  var decodedSeen={};
+  function addDecoded(s){
+    s=String(s||"");
+    if(!s || decodedSeen[s]) return;
+    decodedSeen[s]=1;
+    decoded.push(s);
+    if(samples.length<12) samples.push(s.length>160 ? s.slice(0,160)+"..." : s);
+  }
+
+  var counts={
+    stringCharRaw:0,
+    numArrayRaw:0,
+    base64Raw:0,
+    hexRaw:0,
+    escapeRaw:0,
+    bitOpsRaw:0,
+    vmIndexRaw:0,
+    oneLetterRaw:0,
+    pcallRaw:0,
+    loadstringRaw:0,
+    sigRaw:0
+  };
+
+  var strict={
+    stringChar:0,
+    numArray:0,
+    base64:0,
+    hex:0,
+    escape:0
+  };
+
+  var m, i, n, d, args, nums, ok;
+
+  // string.char: 復号できた文字列が怪しい場合だけ難読化にする
+  var reSC=/string\.char\s*\(([^)]*)\)/gi;
+  while((m=reSC.exec(text)) && counts.stringCharRaw<10000){
+    counts.stringCharRaw++;
+    args=m[1].split(",");
+    nums=[];
+    ok=true;
+    for(i=0;i<args.length && i<5000;i++){
+      var a=args[i].trim();
+      if(!a) continue;
+      n=Number(a);
+      if(!Number.isFinite(n)||n<0||n>0x10FFFF){ok=false;break;}
+      nums.push(n);
+    }
+    if(ok && nums.length){
+      d=obfDecodeNums(nums);
+      if(d && d.length>=12 && (obfHasSuspicious(d) || (obfEntropy(d)>4.2 && d.length>=40))){
+        strict.stringChar++;
+        addDecoded(d);
+      }
+    }
+  }
+
+  // 数値配列: 座標や設定配列を誤検知しない。復号して怪しい文字列になる場合だけ。
+  var reNum=/(?:\d+\s*,\s*){8,}\d+/g;
+  while((m=reNum.exec(text)) && counts.numArrayRaw<2000){
+    counts.numArrayRaw++;
+    var parts=m[0].split(",");
+    nums=[];
+    ok=true;
+    for(i=0;i<parts.length && i<5000;i++){
+      n=Number(parts[i].trim());
+      if(!Number.isFinite(n)||n<0||n>0x10FFFF){ok=false;break;}
+      nums.push(n);
+    }
+    if(ok && nums.length>=8){
+      d=obfDecodeNums(nums);
+      if(d && d.length>=30 && (obfHasSuspicious(d) || obfEntropy(d)>4.2)){
+        strict.numArray++;
+        addDecoded(d);
+      }
+    }
+  }
+
+  // Base64風: 長いID/トークンだけでは数えない。復号内容が怪しいか、非常に高いエントロピーの可読文字列だけ。
+  var reB64=/[A-Za-z0-9+\/=]{24,}/g;
+  while((m=reB64.exec(text)) && counts.base64Raw<5000){
+    counts.base64Raw++;
+    try{
+      var b=String(m[0]).replace(/-/g,"+").replace(/_/g,"/");
+      while(b.length%4) b+="=";
+      var bin=atob(b);
+      if(bin && bin.length>=30 && obfPrintableRatio(bin)>=0.82){
+        if(obfHasSuspicious(bin) || (obfEntropy(bin)>4.3 && bin.length>=64)){
+          strict.base64++;
+          addDecoded(bin);
+        }
+      }
+    }catch(e){}
+  }
+
+  // 16進: SHA等のハッシュだけでは数えない。復号して怪しい文字列になる場合だけ。
+  var reHex=/[0-9a-fA-F]{40,}/g;
+  while((m=reHex.exec(text)) && counts.hexRaw<5000){
+    counts.hexRaw++;
+    if(m[0].length%2!==0) continue;
+    var hs="";
+    for(i=0;i<m[0].length && i<4000;i+=2){
+      var hc=parseInt(m[0].slice(i,i+2),16);
+      if(hc>0) hs+=String.fromCharCode(hc);
+    }
+    if(hs && hs.length>=30 && obfPrintableRatio(hs)>=0.82){
+      if(obfHasSuspicious(hs) || obfEntropy(hs)>4.3){
+        strict.hex++;
+        addDecoded(hs);
+      }
+    }
+  }
+
+  // エスケープ: \n だけでは数えない。復号結果が怪しい場合だけ。
+  var litRe=/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
+  while((m=litRe.exec(text)) && counts.escapeRaw<20000){
+    counts.escapeRaw++;
+    var inner=m[0].slice(1,-1);
+    var dec=obfDecodeEscapes(inner);
+    if(dec && dec!==inner && dec.length>=12 && (obfHasSuspicious(dec) || obfEntropy(dec)>4.2)){
+      strict.escape++;
+      addDecoded(dec);
+    }
+  }
+
+  counts.sigRaw=(text.match(/luraph|lph|lura\.ph|obfuscator|protocode|virtual machine|bytecode|encrypted|decrypt|vm_|_lph|LPH_/gi)||[]).length;
+  counts.bitOpsRaw=(text.match(/\b(?:bit32|bxor|band|bor|bnot|lshift|rshift|arshift)\b/gi)||[]).length;
+  counts.vmIndexRaw=(text.match(/\[[0-9]+\]/g)||[]).length;
+  counts.oneLetterRaw=(text.match(/\blocal\s+[A-Za-z]\s*=/g)||[]).length;
+  counts.pcallRaw=(text.match(/\bpcall\s*\(/g)||[]).length;
+  counts.loadstringRaw=(text.match(/\b(?:loadstring|load)\s*\(/g)||[]).length;
+
+  var strictSignals =
+    (strict.stringChar>0?1:0) +
+    (strict.numArray>0?1:0) +
+    (strict.base64>0?1:0) +
+    (strict.hex>0?1:0) +
+    (strict.escape>0?1:0);
+
+  var score=0;
+
+  // 明確な難読化署名
+  if(counts.sigRaw>0) score += 35;
+
+  // 復号できた怪しい文字列が複数系統ある場合だけ強くする
+  if(strictSignals>=3) score += 25;
+  else if(strictSignals>=2) score += 15;
+  else if(strictSignals===1) score += 5;
+
+  // ビット演算/VM的テーブル/1文字変数/pcallは、単独では難読化にしない。他の証拠と組み合わさった場合だけ。
+  if(counts.bitOpsRaw>0 && (strictSignals>=1 || counts.sigRaw>0 || counts.vmIndexRaw>200)) score += 8;
+  if(counts.vmIndexRaw>250 && (strictSignals>=1 || counts.bitOpsRaw>0 || counts.oneLetterRaw>120)) score += 10;
+  if(counts.oneLetterRaw>150 && (strictSignals>=1 || counts.vmIndexRaw>200 || stats.maxLine>50000)) score += 7;
+  if(counts.pcallRaw>150 && (strictSignals>=1 || counts.sigRaw>0)) score += 4;
+
+  // loadstringは難読化には数えない。動的実行として別。
+  // エントロピー/超長行も、単独では弱くする。
+  if(stats.entropy>4.45 && stats.len>5000) score += 12;
+  else if(stats.entropy>4.35 && stats.len>5000) score += 6;
+
+  if(stats.maxLine>100000 && stats.entropy>4.1) score += 10;
+  else if(stats.maxLine>50000 && stats.entropy>4.0) score += 5;
+
+  if(score>100) score=100;
+
+  var label="なし";
+  if(score>=65) label="非常に高";
+  else if(score>=40) label="高";
+  else if(score>=20) label="中";
+
+  var likely=Boolean(counts.sigRaw>0 || strictSignals>=2 || score>=25);
+
+  return {
+    stats:stats,
+    score:score,
+    label:label,
+    likely:likely,
+    decodedText:decoded.join("\n"),
+    decodedSamples:samples.slice(0,12),
+    counts:{
+      stringChar:strict.stringChar,
+      numArray:strict.numArray,
+      base64:strict.base64,
+      hex:strict.hex,
+      escape:strict.escape,
+      bitOps:counts.bitOpsRaw,
+      vmIndex:counts.vmIndexRaw,
+      oneLetter:counts.oneLetterRaw,
+      pcall:counts.pcallRaw,
+      loadstring:counts.loadstringRaw,
+      sig:counts.sigRaw,
+      raw:counts
+    }
   };
 }
 
