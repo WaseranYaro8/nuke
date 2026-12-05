@@ -218,7 +218,7 @@ footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
  <div class="use"><h3>1. はじめかた</h3><ol><li>ID/ユーザー名を入れて「開く」</li><li>アイコンと名前を確認して「キーを発行」</li><li>個人タブのスニペットをコピー</li><li>Executorで実行 → 「リンク中」で完了</li></ol></div>
  <div class="use"><h3>2. オート起動</h3><ol><li>「オート起動」ON</li><li>「Auto Run用コピー」</li><li>ExecutorのAuto Run/Startupに1回貼る</li><li>以後起動だけで自動リンク</li></ol></div>
  <div class="use"><h3>3. 実行とファイル</h3><ol><li>Luaを貼るか「ファイル読込」(.lua/.txt 30MBまで)</li><li>「実行」でExecutorへ送信</li><li>結果が右に表示される</li></ol></div>
- <div class="use"><h3>4. ロガー確認</h3><ol><li>「ロガー確認」を押す</li><li>エンジン動作/自己診断/判定が上に出る</li><li>確実にロガーだと思うURLがその下</li><li>詳細は折りたたみ</li></ol><div class="note">ブラウザ内静的解析のみ。実行も外部送信もしない。</div></div>
+ <div class="use"><h3>4. ロガー確認</h3><ol><li>「ロガー確認」を押す</li><li>判定がすぐ上に出る</li><li>確実にロガーだと思うURLがその下</li><li>詳細は折りたたみ</li></ol><div class="note">ブラウザ内静的解析のみ。実行も外部送信もしない。</div></div>
  <div class="use"><h3>5. セーブと編集</h3><ol><li>名前+「セーブ」(3MBまで)</li><li>一覧「実行」で送信</li><li>「編集」→書き換え→「編集完了」</li></ol></div>
  <div class="use"><h3>6. 公開</h3><ol><li>公開名/タイトル/Lua(3MBまで)</li><li>「投稿」</li><li>自分の投稿は削除できる</li></ol></div>
  <div class="use"><h3>7. キー管理</h3><ul><li>再発行=新キー(現キー必須)</li><li>切替=保存アカウント間移動</li><li>リロードしても保持</li></ul></div>
@@ -285,7 +285,21 @@ function setMsg(el,txt,kind){el.className="msg"+(kind?" "+kind:"");el.textConten
 function fillCard(p,d){$(p+"av").src=d.icon||"";$(p+"dn").textContent=d.display;$(p+"un").textContent="@"+d.name;$(p+"idn").textContent="ID: "+d.id;}
 function setOn(on){$("dot").className="dot"+(on?" on":"");$("onst").textContent=on?"リンク中":"未リンク";$("sdot").className="dot"+(on?" on":"");$("sonst").textContent=on?"リンク中":"未リンク";}
 function renderSide(){$("sdn").textContent=pubname()||"公開名未設定";}
-function showGate(auto){$("gate").style.display="block";$("app").style.display="none";if(key&&!$("haveKey").value)$("haveKey").value=key;$("gateBackRow").style.display=(key&&me)?"flex":"none";var id=localStorage.getItem("nuke_id");if(id&&!$("q").value){$("q").value=id;if(auto!==false)openUser();}}
+function showGate(auto,blank){
+ $("gate").style.display="block";$("app").style.display="none";
+ if(blank){
+  $("q").value="";$("haveKey").value="";prev=null;
+  $("prev").style.display="none";setMsg($("qst"),"");
+  if($("recoverCode"))$("recoverCode").value="";
+  if($("recoverRow"))$("recoverRow").style.display="none";
+  $("gateBackRow").style.display=(key&&me)?"flex":"none";
+  return;
+ }
+ if(key&&!$("haveKey").value)$("haveKey").value=key;
+ $("gateBackRow").style.display=(key&&me)?"flex":"none";
+ var id=localStorage.getItem("nuke_id");
+ if(id&&!$("q").value){$("q").value=id;if(auto!==false)openUser();}
+}
 function tab(w){
  $("vPer").style.display=w==="per"?"block":"none";
  $("vPub").style.display=w==="pub"?"block":"none";
@@ -384,7 +398,7 @@ function removeProfile(k){setProfiles(getProfiles().filter(function(x){return x.
 function renderAccounts(){var box=$("acctList");box.innerHTML="";var a=getProfiles();if(!a.length){box.innerHTML='<div class="empty">保存なし</div>';return;}for(var i=a.length-1;i>=0;i--){(function(p){var row=document.createElement("div");row.className="acctrow";var nm=document.createElement("div");nm.style.flex="1";nm.innerHTML='<div class="'+(p.key===key?"acctcur":"")+'">'+esc(p.display||p.name)+'</div><div class="sub">'+esc(p.key)+'</div>';var sw=document.createElement("button");sw.className="gh sm";sw.textContent="切替";sw.onclick=function(){key=p.key;localStorage.setItem("nuke_key",p.key);$("acctBox").style.display="none";dash();};var del=document.createElement("button");del.className="gh sm dl";del.textContent="削除";del.onclick=function(){if(confirm("このアカウントを削除?"))removeProfile(p.key);};row.append(nm,sw,del);box.append(row);})(a[i]);}}
 $("acctBtn").onclick=function(){renderAccounts();$("acctBox").style.display=$("acctBox").style.display==="block"?"none":"block";};
 $("acctClose").onclick=function(){$("acctBox").style.display="none";};
-$("acctAdd").onclick=function(){$("acctBox").style.display="none";showGate(false);};
+$("acctAdd").onclick=function(){$("acctBox").style.display="none";showGate(false,true);};
 async function dash(){
  if(!key){showGate();return;}
  try{
@@ -880,19 +894,15 @@ function renderLogger(){
  health.parseMs=Math.round((t1-t0)*10)/10;
  var meta=res.meta||{};var counts=meta.counts||{};var evidence=meta.evidence||[];
  health.truncated=Boolean(meta.truncated);health.scanned=(meta.stats&&meta.stats.len)||0;
- var self=loggerSelfTest();
- var engineTitle=health.status==="エラー"?"ロガーエンジン: 異常":health.status==="入力待ち"?"ロガーエンジン: 待機":"ロガーエンジン: 正常";
- var statusClass=health.status==="エラー"?"log-error":(!self.ok||meta.loggerClass==="strong"||meta.loggerClass==="unknown"||evidence.length>0)?"log-warn":health.status==="入力待ち"?"log-neutral":"log-ok";
+ var statusClass=health.status==="エラー"?"log-error":(meta.loggerClass==="strong"||meta.loggerClass==="unknown")?"log-warn":health.status==="入力待ち"?"log-neutral":"log-ok";
  function impLabel(x){return x==="logger_strong"?"ロガー: 強":x==="logger_weak"?"ロガー: 弱":x==="not_logger"?"ロガーではない":"解析精度";}
  function impClass(x){return x==="logger_strong"?"log-imp-strong":x==="logger_weak"?"log-imp-weak":x==="not_logger"?"log-imp-not":"log-imp-context";}
  var html="";
  html+='<div class="log-status '+statusClass+'">';
- html+='<div class="log-verdict">'+lesc(engineTitle)+' / 自己診断: '+(self.ok?"合格":"不合格")+'</div>';
- html+='<div class="log-reason">'+lesc(meta.loggerLabel||"ロガー: 入力待ち")+' / '+lesc(meta.possibility||"")+'</div>';
+ html+='<div class="log-verdict">'+lesc(meta.loggerLabel||"ロガー: 入力待ち")+'</div>';
+ html+='<div class="log-reason">'+lesc(meta.possibility||"")+'</div>';
  if(meta.reason)html+='<div class="log-reason">'+lesc(meta.reason)+'</div>';
  if(meta.notLoggerLabel)html+='<div class="log-note">'+lesc(meta.notLoggerLabel)+'</div>';
- if(health.error)html+='<div class="log-note err">'+lesc(health.error)+'</div>';
- html+='<div class="log-note">Lua '+health.bytes+'B / 走査 '+health.scanned+'B / 解析 '+health.parseMs+'ms / 検知 '+evidence.length+'カテゴリ</div>';
  html+='<div class="row" style="margin-top:8px"><button id="loggerCopyBtn" class="gh sm">レポートコピー</button></div>';
  html+='</div>';
  var def=meta.definite||[];
@@ -903,8 +913,6 @@ function renderLogger(){
  html+='</div>';
  function card(k,v,sub){html+='<div class="log-card"><div class="log-k">'+lesc(k)+'</div><div class="log-v">'+lesc(v)+'</div>'+(sub?'<div class="log-sub2">'+lesc(sub)+'</div>':"")+'</div>';}
  html+='<div class="log-grid">';
- card("状態",health.status,"analyzeLua OK");
- card("自己診断",self.ok?"合格":"不合格",self.results.length+" tests");
  card("ロガー",meta.loggerClass||"-",meta.possibility||"");
  card("送信",(counts.post||0)+"",(counts.webhook||0)+" webhook");
  card("取得",(counts.get||0)+"","GETのみはロガー扱いしない");
@@ -925,9 +933,7 @@ function renderLogger(){
  listSec("コメント内URL",meta.commentUrls||[],"実行されない。参考のみ");
  listSec("復号サンプル",meta.decodedSamples||[],"string.char / Base64 / 16進 / エスケープ復元");
  box.innerHTML=html;
- var full="【自己診断】\n";for(i=0;i<self.results.length;i++){var sr=self.results[i];full+=(sr.pass?"PASS":"FAIL")+" "+sr.name+" expect="+sr.expect+" got="+sr.got+"\n";}
- full+="\n【エンジン】\nstatus="+health.status+" bytes="+health.bytes+" scanned="+health.scanned+" parseMs="+health.parseMs+" truncated="+(health.truncated?"yes":"no")+"\n";
- full+="\n【判定】\n"+(meta.loggerLabel||"")+" "+(meta.possibility||"")+"\n"+(meta.reason||"")+"\n"+(meta.notLoggerLabel||"")+"\n";
+ var full="【判定】\n";(meta.loggerLabel||"")+" "+(meta.possibility||"")+"\n"+(meta.reason||"")+"\n"+(meta.notLoggerLabel||"")+"\n";
  full+="\n【確実にロガーだと思うURL】\n"+(def.length?def.join("\n"):"なし")+"\n";
  full+="\n【根拠】\n";for(i=0;i<evidence.length;i++){full+=evidence[i].label+": "+evidence[i].count+"件 / "+impLabel(evidence[i].impact)+"\n  "+(evidence[i].examples||[]).join(" / ")+"\n";}
  full+="\n【統計】\nentropy="+(((meta.stats&&meta.stats.entropy)||0).toFixed(2))+" obf="+(meta.obfScore||0)+"/100 ("+(meta.obfLabel||"なし")+")\n";
