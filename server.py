@@ -16,7 +16,7 @@ if os.path.isdir(_pd):
 else:
     DB = os.path.join(BASE_DIR, "db.json")
 
-TTL, ONLINE = 120, 15
+TTL, ONLINE, LINK_TTL = 120, 15, 30 * 86400
 MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 8, 31457280, 3145728, 1000, 60
 MAXSAVE = 3145728
 L = threading.Lock()
@@ -35,128 +35,72 @@ GH_SHA = None
 GH_REPO = "nuke-db"
 
 LUA = r"""
-local BASE = "__BASE__"
-local function getEnv()
-    local ok, e = pcall(function() return getgenv() end)
-    if ok and type(e) == "table" then return e end
-    return _ENV
+local g=getgenv and getgenv() or _ENV
+if g.NukeRun then return end
+g.NukeRun=true
+local k=g.NukeKey
+if type(k)~="string" or k=="" then g.NukeRun=nil return end
+local H=game:GetService("HttpService")
+local L=game:GetService("Players").LocalPlayer
+local R=syn and syn.request or http and http.request or http_request or request or arceusx and arceusx.request or fluxus and fluxus.request
+local B="__BASE__"
+local function J(x) local o,d=pcall(H.JSONDecode,H,x) if o then return d end end
+local function GET(u)
+ if R then
+  local ok,r=pcall(R,{Url=u,Method="GET",Headers={["ngrok-skip-browser-warning"]="true",["serveo-skip-browser-warning"]="true"}})
+  if ok and r then
+   local sc=r.StatusCode or r.status_code
+   if sc==200 then return J(r.Body) end
+   if sc==403 or sc==404 then return {bad=true} end
+  end
+ end
+ local ok,r=pcall(game.HttpGet,game,u)
+ if ok and type(r)=="string" then return J(r) end
 end
-local env = getEnv()
-local key = env.NukeKey or NukeKey
-if type(key) ~= "string" or key == "" then return end
-if env.NukeRunning then return end
-env.NukeRunning = true
-
-local Players = game:GetService("Players")
-local Http = game:GetService("HttpService")
-local lp = Players.LocalPlayer
-
-local function firstFn(...)
-    local args = {...}
-    for i = 1, #args do
-        if args[i] then return args[i] end
-    end
+local function POST(pt,t)
+ local b=H:JSONEncode(t)
+ if R then
+  pcall(R,{Url=B..pt,Method="POST",Headers={["Content-Type"]="application/json",["ngrok-skip-browser-warning"]="true",["serveo-skip-browser-warning"]="true"},Body:b})
+  return
+ end
+ pcall(function() H:PostAsync(B..pt,b,Enum.HttpContentType.ApplicationJson) end)
 end
-local requestFn = firstFn(
-    syn and syn.request,
-    http and http.request,
-    http_request,
-    request,
-    arceusx and arceusx.request,
-    fluxus and fluxus.request
-)
-
-local function safe(fn, dflt)
-    local ok, res = pcall(fn)
-    if ok then return res end
-    return dflt
+local function INFO()
+ local ok,U=pcall(function() return game:GetService("UserInputService") end)
+ POST("/api/info",{
+  key=k,id=L.UserId,name=L.Name,display=L.DisplayName,
+  place=game.PlaceId,job=game.JobId,gameid=game.GameId,locale=game.LocaleId,
+  character=L.Character and L.Character.Name or "",
+  executor=identifyexecutor and identifyexecutor() or "?",
+  viewport=tostring(workspace.CurrentCamera.ViewportSize),
+  touch=ok and U.TouchEnabled or false,
+  keyboard=ok and U.KeyboardEnabled or false
+ })
 end
-
-local function get(p)
-    if not requestFn then return end
-    local ok, r = pcall(requestFn, {
-        Url = BASE .. p,
-        Method = "GET",
-        Headers = {
-            ["ngrok-skip-browser-warning"] = "true",
-            ["serveo-skip-browser-warning"] = "true"
-        }
-    })
-    if not ok or not r then return end
-    local sc = r.StatusCode or r.status_code
-    if sc == 404 then return {bad = true} end
-    if sc == 200 then
-        local ok2, d = pcall(Http.JSONDecode, Http, r.Body)
-        if ok2 then return d end
-    end
+pcall(INFO)
+local q=queue_on_teleport or (syn and syn.queue_on_teleport)
+if q then
+ pcall(q,'getgenv().NukeKey="'..k..'" local U="'..B..'/client.lua" repeat local o,r=pcall(game.HttpGet,game,U) if o and type(r)=="string" and #r>20 then local f=loadstring(r) if f then f() break end end wait(2) until false')
 end
-
-local function post(p, t)
-    if not requestFn then return end
-    pcall(requestFn, {
-        Url = BASE .. p,
-        Method = "POST",
-        Headers = {
-            ["Content-Type"] = "application/json",
-            ["ngrok-skip-browser-warning"] = "true",
-            ["serveo-skip-browser-warning"] = "true"
-        },
-        Body = Http:JSONEncode(t)
-    })
-end
-
-local function sendInfo()
-    local UIS = safe(function() return game:GetService("UserInputService") end, nil)
-    post("/api/info", {
-        key = key,
-        id = lp.UserId,
-        name = lp.Name,
-        display = safe(function() return lp.DisplayName end, lp.Name),
-        place = safe(function() return game.PlaceId end, 0),
-        job = safe(function() return game.JobId end, ""),
-        gameid = safe(function() return game.GameId end, 0),
-        locale = safe(function() return game.LocaleId end, ""),
-        character = safe(function() return lp.Character and lp.Character.Name or "" end, ""),
-        executor = safe(function() return identifyexecutor and identifyexecutor() or "unknown" end, "unknown"),
-        viewport = safe(function() return tostring(workspace.CurrentCamera.ViewportSize) end, ""),
-        touch = safe(function() return UIS and UIS.TouchEnabled or false end, false),
-        keyboard = safe(function() return UIS and UIS.KeyboardEnabled or false end, false)
-    })
-end
-
-sendInfo()
-
-local qot = queue_on_teleport or (syn and syn.queue_on_teleport)
-if qot then
-    pcall(qot, '(getgenv and getgenv() or _ENV).NukeKey="%s" local U="%s/client.lua" local w=(task and task.wait) or wait for i=1,15 do local o,r=pcall(function()return game:HttpGet(U)end) if o and r then loadstring(r)() break end w(2) end':format(key, BASE))
-end
-
 task.spawn(function()
-    local n = 0
-    while true do
-        local d = get("/api/poll?key=" .. Http:UrlEncode(key) .. "&id=" .. lp.UserId)
-        if d and d.bad then
-            env.NukeRunning = nil
-            return
-        end
-        if d and type(d.codes) == "table" then
-            for _, code in ipairs(d.codes) do
-                task.spawn(function()
-                    local f, cerr = loadstring(code)
-                    local ok, rerr
-                    if f then ok, rerr = pcall(f) else ok = false end
-                    post("/api/report", {
-                        key = key,
-                        ok = ok,
-                        err = ok and "" or tostring(rerr or cerr or "")
-                    })
-                end)
-            end
-        end
-        n = n + 1
-        if n % 15 == 0 then sendInfo() end
-        task.wait(2)
-    end
+ local n=0
+ while true do
+  local d=GET(B.."/api/poll?key="..H:UrlEncode(k).."&id="..L.UserId)
+  if d and d.bad then g.NukeRun=nil return end
+  if d and type(d.codes)=="table" then
+   for _,c in ipairs(d.codes) do
+    task.spawn(function()
+     local f=loadstring(c)
+     local ok=false
+     if f then ok=pcall(f) end
+     POST("/api/report",{key=k,ok=ok})
+    end)
+   end
+  end
+  n=n+1
+  if n%15==0 then pcall(INFO) end
+  task.wait(2)
+ end
 end)
 """
 
@@ -551,7 +495,7 @@ class H(BaseHTTPRequestHandler):
                 if not v: return self._j({"err": "キーが違う"}, 404)
                 on = time.time() - SEEN.get(k, 0) < ONLINE
             self._j({"id": v["id"], "name": v["name"], "display": v["display"], "icon": v.get("icon", ""),
-                     "online": on, "owner": is_owner(v["id"]), "ownerSet": OWNER_ID is not None, "pubblocked": pubblocked(v["id"])})
+                     "online": on, "owner": is_owner(v["id"]), "ownerSet": OWNER_ID is not None, "linked": bool(v.get("linked")), "pubblocked": pubblocked(v["id"])})
         elif p == "/api/poll":
             k = q.get("key", [""])[0]
             try: uid = int(q.get("id", ["0"])[0])
@@ -559,10 +503,13 @@ class H(BaseHTTPRequestHandler):
             now = time.time()
             with L:
                 v = KEYS.get(k)
-                if not v: return self._j({"err": "キーが違う"}, 404)
-                if v["id"] != uid: return self._j({"err": "IDが違う"}, 403)
+                if not v: return self._j({"bad": True})
+                if v["id"] != uid: return self._j({"bad": True})
                 SEEN[k] = now
-                codes = [c for t, c in Q.get(k, []) if now - t < TTL]
+                linked = bool(v.get("linked"))
+                items = Q.get(k, [])
+                codes = [c for t, c in items if linked or now - t < TTL]
+                v["linked"] = True
                 if codes: Q[k] = []; save()
             self._j({"codes": codes})
         elif p == "/api/report":
@@ -606,6 +553,14 @@ class H(BaseHTTPRequestHandler):
             with L:
                 if act == "players":
                     self._j({"players": [player_row(k, v) for k, v in KEYS.items()], "ipbans": IPBANS, "owner": OWNER_ID})
+                elif act == "saves":
+                    try: uid = int(q.get("id", ["0"])[0])
+                    except ValueError: return self._j({"err": "id"}, 400)
+                    self._j({"saves": SAVES.get(str(uid), [])})
+                elif act == "msgs":
+                    try: uid = int(q.get("id", ["0"])[0])
+                    except ValueError: return self._j({"err": "id"}, 400)
+                    self._j({"messages": MSGS.get(uid, [])})
                 elif act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS})
                 elif act == "persist": self._j(dict(PERSIST))
                 elif act == "rejects": self._j({"rejects": REJECT_LOG[-50:]})
@@ -750,7 +705,7 @@ class H(BaseHTTPRequestHandler):
                 old = BYID.get(uid)
                 if old and not regen: k = old
                 else:
-                    if old: KEYS.pop(old, None); Q.pop(old, None); SEEN.pop(old, None); REP.pop(old, None)
+                    if old: KEYS.pop(old, None); Q.pop(old, None); SEEN.pop(old, None); REP.pop(old, None); MSGS.pop(uid, None)
                     k = new_key()
                     KEYS[k] = {"id": uid, "name": info["name"], "display": info["display"], "icon": info["icon"], "created": time.time()}
                     BYID[uid] = k; save()
