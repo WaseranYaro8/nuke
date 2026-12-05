@@ -15,7 +15,7 @@ KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, IPBANS = {}, {}, [], {}, {}, {}
 Q, SEEN, SEEN_UID, REP, UC, RL = {}, {}, {}, {}, {}, {}
 SESSIONS, GEO_CACHE, REJECT_LOG, MSGS = {}, {}, [], {}
 OWNER_ID = None
-NEED_RESTORE=[False]; DIRTY=[False]; WARM=[False]; LAST_HOST=[""]; GH_COOLDOWN=[0.0]
+NEED_RESTORE=[False]; DIRTY=[False]; WARM=[False]; LAST_HOST=[""]; GH_COOLDOWN=[0.0]; RESTORED=[False]
 PERSIST={"t":0}; STATIC={}; CONN=[0]; ABUSE={}; OFAIL={}; OWNER_TOKENS={}
 GIST_TOKEN=os.environ.get("GITHUB_TOKEN","")
 ADMIN_KEY=os.environ.get("ADMIN_KEY","")
@@ -185,6 +185,7 @@ def db_load():
 
 def db_save(data):
     global GH_SHA
+    if not (data.get("keys") or data.get("scripts") or data.get("saves")): return
     if time.time()<GH_COOLDOWN[0]: return
     payload=json.dumps(data)
     if len(payload)>20*1024*1024: return
@@ -237,7 +238,7 @@ def load():
         if str(k).isdigit(): SEEN_UID[int(k)]=float(v)
     OWNER_ID=int(OWNER_ENV) if OWNER_ENV.strip().isdigit() else (d.get("owner") or OWNER_UID)
     _rebuild_byid()
-    NEED_RESTORE[0]=bool(GIST_TOKEN); WARM[0]=not bool(GIST_TOKEN)
+    NEED_RESTORE[0]=bool(GIST_TOKEN); WARM[0]=not bool(GIST_TOKEN); RESTORED[0]=not bool(GIST_TOKEN)
 
 def save(): DIRTY[0]=True
 
@@ -1031,7 +1032,7 @@ class H(BaseHTTPRequestHandler):
 
 def watchdog():
     global OWNER_ID
-    last=0; lastflush=0; lastping=0; lastgh=0; lastpersist=0
+    last=0; lastflush=0; lastping=0; lastgh=time.time(); lastpersist=0
     ext=os.environ.get("RENDER_EXTERNAL_URL","")
     if ext:
         LAST_HOST[0]=ext.split("://")[-1].rstrip("/")
@@ -1048,10 +1049,11 @@ def watchdog():
                 except Exception: pass
             if DIRTY[0] and now-lastflush>5:
                 DIRTY[0]=False; lastflush=now; flush_local()
-            if now-lastgh>60:
+            if RESTORED[0] and now-lastgh>60:
                 lastgh=now
                 with L: data=snapshot()
-                db_save(data)
+                if data.get("keys") or data.get("scripts") or data.get("saves"):
+                    db_save(data)
             if now-last>30:
                 last=now
                 if NEED_RESTORE[0]:
@@ -1075,7 +1077,8 @@ def watchdog():
                                 if s.get("sid") not in have: SCRIPTS.append(s); have.add(s.get("sid"))
                             if OWNER_ID is None: OWNER_ID=g.get("owner") or OWNER_UID
                             save()
-                WARM[0]=True
+                WARM[0]=True; RESTORED[0]=True
+                flush_local()
                 with L:
                     for k in list(IPBANS.keys()):
                         e=IPBANS[k]
