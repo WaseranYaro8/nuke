@@ -682,9 +682,12 @@ class H(BaseHTTPRequestHandler):
             if OWNER_ID is not None: return self._j({"err": "オーナー設定済み（変更不可）"}, 403)
             if not ADMIN_KEY: return self._j({"err": "管理コード未設定"}, 403)
             if str(d.get("admin") or "") != ADMIN_KEY: return self._j({"err": "管理コードが違う"}, 403)
+            # 初回宣言成功後、ADMIN_KEYをメモリから消す（2度と使わせない）
             with L: v = KEYS.get(str(d.get("key") or ""))
             if not v: return self._j({"err": "キーが違う"}, 404)
             with L: OWNER_ID = v["id"]; save()
+            global ADMIN_KEY
+            ADMIN_KEY = ""
             return self._j({"ok": True, "owner": OWNER_ID})
         if p == "/api/key":
             if not rate(ip, "key", 20): return self._j({"err": "レート制限"}, 429)
@@ -692,10 +695,7 @@ class H(BaseHTTPRequestHandler):
             except (TypeError, ValueError): return self._j({"err": "id不正"}, 400)
             if not 0 < uid < 10**12: return self._j({"err": "id不正"}, 400)
             with L: oldk = BYID.get(uid)
-            admin_ok = bool(ADMIN_KEY) and str(d.get("admin") or "") == ADMIN_KEY
-            if uid == OWNER_ID and not admin_ok and str(d.get("key") or "") != oldk:
-                return self._j({"err": "オーナーは管理コードか現在のキーが必要"}, 403)
-            if oldk and str(d.get("key") or "") != oldk and not (uid == OWNER_ID and admin_ok):
+            if oldk and str(d.get("key") or "") != oldk:
                 return self._j({"err": "キーが必要: 現在のキーで再発行か「キーを持ってる」で参加"}, 403)
             regen = bool(d.get("regen"))
             try: info = resolve(str(uid))
