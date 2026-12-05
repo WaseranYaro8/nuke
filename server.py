@@ -686,8 +686,8 @@ class H(BaseHTTPRequestHandler):
             with L: v = KEYS.get(str(d.get("key") or ""))
             if not v: return self._j({"err": "キーが違う"}, 404)
             with L: OWNER_ID = v["id"]; save()
-            global ADMIN_KEY
-            ADMIN_KEY = ""
+            globals()["ADMIN_KEY"] = ""
+            os.environ.pop("ADMIN_KEY", None)
             return self._j({"ok": True, "owner": OWNER_ID})
         if p == "/api/key":
             if not rate(ip, "key", 20): return self._j({"err": "レート制限"}, 429)
