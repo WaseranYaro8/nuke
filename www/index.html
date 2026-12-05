@@ -193,7 +193,14 @@ footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
   <div class="row"><input id="ownerPass" type="password" placeholder="パスワード" autocomplete="off"><button id="ownerUnlock" class="gh sm">解錠</button></div>
   <div class="msg" id="ownerLockMsg"></div>
  </div>
- <div class="card" id="ownerCard">
+<div class="card" id="ownerPassCard" style="display:none">
+  <h2 style="margin-top:0">パスワード変更</h2>
+  <div class="row"><input id="opOld" type="password" placeholder="今のパスワード" autocomplete="off"></div>
+  <div class="row" style="margin-top:8px"><input id="opNew" type="password" placeholder="新しいパスワード（4文字以上）" autocomplete="off"></div>
+  <div class="row" style="margin-top:8px"><input id="opNew2" type="password" placeholder="新しいパスワード（確認）" autocomplete="off"><button id="opSet" class="gh sm">変更</button></div>
+  <div class="msg" id="opMsg"></div>
+ </div>
+  <div class="card" id="ownerCard">
   <h2 style="margin-top:0">管理</h2>
   <div id="ownerAdminBox">
    <div class="row"><button id="ajRejects" class="gh sm">拒否ログ</button><button id="ajBlocks" class="gh sm">停止一覧</button><button id="ajClear" class="gh sm">全解除</button><button id="ajPersist" class="gh sm">状態確認</button><button id="ajDiag" class="gh sm">診断</button></div>
@@ -334,6 +341,23 @@ $("tabPer").onclick=function(){tab("per");};
 $("tabPub").onclick=function(){tab("pub");};
 $("tabUse").onclick=function(){tab("use");};
 $("tabAdm").onclick=function(){if(ownerLocked()){toast("オーナー認証が必要","warn");return;}tab("adm");};
+$("opSet").onclick=async function(){
+ var o=$("opOld").value,n=$("opNew").value,n2=$("opNew2").value;
+ if(!o||!n){setMsg($("opMsg"),"今のと新しいのを入れろ","err");return;}
+ if(n!==n2){setMsg($("opMsg"),"確認が一致しない","err");return;}
+ if(n.length<4){setMsg($("opMsg"),"4文字以上にして","err");return;}
+ var btn=$("opSet");btn.disabled=true;setMsg($("opMsg"),"変更中…");
+ try{
+  var r=await jfetch("/api/opass",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,otok:otok(),old:o,new:n})},25000);
+  var d=await r.json();
+  if(!r.ok){setMsg($("opMsg"),d.err||"失敗","err");return;}
+  setOtok(d.otok);
+  $("opOld").value="";$("opNew").value="";$("opNew2").value="";
+  setMsg($("opMsg"),"変更した。今後はこれで解錠","ok");toast("パスワードを変更した","ok");
+  await dash(true);
+ }catch(e){setMsg($("opMsg"),"通信失敗","err");}
+ finally{btn.disabled=false;}
+};
 $("ownerUnlock").onclick=async function(){
  var b=$("ownerUnlock");b.disabled=true;setMsg($("ownerLockMsg"),"確認中…");
  try{await ownerUnlock($("ownerPass").value);$("ownerPass").value="";setMsg($("ownerLockMsg"),"解錠した","ok");await dash(true);}
@@ -464,6 +488,7 @@ async function dash(force){
   if(me.linked&&!me.online)$("onst").textContent="常時リンク";
   $("ownerBadge").style.display=me.owner?"inline":"none";
   $("ownerLock").style.display=ownerLocked()?"block":"none";
+  $("ownerPassCard").style.display=(me.owner&&!ownerLocked())?"block":"none";
   $("tabAdm").style.display=(me.owner&&!ownerLocked())?"block":"none";
   $("keyLine").textContent="キー: "+key;
   $("tabAdm").style.display=me.owner?"block":"none";

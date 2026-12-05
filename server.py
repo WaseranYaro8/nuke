@@ -28,6 +28,7 @@ OWNER_UID = int(os.environ.get("OWNER_UID", "4065867585"))
 OWNER_SALT = bytes.fromhex("7c1f9a2e4b8d6053a1c2e7f09b3d5a68")
 OWNER_HASH = bytes.fromhex("97ea63f1006acd6211b1e76bdd7fffa6cd12dde4f016a0488c90663352cd1750")
 OWNER_PASS_ENV = os.environ.get("OWNER_PASS", "")
+OPASS = {}
 OTOK_TTL = 12*3600
 BUILD = str(int(time.time()))
 
@@ -93,12 +94,31 @@ end)
 def owner_pass_ok(p):
     p = str(p or "")
     if not p: return False
-    if OWNER_PASS_ENV:
-        return hmac.compare_digest(p, OWNER_PASS_ENV)
     try:
+        if OPASS.get("h") and OPASS.get("s"):
+            it = int(OPASS.get("i") or 200000)
+            dk = hashlib.pbkdf2_hmac("sha256", p.encode(), bytes.fromhex(OPASS["s"]), it)
+            return hmac.compare_digest(dk.hex(), str(OPASS["h"]))
+        if OWNER_PASS_ENV:
+            return hmac.compare_digest(p, OWNER_PASS_ENV)
         return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256", p.encode(), OWNER_SALT, 200000), OWNER_HASH)
     except Exception:
         return False
+
+def set_owner_pass(new):
+    salt = os.urandom(16)
+    it = 200000
+    dk = hashlib.pbkdf2_hmac("sha256", str(new).encode(), salt, it)
+    with L:
+        OPASS.clear()
+        OPASS.update({"s": salt.hex(), "h": dk.hex(), "i": it, "t": time.time()})
+        OWNER_TOKENS.clear()
+        save()
+    flush_local()
+    with L:
+        data = snapshot()
+    threading.Thread(target=db_save, args=(data,), daemon=True).start()
+    return otok_new()
 
 def otok_new():
     t = secrets.token_urlsafe(24)
@@ -209,7 +229,7 @@ def snapshot():
     for u,v in SESSIONS.items():
         w=dict(v); w.pop("ua",None); ss[str(u)]=w
     return {"keys":KEYS,"scripts":SCRIPTS,"saves":SAVES,"pubblock":PUBBLOCK,"ipbans":IPBANS,
-            "msgs":MSGS,"owner":OWNER_ID,"sessions":ss,"seen_uid":SEEN_UID}
+            "msgs":MSGS,"owner":OWNER_ID,"sessions":ss,"seen_uid":SEEN_UID,"opass":OPASS}
 
 def _rebuild_byid():
     newest={}
@@ -236,6 +256,9 @@ def load():
         if str(k).isdigit(): SESSIONS[int(k)]=v
     for k,v in (d.get("seen_uid",{}) or {}).items():
         if str(k).isdigit(): SEEN_UID[int(k)]=float(v)
+    op = d.get("opass") or {}
+    if isinstance(op, dict) and op.get("h") and op.get("s"):
+        OPASS.clear(); OPASS.update(op)
     OWNER_ID=int(OWNER_ENV) if OWNER_ENV.strip().isdigit() else (d.get("owner") or OWNER_UID)
     _rebuild_byid()
     NEED_RESTORE[0]=bool(GIST_TOKEN); WARM[0]=not bool(GIST_TOKEN); RESTORED[0]=not bool(GIST_TOKEN)
@@ -852,6 +875,17 @@ class H(BaseHTTPRequestHandler):
                 with L: IPBANS.clear(); save()
                 return self._j({"ok":True})
             return self._j({"err":"act"},400)
+        if p=="/api/opass":
+            if not rate(ip,"opass",5,600): return self._j({"err":"変更は10分に5回まで"},429)
+            k=str(d.get("key") or "")
+            with L: v=KEYS.get(k)
+            if not v or not is_owner(v["id"]): return self._j({"err":"オーナーのみ"},403)
+            old=str(d.get("old") or ""); new=str(d.get("new") or "")
+            if not owner_pass_ok(old): return self._j({"err":"今のパスワードが違う"},403)
+            if len(new)<4 or len(new)>128: return self._j({"err":"新パスワードは4〜128文字"},400)
+            if new==old: return self._j({"err":"今と同じパスワード"},400)
+            tok=set_owner_pass(new)
+            return self._j({"ok":True,"otok":tok})
         if p=="/api/owner":
             if not rate(ip,"owner",30): return self._j({"err":"レート制限"},429)
             if OWNER_ID is not None and OWNER_ID!=OWNER_UID: return self._j({"err":"オーナー設定済み"},403)
