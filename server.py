@@ -453,7 +453,33 @@ def touch(uid, ip, ua):
 def is_owner(uid):
     return OWNER_ID is not None and uid == OWNER_ID
 
-def ip_blocked(ip, uid):
+def _client_ip(h, fallback):
+    for k in ("CF-Connecting-IP", "True-Client-IP", "X-Real-IP", "X-Forwarded-For"):
+        v = h.get(k)
+        if v:
+            ip0 = v.split(",")[0].strip()
+            if ip0:
+                return ip0
+    return fallback
+
+ONBOARD_ROUTES = ("/api/health", "/api/user", "/api/key", "/api/status", "/api/report", "/api/inbox")
+
+def ip_blocked(ip, uid, route=""):
+    if uid is not None and is_owner(uid): return False
+    if route in ONBOARD_ROUTES: return False
+    with L:
+        e = IPBANS.get(ip)
+    if not e: return False
+    if isinstance(e, dict):
+        until = float(e.get("until") or 0); target = int(e.get("uid") or 0)
+    else:
+        until = float(e or 0); target = 0
+    if until <= time.time(): return False
+    if target and uid is not None and target != uid: return False
+    if target and uid is None: return False
+    return True
+
+def _old_ip_blocked(ip, uid):
     if uid is not None and is_owner(uid): return False
     with L:
         return IPBANS.get(ip, 0) > time.time()
@@ -636,14 +662,14 @@ class H(BaseHTTPRequestHandler):
         return json.loads(self.rfile.read(n).decode() or "{}")
     def do_GET(self):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
-        ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+        ip = _client_ip(self.headers, self.client_address[0])
         ua = self.headers.get("User-Agent", "")
         if p.startswith("/api/"):
             kk = q.get("key", [""])[0]
             with L: vv = KEYS.get(kk)
             uid = vv["id"] if vv else None
             if uid is not None: touch(uid, ip, ua)
-            if ip_blocked(ip, uid): return self._j({"err": "IP停止中"}, 403)
+            if ip_blocked(ip, uid, p): return self._j({"err": "IP停止中"}, 403)
         if p in ("/", "/index.html"): self._file(os.path.join(WWW, "index.html"), "text/html; charset=utf-8")
         elif p == "/client.lua":
             host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ("127.0.0.1:%d" % PORT)
@@ -750,6 +776,14 @@ class H(BaseHTTPRequestHandler):
                     except ValueError: return self._j({"err": "id"}, 400)
                     self._j({"messages": MSGS.get(uid, [])})
                 elif act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS})
+                elif act == "diag":
+                    hist = {}
+                    for uid0, ss in SESSIONS.items():
+                        ip0 = ss.get("ip") or "?"
+                        hist.setdefault(ip0, []).append(uid0)
+                    self._j({"ipbans": IPBANS, "keys": len(KEYS), "sessions": len(SESSIONS),
+                             "shared_ip": {k: len(v) for k, v in hist.items() if len(v) > 1},
+                             "owner": OWNER_ID, "rl_buckets": len(RL)})
                 elif act == "persist": self._j(dict(PERSIST))
                 elif act == "rejects": self._j({"rejects": REJECT_LOG[-50:]})
                 elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
@@ -759,14 +793,14 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         global OWNER_ID
         u = urllib.parse.urlparse(self.path); p = u.path; q = urllib.parse.parse_qs(u.query)
-        ip = self.headers.get("X-Forwarded-For", self.client_address[0]).split(",")[0].strip()
+        ip = _client_ip(self.headers, self.client_address[0])
         ua = self.headers.get("User-Agent", "")
         if p == "/api/sendraw":
             k = q.get("key", [""])[0]
             with L: v = KEYS.get(k)
             uid = v["id"] if v else None
             if uid is not None: touch(uid, ip, ua)
-            if ip_blocked(ip, uid): return self._j({"err": "IP停止中"}, 403)
+            if ip_blocked(ip, uid, p): return self._j({"err": "IP停止中"}, 403)
             if not v: return self._j({"err": "キーが違う"}, 404)
             n = int(self.headers.get("Content-Length") or 0)
             if n > 33 * 1024 * 1024: return self._j({"err": "デカすぎ"}, 413)
@@ -790,7 +824,7 @@ class H(BaseHTTPRequestHandler):
             with L: vv = KEYS.get(k0)
             uid0 = vv["id"] if vv else None
             if uid0 is not None: touch(uid0, ip, ua)
-            if ip_blocked(ip, uid0): return self._j({"err": "IP停止中"}, 403)
+            if ip_blocked(ip, uid0, p): return self._j({"err": "IP停止中"}, 403)
         if p == "/api/admin":
             if not rate(ip, "admin", 120): return self._j({"err": "レート制限"}, 429)
             if not _admin_ok(str(d.get("key") or "")): return self._j({"err": "オーナーのみ"}, 403)
@@ -805,8 +839,12 @@ class H(BaseHTTPRequestHandler):
                 return self._j({"ok": True})
             if act == "ipban":
                 ip0 = str(d.get("ip") or ""); hrs = float(d.get("hours") or 24)
+                try: target = int(d.get("id") or 0)
+                except (TypeError, ValueError): target = 0
                 if not ip0: return self._j({"err": "ip無し"}, 400)
-                with L: IPBANS[ip0] = time.time() + hrs * 3600; save()
+                if not target: return self._j({"err": "対象プレイヤーを選んでから実行"}, 400)
+                if OWNER_ID is not None and target == OWNER_ID: return self._j({"err": "オーナーは対象外"}, 400)
+                with L: IPBANS[ip0] = {"until": time.time() + hrs * 3600, "uid": target}; save()
                 return self._j({"ok": True})
             if act == "unbanip":
                 ip0 = str(d.get("ip") or "")
@@ -888,9 +926,14 @@ class H(BaseHTTPRequestHandler):
             except (TypeError, ValueError): return self._j({"err": "id不正"}, 400)
             if not 0 < uid < 10**12: return self._j({"err": "id不正"}, 400)
             with L: oldk = BYID.get(uid)
-            if oldk and str(d.get("key") or "") != oldk:
-                return self._j({"err": "キーが必要: 現在のキーで再発行か「キーを持ってる」で参加"}, 403)
+            provided = str(d.get("key") or "")
             regen = bool(d.get("regen"))
+            if OWNER_ID is not None and uid == OWNER_ID and oldk and provided != oldk:
+                return self._j({"err": "オーナーは現在のキーが必要"}, 403)
+            if oldk and provided != oldk:
+                if not rate("uid:%d" % uid, "rotate", 3):
+                    return self._j({"err": "再発行が多すぎ。1時間後に試して"}, 429)
+                regen = True
             try: info = resolve(str(uid))
             except Exception: info = None
             if not info: return self._j({"err": "ユーザー取得失敗"}, 502)
@@ -1103,6 +1146,11 @@ def watchdog():
                 db_save(data)
             if now - last > 30:
                 last = now
+                with L:
+                    for k in list(IPBANS.keys()):
+                        e = IPBANS[k]
+                        u = float(e.get("until") or 0) if isinstance(e, dict) else float(e or 0)
+                        if u <= now: IPBANS.pop(k, None)
                 if NEED_RESTORE[0]:
                     NEED_RESTORE[0] = False
                     g = db_load()

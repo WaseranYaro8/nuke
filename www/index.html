@@ -189,7 +189,7 @@ footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
  <div class="card" id="ownerCard">
   <h2 style="margin-top:0">管理</h2>
   <div id="ownerAdminBox">
-   <div class="row"><button id="ajRejects" class="gh sm">拒否ログ</button><button id="ajBlocks" class="gh sm">停止一覧</button><button id="ajClear" class="gh sm">全解除</button><button id="ajPersist" class="gh sm">状態確認</button></div>
+   <div class="row"><button id="ajRejects" class="gh sm">拒否ログ</button><button id="ajBlocks" class="gh sm">停止一覧</button><button id="ajClear" class="gh sm">全解除</button><button id="ajPersist" class="gh sm">状態確認</button><button id="ajDiag" class="gh sm">診断</button></div>
    <div class="row" style="margin-top:8px"><input id="unbanId" placeholder="解除するRoblox ID"><button id="ajUnban" class="gh sm">解除</button></div>
    <pre class="snip" id="adminOut" style="max-height:220px;overflow:auto"></pre>
   </div>
@@ -279,7 +279,7 @@ function setMsg(el,txt,kind){el.className="msg"+(kind?" "+kind:"");el.textConten
 function fillCard(p,d){$(p+"av").src=d.icon||"";$(p+"dn").textContent=d.display;$(p+"un").textContent="@"+d.name;$(p+"idn").textContent="ID: "+d.id;}
 function setOn(on){$("dot").className="dot"+(on?" on":"");$("onst").textContent=on?"リンク中":"未リンク";$("sdot").className="dot"+(on?" on":"");$("sonst").textContent=on?"リンク中":"未リンク";}
 function renderSide(){$("sdn").textContent=pubname()||"公開名未設定";}
-function showGate(auto){$("gate").style.display="block";$("app").style.display="none";$("gateBackRow").style.display=(key&&me)?"flex":"none";var id=localStorage.getItem("nuke_id");if(id&&!$("q").value){$("q").value=id;if(auto!==false)openUser();}}
+function showGate(auto){$("gate").style.display="block";$("app").style.display="none";if(key&&!$("haveKey").value)$("haveKey").value=key;$("gateBackRow").style.display=(key&&me)?"flex":"none";var id=localStorage.getItem("nuke_id");if(id&&!$("q").value){$("q").value=id;if(auto!==false)openUser();}}
 function tab(w){
  $("vPer").style.display=w==="per"?"block":"none";
  $("vPub").style.display=w==="pub"?"block":"none";
@@ -446,6 +446,7 @@ $("ajRejects").onclick=function(){adminGet("rejects");};
 $("ajBlocks").onclick=function(){adminGet("pubblock");};
 $("ajClear").onclick=function(){if(confirm("全公開停止を解除?"))adminPost("clearpub");};
 $("ajPersist").onclick=function(){adminGet("persist");};
+$("ajDiag").onclick=function(){adminGet("diag");};
 $("ajUnban").onclick=function(){var id=parseInt($("unbanId").value,10);if(!id)return;adminPost("untimeout",{id:id});};
 function enterEdit(e){editingId=e.id;$("code").value=e.code;$("svName").value=e.name;$("code").classList.add("editing");$("doneEdit").style.display="inline-block";$("editCancel").style.display="inline-block";setMsg($("svMsg"),"編集中: "+e.name);$("code").scrollIntoView({behavior:"smooth",block:"center"});}
 function exitEdit(){editingId=null;$("code").classList.remove("editing");$("doneEdit").style.display="none";$("editCancel").style.display="none";$("svMsg").textContent="";}
@@ -606,7 +607,7 @@ async function loadAdminMsgs(){
  }catch(e){box.textContent="通信失敗";}
 }
 $("admRefresh").onclick=loadPlayers;
-$("admIpban").onclick=function(){var ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("ipban",{ip:ip,hours:+$("admHours").value});};
+$("admIpban").onclick=function(){if(!admSel){setMsg($("admActMsg"),"対象プレイヤーを選べ","err");return;}var ip=$("admIp").value.trim()||admSel.ip||"";if(ip)admAct("ipban",{ip:ip,id:admSel.id,hours:+$("admHours").value});};
 $("admTimeout").onclick=function(){if(admSel)admAct("timeout",{id:admSel.id,hours:+$("admHours").value});};
 $("admUntimeout").onclick=function(){if(admSel)admAct("untimeout",{id:admSel.id});};
 $("admUnip").onclick=function(){var ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("unbanip",{ip:ip});};
