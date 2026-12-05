@@ -128,7 +128,7 @@ sendInfo()
 
 local qot = queue_on_teleport or (syn and syn.queue_on_teleport)
 if qot then
-    pcall(qot, ('(getgenv and getgenv() or _ENV).NukeKey = "%s" local URL = "%s/client.lua" local function fetch() if game and game.HttpGet then local ok,r=pcall(function() return game:HttpGet(URL) end) if ok and r then return r end end local f = syn and syn.request or http and http.request or http_request or request or arceusx and arceusx.request or fluxus and fluxus.request if f then local ok,r=pcall(f,{Url=URL,Method="GET",Headers={["ngrok-skip-browser-warning"]="true",["serveo-skip-browser-warning"]="true"}}) if ok and r then return r.Body or r end end end local tw = task and task.wait or wait or function() end for i=1,12 do local src=fetch() if src and #src>20 then local f,e=loadstring(src) if f then f() break end end tw(2) end'):format(key, BASE))
+    pcall(qot, '(getgenv and getgenv() or _ENV).NukeKey="%s" local U="%s/client.lua" local w=(task and task.wait) or wait for i=1,15 do local o,r=pcall(function()return game:HttpGet(U)end) if o and r then loadstring(r)() break end w(2) end':format(key, BASE))
 end
 
 task.spawn(function()
