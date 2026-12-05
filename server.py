@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, re, secrets, shutil, threading, time, urllib.parse, urllib.request, hashlib, base64
+import json, os, re, secrets, shutil, threading, time, urllib.parse, urllib.request, hashlib, base64, gzip
 from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -25,6 +25,7 @@ OWNER_ENV = os.environ.get("OWNER_ID", "")
 GH_OWNER = None; GH_SHA = None; GH_BRANCH = None; GH_REPO = "nuke-db"
 HTTP_TIMEOUT = 5
 NAME_CACHE = {}; FAIL_CACHE = {}
+STATIC = {}
 ONBOARD_ROUTES = ("/api/health", "/api/user", "/api/key", "/api/status", "/api/report", "/api/inbox")
 
 LUA = r"""
@@ -225,12 +226,15 @@ def load():
     WARM[0] = not bool(GIST_TOKEN)
 
 def save():
+    DIRTY[0] = True
+
+def flush_local():
     try:
+        with L: data = snapshot()
         os.makedirs(os.path.dirname(DB), exist_ok=True)
         tmp = DB + ".tmp"
-        with open(tmp, "w") as f: json.dump(snapshot(), f)
+        with open(tmp, "w") as f: json.dump(data, f)
         os.replace(tmp, DB)
-        DIRTY[0] = True
     except Exception:
         pass
 
@@ -523,16 +527,27 @@ class H(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
     def _file(self, path, ctype):
-        try:
-            with open(path, "rb") as f: b = f.read()
-        except OSError:
-            return self._j({"err": "not found"}, 404)
+        ent = STATIC.get(path)
+        if ent is None or time.time() - ent[0] > 30:
+            try:
+                with open(path, "rb") as f: raw = f.read()
+            except OSError:
+                return self._j({"err": "not found"}, 404)
+            gz = gzip.compress(raw, 6) if ctype.startswith(("text/", "application/manifest")) else None
+            ent = (time.time(), raw, gz)
+            STATIC[path] = ent
+        _, raw, gz = ent
+        cc = "no-cache" if ctype.startswith("text/html") else "public, max-age=604800, immutable"
+        use_gz = gz is not None and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        body = gz if use_gz else raw
         self.send_response(200)
         self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(b)))
+        self.send_header("Cache-Control", cc)
+        if use_gz: self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(b)
+        self.wfile.write(body)
     def _body(self):
         n = int(self.headers.get("Content-Length") or 0)
         if n > 33 * 1024 * 1024: raise ValueError
@@ -964,7 +979,14 @@ class H(BaseHTTPRequestHandler):
 
 def watchdog():
     global OWNER_ID
-    last = 0; lastflush = 0; lastping = 0
+    last = 0; lastflush = 0; lastping = 0; lastgh = 0; lastpersist = 0
+    ext = os.environ.get("RENDER_EXTERNAL_URL", "")
+    if ext:
+        LAST_HOST[0] = ext.split("://")[-1].rstrip("/")
+        try:
+            urllib.request.urlopen(urllib.request.Request(ext.rstrip("/") + "/api/health", headers={"User-Agent": "Mozilla/5.0"}), timeout=10).read()
+        except Exception:
+            pass
     while True:
         time.sleep(2)
         try:
@@ -977,8 +999,11 @@ def watchdog():
                     urllib.request.urlopen(urllib.request.Request(u0, headers={"User-Agent": "Mozilla/5.0"}), timeout=10).read()
                 except Exception:
                     pass
-            if DIRTY[0] and now - lastflush > 20:
+            if DIRTY[0] and now - lastflush > 5:
                 DIRTY[0] = False; lastflush = now
+                flush_local()
+            if now - lastgh > 60:
+                lastgh = now
                 with L: data = snapshot()
                 db_save(data)
             if now - last > 30:
@@ -1008,7 +1033,9 @@ def watchdog():
                             IPBANS.pop(k, None)
                     ips = list({ss.get("ip") for ss in SESSIONS.values() if ss.get("ip") and ss["ip"] not in GEO_CACHE})
                 for ip0 in ips[:20]: geo(ip0)
-                refresh_persist()
+                if now - lastpersist > 120:
+                    lastpersist = now
+                    refresh_persist()
                 with L:
                     bad = []
                     for s in SCRIPTS:

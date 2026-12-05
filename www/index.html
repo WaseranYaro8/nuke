@@ -13,6 +13,8 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="theme-color" content="#060708">
+<link rel="preload" as="image" href="/bg.jpg">
+<link rel="preconnect" href="https://tr.rbxcdn.com" crossorigin>
 <style>
 :root{
 --bg:#05060a;--panel:rgba(10,12,16,.62);--panel2:rgba(7,9,12,.5);--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.14);
@@ -22,20 +24,16 @@ color-scheme:dark}
 *{box-sizing:border-box;margin:0;scrollbar-width:thin;scrollbar-color:#2a2f37 #07080c}
 html,body{height:100%}
 body{background:var(--bg);color:var(--text);font:14px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased;overflow-x:hidden}
-body::before{content:"";position:fixed;inset:0;z-index:-3;background:url("/bg.jpg") center 47%/cover no-repeat}
+body::before{content:"";position:fixed;inset:0;z-index:-3;background:#05060a url("/bg.jpg") center 47%/cover no-repeat;transform:translateZ(0)}
 body::after{content:"";position:fixed;inset:0;z-index:-2;pointer-events:none;background:radial-gradient(120% 80% at 50% 12%,transparent 40%,rgba(0,0,0,.62) 100%),linear-gradient(180deg,rgba(3,4,8,.5),rgba(3,4,8,.16) 36%,rgba(3,4,8,.56))}
-.aurora{position:fixed;inset:-20%;z-index:-1;pointer-events:none;opacity:.5;background:
- radial-gradient(38% 30% at 18% 22%,rgba(88,101,242,.16),transparent 60%),
- radial-gradient(30% 26% at 82% 30%,rgba(96,165,250,.12),transparent 60%),
- radial-gradient(34% 28% at 60% 82%,rgba(74,222,128,.07),transparent 60%);
- filter:blur(30px);animation:drift 26s ease-in-out infinite alternate}
-@keyframes drift{0%{transform:translate3d(-2%,-1%,0) scale(1)}50%{transform:translate3d(2%,2%,0) scale(1.05)}100%{transform:translate3d(-1%,1%,0) scale(1.02)}}
-.grain{position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.05;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E")}
-header{position:sticky;top:0;z-index:40;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0));backdrop-filter:blur(12px)}
+
+
+
+header{position:sticky;top:0;z-index:40;background-color:rgba(6,8,12,.86);display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 12px) 16px 12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,rgba(255,255,255,.04),rgba(255,255,255,0));}
 header b{display:flex;align-items:center;gap:10px;font-size:17px;letter-spacing:.32em;font-weight:900;background:linear-gradient(180deg,#fff,#d2d7dc 45%,#8b9198);-webkit-background-clip:text;background-clip:text;color:transparent}
 header b img{width:28px;height:28px;border-radius:8px;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.12),0 8px 20px rgba(0,0,0,.55)}
 header span{color:var(--muted);font-size:11px;letter-spacing:.08em}
-nav{position:sticky;top:calc(env(safe-area-inset-top) + 52px);z-index:39;display:flex;border-bottom:1px solid rgba(255,255,255,.06);background:rgba(6,8,12,.72);backdrop-filter:blur(10px);overflow-x:auto}
+nav{position:sticky;top:calc(env(safe-area-inset-top) + 52px);z-index:39;background-color:rgba(6,8,12,.92);display:flex;border-bottom:1px solid rgba(255,255,255,.06);background:rgba(6,8,12,.72);;overflow-x:auto}
 .tab{padding:10px 16px;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;font-size:13px;user-select:none;white-space:nowrap;transition:.18s}
 .tab:hover{color:#c3c8ce}
 .tab.act{color:#f5f7f8;border-color:#cfd4d9;text-shadow:0 0 16px rgba(255,255,255,.2)}
@@ -55,7 +53,7 @@ button.sm{padding:6px 12px;font-size:12px}
 button.dl{color:#ffb4b4;border-color:rgba(255,107,107,.3)}
 .ok{color:var(--ok)}.err{color:var(--danger)}.warn{color:var(--warn)}
 .msg{font-size:12px;color:var(--muted);min-height:18px}
-.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;background:linear-gradient(180deg,var(--panel),var(--panel2));box-shadow:0 18px 40px rgba(0,0,0,.3);backdrop-filter:blur(8px)}
+.card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:12px;background:linear-gradient(180deg,var(--panel),var(--panel2));box-shadow:0 18px 40px rgba(0,0,0,.3);}
 .top{display:flex;gap:12px;align-items:center}
 .top img{width:60px;height:60px;border-radius:12px;background:#0d0f13;object-fit:cover;box-shadow:0 0 0 1px rgba(255,255,255,.08),0 10px 24px rgba(0,0,0,.45)}
 .nm{color:#f3f5f7;font-weight:850;font-size:16px}
@@ -102,7 +100,7 @@ footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 .discord-fab:hover{transform:translateY(-2px);filter:brightness(1.08)}
 .discord-fab svg{width:28px;height:28px;fill:#fff}
 #toasts{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 84px);z-index:60;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none}
-.toast{pointer-events:auto;max-width:92vw;background:rgba(10,12,16,.92);border:1px solid var(--line2);border-left:3px solid var(--info);color:#e6eaee;border-radius:10px;padding:9px 14px;font-size:12px;box-shadow:0 14px 34px rgba(0,0,0,.5);backdrop-filter:blur(8px);animation:tin .22s ease}
+.toast{pointer-events:auto;max-width:92vw;background:rgba(10,12,16,.92);border:1px solid var(--line2);border-left:3px solid var(--info);color:#e6eaee;border-radius:10px;padding:9px 14px;font-size:12px;box-shadow:0 14px 34px rgba(0,0,0,.5);;animation:tin .22s ease}
 .toast.ok{border-left-color:var(--ok)}.toast.err{border-left-color:var(--danger)}.toast.warn{border-left-color:var(--warn)}
 @keyframes tin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 .acctbox{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px;background:rgba(0,0,0,.28)}
@@ -139,10 +137,12 @@ footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 .log-definite{border-color:rgba(255,107,107,.34)!important;background:rgba(255,107,107,.1)!important}
 .log-definite-none{border-color:rgba(74,222,128,.22)!important;background:rgba(74,222,128,.07)!important}
 @media(max-width:520px){.log-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sc{content-visibility:auto;contain-intrinsic-size:auto 88px}
+.card{box-shadow:0 10px 24px rgba(0,0,0,.28)}
 </style>
 </head>
 <body>
-<div class="aurora"></div><div class="grain"></div>
+
 <header><b><img src="/icon-192.png" alt="">NUKE</b><span>ワセ / ヌケ</span></header>
 <div id="gate">
  <h2 style="margin-top:0">自分のRoblox IDを入れる</h2>
@@ -697,8 +697,8 @@ $("admLoadSaves").onclick=async function(){
  }catch(e){box.textContent="通信失敗";}
 };
 $("admLoadInfo").onclick=loadPlayers;
-setInterval(function(){if(key)dash();},5000);
-setInterval(function(){if(key&&$("vPub").style.display==="block")feed();},15000);
+setInterval(function(){if(key)dash();},10000);
+setInterval(function(){if(key&&$("vPub").style.display==="block")feed();},30000);
 dash();
 </script>
 <script>
