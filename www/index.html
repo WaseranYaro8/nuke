@@ -350,62 +350,253 @@ window.addEventListener("drop",e=>e.preventDefault());
 ["dragleave","drop"].forEach(ev=>$("code").addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();$("code").classList.remove("editing");}));
 $("code").addEventListener("drop",e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)readFile(f,$("code"),$("st"));});
 function analyzeLua(code){
-  const findings=[];
-  const urls=[];
-  const add=(level,title,detail)=>findings.push({level,title,detail});
-  if(!code||!code.trim())return[{level:"情報",title:"空",detail:"コードがありません。"}];
-  const m=code.match(/https?:\/\/[^\s"'<>)\]]+/gi);
-  if(m)for(const u of m)if(!urls.includes(u))urls.push(u);
-  if(/discord(?:app)?\.com\/api\/webhooks/i.test(code))add("危険","Discord Webhook","Discordへ通知/送信するWebhook URLが含まれています。外部に情報が飛ぶ可能性があります。");
-  const http=[
-    [/\bgame:GetService\s*\(\s*["']HttpService["']\s*\)/i,"HttpService","RobloxのHTTP通信サービスを使っています。外部とデータやり取りする可能性があります。"],
-    [/\bHttpGet\s*\(/i,"HttpGet","ゲーム外からコードやデータを取り込む可能性があります。"],
-    [/\bHttpPost\s*\(/i,"HttpPost","外部へデータを送信する可能性があります。"],
-    [/\brequest\s*\(|\bhttp_request\s*\(|\bsyn\.request\s*\(|\bHttpRequest\s*\(/i,"HTTPリクエスト","ExecutorのHTTPリクエスト機能です。外部通信に使われます。"],
-    [/\bfetch\s*\(/i,"fetch","外部通信に使える関数です。Luaで混入されていると危険。"]
-  ];
-  for(const [rx,title,detail] of http)if(rx.test(code))add("注意",title,detail);
-  if(/\bloadstring\s*\(/i.test(code))add("危険","コード実行(loadstring)","文字列をLuaとして実行します。外部取得コードは特に危険です。");
-  if(/\bload\s*\(/i.test(code))add("注意","コード実行(load)","Luaコードを動的に実行する可能性があります。");
-  if(/\brequire\s*\(/i.test(code))add("情報","モジュール読み込み(require)","別モジュールを読み込んでいます。");
-  if(/\bgetgenv\b|\bsetgenv\b|\bgetrenv\b|\bsetrenv\b/i.test(code))add("注意","環境変数操作","Executor内部の変数を読み書きしています。設定窃取/改変の可能性。");
-  if(/\bqueue_on_teleport\b/i.test(code))add("注意","テレポート再実行","マップ移動後に自動で再実行されます。永続化/隠し実行に使われやすい。");
-  if(/\bwritefile\b|\breadfile\b|\bisfile\b|\blistfiles\b|\bappendfile\b|\bmakedir\b|\bmakefolder\b/i.test(code))add("危険","ファイル操作","端末のファイルを読み書きする可能性があります。個人情報窃取リスク。");
-  if(/\bsetclipboard\b|\bclipboard\b|\bcopy\s*\(/i.test(code))add("注意","クリップボード","クリップボードに書き込む/読む可能性があります。");
-  if(/\bgethiddenproperty\b|\bsethiddenproperty\b|\bgetproperties\b/i.test(code))add("注意","非公開プロパティ","Robloxの隠しプロパティを操作しています。");
-  if(/\bgetrawmetatable\b|\bsetreadonly\b|\bhookfunction\b|\bhookmetamethod\b|\bnamecall\b|\bfireclickdetector\b|\bfiretouchinterest\b|\bfireremoteevent\b|\bfireremote\b/i.test(code))add("注意","エクスプロイトAPI","Roblox内部/RemoteEventを直接操作する機能です。");
-  if(/\bdecompile\b|\bdeobfuscate\b|\bgetscripts\b|\bgetcallingscript\b|\bgetnamecallmethod\b|\bcheckcaller\b/i.test(code))add("注意","スクリプト解析","他のスクリプトを解析/取得しています。");
-  if(/\bIdentifyExecutor\b|\bisexecutorcallable\b|\bgetcallbacks\b|\bqueueinstance\b|\bclonefunction\b|\brestorefunction\b/i.test(code))add("注意","Executor検知/操作","Executor判定や関数差し替えに使われます。");
-  if(/\bVirtualUser\b|\bUserInputService\b|\bmouse\b|\bkeyboard\b|\bscreenshot\b|\bcapture\b/i.test(code))add("注意","入力/画面","操作や画面情報を扱う可能性があります。");
-  if(/\bTeleportService\b|\bTeleport\b/i.test(code))add("情報","テレポート","別サーバー/マップへ移動する可能性があります。");
-  if(/\bPlayers:GetPlayers\b|\bGetPlayers\b/i.test(code))add("情報","プレイヤー一覧","他のプレイヤー情報を取得しています。");
-  if((code.match(/string\.char/gi)||[]).length>5)add("注意","難読化(string.char)","文字をコードで組み立てる難読化の可能性があります。");
-  if(/(?:[A-Za-z0-9+\/=]{120,})/.test(code))add("注意","長いBase64風文字列","難読化/埋め込みデータの可能性。");
-  if(/[0-9a-fA-F]{80,}/.test(code))add("注意","長い16進文字列","難読化/埋め込みデータの可能性。");
-  if(/\[\[[\s\S]{500,}\]\]/.test(code))add("注意","大きな文字列ブロック","埋め込みデータ/難読化の可能性。");
-  if(urls.length){
-    const domains=urls.map(u=>{try{return new URL(u).hostname}catch(e){return u.slice(0,80)}});
-    add("情報","URL "+urls.length+"件",domains.slice(0,10).join(", ")+(urls.length>10?" ほか":""));
+  var findings=[];
+  var hostSet={};
+  var urlSet={};
+  function add(level,title,detail){ findings.push({level:level,title:title,detail:String(detail||"")}); }
+  function addHost(h){
+    h=String(h||"").toLowerCase();
+    h=h.replace(/^.*?(?:https?:\/\/|wss?:\/\/|www\.|@)/,"");
+    h=h.replace(/[),.;'"]+$/,"");
+    if(h && h.length<255 && (h.indexOf(".")>=0 || /^[0-9.]+$/.test(h))) hostSet[h]=1;
   }
-  if(!findings.length)add("情報","検知なし","外部通信・Webhook・危険APIは見つかりませんでした。");
-  return findings;
+  function addUrl(u){
+    u=String(u||"").trim().replace(/[),.;]+$/,"");
+    if(u) urlSet[u]=1;
+  }
+  var raw=String(code||"");
+  if(!raw.trim()) return {findings:[{level:"情報",title:"空",detail:"コードがありません。"}],meta:{hosts:[],urls:[],truncated:false,risk:0,stringChar:0,base64:0,hex:0}};
+  var LIMIT=5000000;
+  var truncated=raw.length>LIMIT;
+  var src=truncated?raw.slice(0,LIMIT):raw;
+  function printable(s){
+    if(!s) return false;
+    var ok=0;
+    for(var i=0;i<s.length;i++){
+      var c=s.charCodeAt(i);
+      if(c===9||c===10||c===13||(c>=32&&c<=126)||c>=160) ok++;
+    }
+    return ok/Math.max(1,s.length)>0.82;
+  }
+  function scanText(t){
+    if(!t) return;
+    t=String(t);
+    var m;
+    m=t.match(/https?:\/\/[^\s"'<>)\]]+/gi);
+    if(m) for(var i=0;i<m.length;i++) addUrl(m[i]);
+    m=t.match(/wss?:\/\/[^\s"'<>)\]]+/gi);
+    if(m) for(i=0;i<m.length;i++) addUrl(m[i]);
+    m=t.match(/(?:https?:\/\/|wss?:\/\/|www\.|@)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}|(?:\d{1,3}\.){3}\d{1,3})(?::\d{1,5})?/gi);
+    if(m) for(i=0;i<m.length;i++) addHost(m[i]);
+    m=t.match(/discord\.gg\/[A-Za-z0-9-]+|discord\.com\/invite\/[A-Za-z0-9-]+|t\.me\/[A-Za-z0-9_]+/gi);
+    if(m) for(i=0;i<m.length;i++) addHost(m[i].split("/")[0]);
+  }
+  function decodeEscapes(s){
+    return String(s||"").replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|\\([0-7]{1,3})|\\(.)/g, function(m, ubr, u4, hex, oct, ch){
+      try {
+        if(ubr!==undefined) return String.fromCodePoint(parseInt(ubr,16));
+        if(u4!==undefined) return String.fromCharCode(parseInt(u4,16));
+        if(hex!==undefined) return String.fromCharCode(parseInt(hex,16));
+        if(oct!==undefined) return String.fromCharCode(parseInt(oct,8));
+        if(ch==="n") return "\n";
+        if(ch==="t") return "\t";
+        if(ch==="r") return "\r";
+        if(ch==="0") return "\0";
+        return ch;
+      } catch(e){ return m; }
+    });
+  }
+  function tryB64(s){
+    try {
+      s=String(s||"");
+      if(s.length<24 || s.length%4!==0) return null;
+      var bin=atob(s);
+      if(printable(bin)) return bin;
+    } catch(e){}
+    return null;
+  }
+  function decodeNums(nums, limit){
+    if(!nums.length || nums.length>limit) return null;
+    try {
+      var parts=[];
+      for(var i=0;i<nums.length;i+=500){
+        parts.push(String.fromCodePoint.apply(null, nums.slice(i,i+500)));
+      }
+      return parts.join("");
+    } catch(e){ return null; }
+  }
+  var litRe=/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
+  var lits=src.match(litRe)||[];
+  for(var li=0; li<lits.length; li++){
+    var inner=lits[li].slice(1,-1);
+    scanText(inner);
+    scanText(decodeEscapes(inner));
+  }
+  var stringChar=0, scReported=0;
+  var scRe=/string\.char\s*\(([^)]*)\)/gi;
+  var scMatch;
+  while((scMatch=scRe.exec(src))!==null){
+    stringChar++;
+    var args=scMatch[1].split(",");
+    var nums=[];
+    var allNum=true;
+    for(var ai=0; ai<args.length; ai++){
+      var a=args[ai].trim();
+      if(!a) continue;
+      var n=Number(a);
+      if(!Number.isFinite(n)||n<0||n>0x10FFFF){ allNum=false; break; }
+      nums.push(n);
+    }
+    if(allNum && nums.length){
+      var dec=decodeNums(nums,5000);
+      if(dec){
+        scanText(dec);
+        if(scReported<12 && dec.length<400){
+          scReported++;
+          add("注意","string.char復元", JSON.stringify(dec));
+        }
+      }
+    }
+  }
+  var arrRe=/\[\s*(?:\d+\s*,\s*){4,}\d+\s*\]/g;
+  var arrMatch, arrReported=0;
+  while((arrMatch=arrRe.exec(src))!==null){
+    var body=arrMatch[0].replace(/[\[\]]/g,"");
+    var parts=body.split(",");
+    var nums2=[];
+    var ok2=true;
+    for(var pi=0; pi<parts.length; pi++){
+      var n2=Number(parts[pi].trim());
+      if(!Number.isFinite(n2)||n2<0||n2>0x10FFFF){ ok2=false; break; }
+      nums2.push(n2);
+    }
+    if(ok2 && nums2.length>=4){
+      var dec2=decodeNums(nums2,5000);
+      if(dec2 && printable(dec2)){
+        scanText(dec2);
+        if(arrReported<12){
+          arrReported++;
+          add("注意","数値配列復元", JSON.stringify(dec2.slice(0,260)));
+        }
+      }
+    }
+  }
+  var catRe=/\((?:"[^"]*"|'[^']*')(?:\s*\.\.\s*(?:"[^"]*"|'[^']*'))+\)/g;
+  var catMatch, catReported=0;
+  while((catMatch=catRe.exec(src))!==null){
+    var catParts=catMatch[0].match(litRe)||[];
+    var joined="";
+    for(var ci=0; ci<catParts.length; ci++) joined+=decodeEscapes(catParts[ci].slice(1,-1));
+    scanText(joined);
+    if(catReported<12 && joined && joined.length<400){
+      catReported++;
+      add("注意","連結文字列復元", JSON.stringify(joined));
+    }
+  }
+  var base64=0, b64Reported=0;
+  var b64Re=/(?:[A-Za-z0-9+\/=]{24,})/g;
+  var b64Match;
+  while((b64Match=b64Re.exec(src))!==null){
+    var d=tryB64(b64Match[0]);
+    if(d){
+      base64++;
+      scanText(d);
+      if(b64Reported<12){
+        b64Reported++;
+        add("注意","Base64復元", JSON.stringify(d.slice(0,260)));
+      }
+    }
+  }
+  var hex=0, hexReported=0;
+  var hexRe=/[0-9a-fA-F]{40,}/g;
+  var hexMatch;
+  while((hexMatch=hexRe.exec(src))!==null){
+    if(hexMatch[0].length%2===0){
+      var hs="";
+      for(var hi=0; hi<hexMatch[0].length; hi+=2){
+        var hc=parseInt(hexMatch[0].slice(hi,hi+2),16);
+        if(hc>0) hs+=String.fromCharCode(hc);
+      }
+      if(printable(hs)){
+        hex++;
+        scanText(hs);
+        if(hexReported<12){
+          hexReported++;
+          add("注意","16進復元", JSON.stringify(hs.slice(0,260)));
+        }
+      }
+    }
+  }
+  var apis=[
+    [/discord(?:app)?\.com\/api\/webhooks/i,"危険","Discord Webhook","Discordへ送信するWebhookが含まれます。tokenが埋め込まれていると外部に情報が飛びます。"],
+    [/hooks\.slack\.com|api\.telegram\.org|telegram\.org\/bot/i,"危険","外部Webhook/API","Slack/Telegram等の外部APIへの送信可能性があります。"],
+    [/\bgame:GetService\s*\(\s*["']HttpService["']\s*\)/i,"注意","HttpService","RobloxのHTTP通信サービスが使われています。外部とデータやり取りする可能性があります。"],
+    [/\bHttpGet\s*\(|\bgame:HttpGet\s*\(/i,"注意","HttpGet","外部URLからコード/データを取り込む可能性があります。"],
+    [/\bHttpPost\s*\(|\bgame:HttpPost\s*\(/i,"注意","HttpPost","外部へデータを送信する可能性があります。"],
+    [/\brequest\s*\(|\bhttp_request\s*\(|\bsyn\.request\s*\(|\bHttpRequest\s*\(/i,"注意","HTTPリクエスト","ExecutorのHTTPリクエストです。外部通信に使われます。"],
+    [/wss?:\/\//i,"注意","WebSocket","リアルタイム外部通信の可能性があります。"],
+    [/\bloadstring\s*\(|\bload\s*\(/i,"危険","動的コード実行","文字列をLuaとして実行します。難読化/外部取得と組み合わせると非常に危険です。"],
+    [/\bgetfenv\s*\(|\bsetfenv\s*\(|\bgetgenv\b|\bsetgenv\b|\bgetrenv\b|\bsetrenv\b/i,"注意","環境操作","Executor環境の読み書きです。設定窃取/改変の可能性。"],
+    [/\bqueue_on_teleport\b/i,"注意","テレポート再実行","移動後に自動再実行されます。隠し永続化に使われやすい。"],
+    [/\bwritefile\b|\breadfile\b|\bisfile\b|\blistfiles\b|\bappendfile\b|\bmakedir\b|\bmakefolder\b/i,"危険","ファイル操作","端末ファイルを読み書きします。個人情報窃取リスク。"],
+    [/\bsetclipboard\b|\bclipboard\b/i,"注意","クリップボード","クリップボード読み書きの可能性があります。"],
+    [/\bgetrawmetatable\b|\bsetreadonly\b|\bhookfunction\b|\bhookmetamethod\b|\bnamecall\b|\bfireclickdetector\b|\bfiretouchinterest\b|\bfireremoteevent\b|\bfireremote\b/i,"注意","内部API操作","Roblox内部/RemoteEventを直接操作します。"],
+    [/\bdecompile\b|\bgetscripts\b|\bgetcallingscript\b|\bgetnamecallmethod\b|\bcheckcaller\b/i,"注意","スクリプト解析","他スクリプトの解析/取得です。"],
+    [/\bIdentifyExecutor\b|\bisexecutorcallable\b|\bgetcallbacks\b|\bqueueinstance\b|\bclonefunction\b|\brestorefunction\b/i,"注意","Executor検知/操作","Executor判定や関数差し替えです。"],
+    [/\bVirtualUser\b|\bUserInputService\b|\bmouse\b|\bkeyboard\b|\bscreenshot\b|\bcapture\b/i,"注意","入力/画面","操作や画面情報を扱う可能性があります。"],
+    [/\bTeleportService\b|\b:Teleport\s*\(/i,"情報","テレポート","別サーバー/マップへ移動する可能性があります。"],
+    [/\bPlayers:GetPlayers\b|\bGetPlayers\b/i,"情報","プレイヤー一覧","他のプレイヤー情報を取得しています。"]
+  ];
+  for(var api=0; api<apis.length; api++){
+    if(apis[api][0].test(src)) add(apis[api][1], apis[api][2], apis[api][3]);
+  }
+  var hosts=Object.keys(hostSet).sort();
+  var urls=Object.keys(urlSet).sort();
+  var badHost=hosts.some(function(h){ return /discord|telegram|slack|pastebin|hastebin|rentry|ghostbin|dpaste|ctl|gg|xyz|top|tk|ml|ga|cf/i.test(h); });
+  if(hosts.length) add(badHost?"危険":"注意","外部ホスト "+hosts.length+"件", hosts.slice(0,100).join(", "));
+  if(urls.length) add("注意","URL "+urls.length+"件", urls.slice(0,40).join("\n"));
+  if(stringChar>3) add("注意","難読化: string.char "+stringChar+"回","数値で文字を組み立てる難読化です。復元結果は外部ホスト/URL検知に反映済みです。");
+  if(base64>0) add("注意","難読化: Base64 "+base64+"箇所","Base64風文字列をデコードして外部URL/Webhookを探索しました。");
+  if(hex>0) add("注意","難読化: 16進 "+hex+"箇所","長い16進文字列をデコードしました。");
+  if(/\\x[0-9a-fA-F]{2}|\\u\{|\\[0-7]{1,3}/.test(src)) add("注意","難読化: エスケープ","\\x / \\u / 8進エスケープで文字を隠しています。デコード済みです。");
+  if((src.match(/\bpcall\s*\(/g)||[]).length>20) add("注意","多数pcall","エラー隠し/難読化の可能性があります。");
+  if(src.length>1000000 && !/\n/.test(src.slice(0,10000))) add("注意","1行巨大コード","改行のない長大コードは難読化/圧縮の可能性があります。");
+  var seen={};
+  var uniq=[];
+  for(var ui=0; ui<findings.length; ui++){
+    var key=findings[ui].level+"|"+findings[ui].title+"|"+findings[ui].detail;
+    if(!seen[key]){ seen[key]=1; uniq.push(findings[ui]); }
+  }
+  findings=uniq;
+  var risk=0;
+  for(var fi=0; fi<findings.length; fi++){
+    risk += findings[fi].level==="危険"?10:(findings[fi].level==="注意"?3:0);
+  }
+  findings.unshift({level:risk>=30?"危険":risk>=12?"注意":"情報", title:"総合判定", detail:"危険度 "+risk+" / 外部ホスト "+hosts.length+"件 / URL "+urls.length+"件 / string.char "+stringChar+"回 / Base64 "+base64+"箇所 / 16進 "+hex+"箇所"});
+  return {findings:findings, meta:{hosts:hosts, urls:urls, truncated:truncated, risk:risk, stringChar:stringChar, base64:base64, hex:hex}};
 }
 function renderLogger(){
-  const box=$("loggerBox");
+  var box=$("loggerBox");
   box.style.display="block";
   $("loggerClose").style.display="inline-block";
-  const f=analyzeLua($("code").value);
-  const order={"危険":0,"注意":1,"情報":2};
-  f.sort((a,b)=>order[a.level]-order[b.level]);
-  const counts={"危険":0,"注意":0,"情報":0};
-  for(const x of f)counts[x.level]++;
-  let out="【ロガー確認】 危険:"+counts["危険"]+" 注意:"+counts["注意"]+" 情報:"+counts["情報"]+"\n\n";
-  for(const x of f){out+="["+x.level+"] "+x.title+"\n  "+x.detail+"\n\n";}
-  out+="※これは静的解析です。コードは実行していません。外部へも送っていません。";
+  var res=analyzeLua($("code").value);
+  var f=res.findings||[];
+  var meta=res.meta||{};
+  var order={"危険":0,"注意":1,"情報":2};
+  f.sort(function(a,b){ return (order[a.level]===undefined?9:order[a.level]) - (order[b.level]===undefined?9:order[b.level]); });
+  var counts={"危険":0,"注意":0,"情報":0};
+  for(var i=0;i<f.length;i++){ counts[f[i].level]=(counts[f[i].level]||0)+1; }
+  var out="【ロガー確認】\n";
+  out+="総合: "+(meta.risk>=30?"危険":meta.risk>=12?"注意":"比較的安全")+" / 危険度 "+(meta.risk||0)+"\n";
+  out+="危険:"+counts["危険"]+" 注意:"+counts["注意"]+" 情報:"+counts["情報"]+" 外部ホスト:"+((meta.hosts||[]).length)+" URL:"+((meta.urls||[]).length)+"\n";
+  if(meta.truncated) out+="※解析は先頭5MBまで。30MBファイルは実行のみ全量、ロガーはサンプル。\n";
+  out+="\n■ 外部サイト/ホスト\n"+(((meta.hosts||[]).length)?meta.hosts.slice(0,120).join("\n"):"なし")+"\n";
+  out+="\n■ URL\n"+(((meta.urls||[]).length)?meta.urls.slice(0,60).join("\n"):"なし")+"\n";
+  out+="\n■ 検知項目\n";
+  for(i=0;i<f.length;i++){ out+="["+f[i].level+"] "+f[i].title+"\n  "+f[i].detail+"\n\n"; }
+  out+="※コードは実行せず、ブラウザ内で静的解析/復号だけ。外部送信なし。";
   box.textContent=out;
 }
-$("loggerBtn").onclick=renderLogger;
-$("loggerClose").onclick=()=>{$("loggerBox").style.display="none";$("loggerClose").style.display="none";};
 async function claimOwner(){
   const inp=$("ownerKey2"),msg=$("ownerMsg2");
   const code=inp.value.trim();
@@ -520,7 +711,7 @@ $("doneEdit").onclick=async()=>{
   if(!editingId)return;
   const name=$("svName").value.trim(),code=$("code").value;
   if(!code.trim()){$("svMsg").className="msg err";$("svMsg").textContent="Luaが空";return}
-  if(code.length>1048576){$("svMsg").className="msg err";$("svMsg").textContent="セーブ編集は1MBまで";return}
+  if(code.length>3145728){$("svMsg").className="msg err";$("svMsg").textContent="セーブ編集は3MBまで";return}
   try{
     const r=await fetch("/api/saved/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,id:editingId,name:name,code:code})});
     const d=await r.json();
@@ -533,7 +724,7 @@ $("svSave").onclick=async()=>{
   const name=$("svName").value.trim(),code=$("code").value;
   if(!name){$("svMsg").className="msg err";$("svMsg").textContent="セーブ名を入れろ";return}
   if(!code.trim()){$("svMsg").className="msg err";$("svMsg").textContent="Luaが空";return}
-  if(code.length>1048576){$("svMsg").className="msg err";$("svMsg").textContent="セーブは1MBまで（30MBは実行専用）";return}
+  if(code.length>3145728){$("svMsg").className="msg err";$("svMsg").textContent="セーブは3MBまで（30MBは実行専用）";return}
   try{
     const r=await fetch("/api/saved",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,name:name,code:code})});
     const d=await r.json();

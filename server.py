@@ -17,8 +17,8 @@ else:
     DB = os.path.join(BASE_DIR, "db.json")
 
 TTL, ONLINE = 120, 15
-MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 8, 31457280, 1048576, 1000, 60
-MAXSAVE = 1048576
+MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 8, 31457280, 3145728, 1000, 60
+MAXSAVE = 3145728
 L = threading.Lock()
 KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, IPBANS = {}, {}, [], {}, {}, {}
 Q, SEEN, REP, UC, RL = {}, {}, {}, {}, {}
@@ -646,7 +646,7 @@ class H(BaseHTTPRequestHandler):
             if not title or len(title) > 60: return self._j({"err": "タイトル不正"}, 400)
             if len(name) > 20: return self._j({"err": "名前長すぎ（20文字まで）"}, 400)
             if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
-            if len(code) > MAXPUB: return self._j({"err": "デカすぎ"}, 413)
+            if len(code) > MAXPUB: return self._j({"err": "公開は3MBまで"}, 413)
             author = name or "匿名"
             if not is_owner(uid):
                 flag, reason, sev = moderate(title, author, code)
@@ -696,7 +696,7 @@ class H(BaseHTTPRequestHandler):
             if len(author) > 20: return self._j({"err": "名前不正"}, 400)
             if code is not None:
                 if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
-                if len(code) > MAXPUB: return self._j({"err": "デカすぎ"}, 413)
+                if len(code) > MAXPUB: return self._j({"err": "公開は3MBまで"}, 413)
                 s["code"] = code
             s["title"] = title; s["author"] = author
             with L: save()
@@ -726,7 +726,7 @@ class H(BaseHTTPRequestHandler):
                 name = str(d.get("name") or "").strip(); code = d.get("code") or ""
                 if not name or len(name) > 40: return self._j({"err": "名前不正（40文字まで）"}, 400)
                 if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
-                if len(code) > MAXSAVE: return self._j({"err": "セーブは1MBまで"}, 413)
+                if len(code) > MAXSAVE: return self._j({"err": "セーブは3MBまで"}, 413)
                 with L:
                     lst = SAVES.setdefault(uk, [])
                     if len(lst) >= MAXSAVES: return self._j({"err": "セーブ上限"}, 429)
@@ -738,7 +738,7 @@ class H(BaseHTTPRequestHandler):
                 eid = str(d.get("id") or ""); name = str(d.get("name") or "").strip(); code = d.get("code") or ""
                 if len(name) > 40: return self._j({"err": "名前不正"}, 400)
                 if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
-                if len(code) > MAXSAVE: return self._j({"err": "セーブは1MBまで"}, 413)
+                if len(code) > MAXSAVE: return self._j({"err": "セーブは3MBまで"}, 413)
                 with L:
                     e = next((x for x in SAVES.get(uk, []) if x["id"] == eid), None)
                     if not e: return self._j({"err": "無い"}, 404)
