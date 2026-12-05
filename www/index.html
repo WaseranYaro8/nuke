@@ -441,14 +441,17 @@ window.addEventListener("drop",e=>e.preventDefault());
 ["dragleave","drop"].forEach(ev=>$("code").addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();$("code").classList.remove("editing");}));
 $("code").addEventListener("drop",e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)readFile(f,$("code"),$("st"));});
 function analyzeLua(code){
-  var MAX=5000000;
   var raw=String(code||"");
+  var MAX=3000000;
+  var SCAN=1500000;
   var truncated=raw.length>MAX;
   var src=truncated?raw.slice(0,MAX):raw;
+  var scan=src.slice(0,SCAN);
   var findings=[];
-  var hostMap={};
-  var urlMap={};
-  var stats={stringChar:0,base64:0,hex:0,escape:0,concat:0,numArray:0};
+  var hosts={};
+  var urls={};
+  var stats={len:raw.length,lines:0,maxLine:0,entropy:0,printable:0,stringChar:0,base64:0,hex:0,escape:0,concat:0,numArray:0,strArray:0,oneLetter:0,vmIndex:0,bitOps:0,pcall:0,loadstring:0,luraph:0};
+
   function add(level,title,detail){findings.push({level:level,title:title,detail:String(detail||"")});}
   function cleanHost(x){
     x=String(x||"").toLowerCase();
@@ -458,11 +461,11 @@ function analyzeLua(code){
   }
   function addHost(x){
     x=cleanHost(x);
-    if(x && x.length<255 && (x.indexOf(".")>=0 || /^[0-9.]+$/.test(x))) hostMap[x]=1;
+    if(x && x.length<255 && (x.indexOf(".")>=0 || /^[0-9.]+$/.test(x))) hosts[x]=1;
   }
   function addUrl(x){
     x=String(x||"").trim().replace(/[),.;]+$/,"");
-    if(x) urlMap[x]=1;
+    if(x) urls[x]=1;
   }
   function printable(s){
     if(!s) return false;
@@ -474,17 +477,32 @@ function analyzeLua(code){
     }
     return ok/Math.max(1,s.length)>0.82;
   }
+  function entropy(s){
+    s=String(s||"");
+    if(!s.length) return 0;
+    var freq={};
+    for(var i=0;i<s.length;i++){
+      var c=s.charCodeAt(i)&255;
+      freq[c]=(freq[c]||0)+1;
+    }
+    var e=0;
+    for(var k in freq){
+      var p=freq[k]/s.length;
+      e -= p*Math.log(p)/Math.log(2);
+    }
+    return e;
+  }
   function scanText(text){
     if(!text) return;
     text=String(text);
     var m=text.match(/https?:\/\/[^\s"'<>)\]]+/gi);
-    if(m) for(var i=0;i<m.length;i++) addUrl(m[i]);
+    if(m) for(var i=0;i<m.length && i<500;i++) addUrl(m[i]);
     m=text.match(/wss?:\/\/[^\s"'<>)\]]+/gi);
-    if(m) for(i=0;i<m.length;i++) addUrl(m[i]);
+    if(m) for(i=0;i<m.length && i<200;i++) addUrl(m[i]);
     m=text.match(/(?:https?:\/\/|wss?:\/\/|www\.|@)?([a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*\.[a-z]{2,}|(?:\d{1,3}\.){3}\d{1,3})(?::\d{1,5})?/gi);
-    if(m) for(i=0;i<m.length;i++) addHost(m[i]);
-    m=text.match(/discord\.gg\/[A-Za-z0-9-]+|discord\.com\/invite\/[A-Za-z0-9-]+|t\.me\/[A-Za-z0-9_]+/gi);
-    if(m) for(i=0;i<m.length;i++) addHost(m[i].split("/")[0]);
+    if(m) for(i=0;i<m.length && i<1000;i++) addHost(m[i]);
+    m=text.match(/discord\.gg\/[A-Za-z0-9-]+|discord\.com\/invite\/[A-Za-z0-9-]+|t\.me\/[A-Za-z0-9_]+|lura\.ph/i);
+    if(m) for(i=0;i<m.length && i<100;i++) addHost(m[i].split("/")[0]);
   }
   function decodeEscapes(s){
     return String(s||"").replace(/\\u\{([0-9a-fA-F]+)\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|\\([0-7]{1,3})|\\(.)/g,function(m,ubr,u4,hx,oct,ch){
@@ -520,23 +538,66 @@ function analyzeLua(code){
       return parts.join("");
     }catch(e){return null;}
   }
+
+  var lines=scan.split("\n");
+  stats.lines=lines.length;
+  for(var li=0;li<lines.length;li++){
+    if(lines[li].length>stats.maxLine) stats.maxLine=lines[li].length;
+  }
+  var pr=0;
+  for(var pi=0;pi<scan.length;pi++){
+    var pc=scan.charCodeAt(pi);
+    if(pc===9||pc===10||pc===13||(pc>=32&&pc<=126)||pc>=160) pr++;
+  }
+  stats.printable=pr/Math.max(1,scan.length);
+  stats.entropy=entropy(scan);
+
+  if(/luraph|lph|lura\.ph|obfuscator|protocode|virtual machine|bytecode|encrypted|decrypt|vm_|_lph|LPH_/i.test(src)){
+    stats.luraph=1;
+    add("注意","Luraph/難読化署名","Luraph/LPH/VM/bytecode/decrypt等の文字列が見つかった。バージョンは断定できないが難読化系の可能性が高い。");
+  }
+  if(/\b(bit32|bit|bxor|band|bor|bnot|lshift|rshift|arshift)\b/i.test(src)){
+    stats.bitOps=1;
+    add("注意","ビット演算","bit32/bxor/band等のビット演算がある。難読化VMや暗号化文字列復号でよく使われる。");
+  }
+  stats.vmIndex=(scan.match(/\[[0-9]+\]/g)||[]).length;
+  if(stats.vmIndex>80){
+    add("注意","VM的テーブルアクセス","数値インデックス "[数字]" が "+stats.vmIndex+" 箇所。仮想機械/定数テーブルの可能性。");
+  }
+  stats.oneLetter=(scan.match(/\blocal\s+[A-Za-z]\s*=/g)||[]).length;
+  if(stats.oneLetter>50){
+    add("注意","1文字変数多用","local a= みたいな1文字変数が "+stats.oneLetter+" 箇所。機械生成/難読化の可能性。");
+  }
+  stats.pcall=(scan.match(/\bpcall\s*\(/g)||[]).length;
+  if(stats.pcall>50){
+    add("注意","多数pcall","pcallが "+stats.pcall+" 箇所。エラー隠し/制御流難読化の可能性。");
+  }
+  stats.loadstring=(scan.match(/\bloadstring\s*\(|\bload\s*\(/g)||[]).length;
+  if(stats.loadstring>0){
+    add("危険","動的コード実行","loadstring/loadが "+stats.loadstring+" 箇所。文字列をLuaとして実行する。難読化と组合うと非常に危険。");
+  }
+
   var litRe=/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g;
-  var lits=src.match(litRe)||[];
-  for(var li=0;li<lits.length;li++){
-    var inner=lits[li].slice(1,-1);
+  var lm;
+  var litCount=0;
+  while((lm=litRe.exec(src))!==null && litCount<20000){
+    litCount++;
+    var inner=lm[0].slice(1,-1);
     var dec=decodeEscapes(inner);
     if(dec!==inner) stats.escape++;
     scanText(inner);
     scanText(dec);
   }
+
   var scRe=/string\.char\s*\(([^)]*)\)/gi;
-  var scM;
-  while((scM=scRe.exec(src))!==null){
+  var scm;
+  var scReport=0;
+  while((scm=scRe.exec(src))!==null && stats.stringChar<10000){
     stats.stringChar++;
-    var args=scM[1].split(",");
+    var args=scm[1].split(",");
     var nums=[];
     var all=true;
-    for(var ai=0;ai<args.length;ai++){
+    for(var ai=0;ai<args.length && ai<5000;ai++){
       var a=args[ai].trim();
       if(!a) continue;
       var n=Number(a);
@@ -547,67 +608,121 @@ function analyzeLua(code){
       var d=decodeNums(nums);
       if(d){
         scanText(d);
-        if(d.length<400) add("注意","string.char復元",JSON.stringify(d));
+        if(scReport<8 && d.length<400){
+          scReport++;
+          add("注意","string.char復元",JSON.stringify(d));
+        }
       }
     }
   }
-  var arrRe=/\[\s*(?:\d+\s*,\s*){4,}\d+\s*\]/g;
-  var arrM;
-  while((arrM=arrRe.exec(src))!==null){
+
+  var numRe=/(?:\d+\s*,\s*){20,}\d+/g;
+  var nm;
+  var numReport=0;
+  while((nm=numRe.exec(scan))!==null && stats.numArray<500){
     stats.numArray++;
-    var body=arrM[0].replace(/[\[\]]/g,"");
-    var ps=body.split(",");
+    var parts=nm[0].split(",");
     var nums2=[];
     var ok2=true;
-    for(var pi=0;pi<ps.length;pi++){
-      var n2=Number(ps[pi].trim());
+    for(var ni=0;ni<parts.length && ni<5000;ni++){
+      var n2=Number(parts[ni].trim());
       if(!Number.isFinite(n2)||n2<0||n2>0x10FFFF){ok2=false;break;}
       nums2.push(n2);
     }
-    if(ok2 && nums2.length>=4){
+    if(ok2 && nums2.length>=20){
       var d2=decodeNums(nums2);
       if(d2 && printable(d2)){
         scanText(d2);
-        if(d2.length<400) add("注意","数値配列復元",JSON.stringify(d2.slice(0,260)));
+        if(numReport<8){
+          numReport++;
+          add("注意","数値配列復元",JSON.stringify(d2.slice(0,260)));
+        }
       }
     }
   }
-  var catRe=/\((?:"[^"]*"|'[^']*')(?:\s*\.\.\s*(?:"[^"]*"|'[^']*'))+\)/g;
-  var catM;
-  while((catM=catRe.exec(src))!==null){
-    stats.concat++;
-    var catParts=catM[0].match(litRe)||[];
-    var joined="";
-    for(var ci=0;ci<catParts.length;ci++) joined+=decodeEscapes(catParts[ci].slice(1,-1));
-    scanText(joined);
-    if(joined && joined.length<400) add("注意","連結文字列復元",JSON.stringify(joined));
+  if(stats.numArray>10){
+    add("注意","数値テーブル多数"," comma区切りの数値配列が "+stats.numArray+" 箇所。暗号化定数テーブル/VM opcodeの可能性。");
   }
-  var b64Re=/(?:[A-Za-z0-9+\/=]{24,})/g;
-  var b64M;
-  while((b64M=b64Re.exec(src))!==null){
-    var bd=tryB64(b64M[0]);
+
+  var strArrRe=/(?:"(?:\\.|[^"\\])*"\s*,\s*){10,}/g;
+  var sam;
+  while((sam=strArrRe.exec(scan))!==null && stats.strArray<500){
+    stats.strArray++;
+  }
+  if(stats.strArray>5){
+    add("注意","文字列テーブル","長い文字列配列が "+stats.strArray+" 箇所。難読化文字列プール可能性。");
+  }
+
+  var b64Re=/[A-Za-z0-9+\/=]{24,}/g;
+  var bm;
+  var b64Report=0;
+  while((bm=b64Re.exec(scan))!==null && stats.base64<2000){
+    stats.base64++;
+    var bd=tryB64(bm[0]);
     if(bd){
-      stats.base64++;
       scanText(bd);
-      if(bd.length<400) add("注意","Base64復元",JSON.stringify(bd.slice(0,260)));
+      if(b64Report<8 && bd.length<400){
+        b64Report++;
+        add("注意","Base64復元",JSON.stringify(bd.slice(0,260)));
+      }
     }
   }
+  if(stats.base64>10){
+    add("注意","Base64風文字列","Base64風が "+stats.base64+" 箇所。デコードしてURL/Webhookを探した。");
+  }
+
   var hexRe=/[0-9a-fA-F]{40,}/g;
-  var hexM;
-  while((hexM=hexRe.exec(src))!==null){
-    if(hexM[0].length%2===0){
+  var hm;
+  var hexReport=0;
+  while((hm=hexRe.exec(scan))!==null && stats.hex<2000){
+    if(hm[0].length%2===0){
       var hs="";
-      for(var hi=0;hi<hexM[0].length;hi+=2){
-        var hc=parseInt(hexM[0].slice(hi,hi+2),16);
+      for(var hi=0;hi<hm[0].length && hi<2000;hi+=2){
+        var hc=parseInt(hm[0].slice(hi,hi+2),16);
         if(hc>0) hs+=String.fromCharCode(hc);
       }
       if(printable(hs)){
         stats.hex++;
         scanText(hs);
-        if(hs.length<400) add("注意","16進復元",JSON.stringify(hs.slice(0,260)));
+        if(hexReport<8 && hs.length<400){
+          hexReport++;
+          add("注意","16進復元",JSON.stringify(hs.slice(0,260)));
+        }
       }
     }
   }
+  if(stats.hex>10){
+    add("注意","16進文字列","長い16進が "+stats.hex+" 箇所。デコードしてURL/Webhookを探した。");
+  }
+
+  var tokRe=/[A-Za-z0-9+\/=_-]{80,}/g;
+  var tm;
+  var high=0;
+  while((tm=tokRe.exec(scan))!==null && high<20){
+    var e=entropy(tm[0]);
+    if(e>4.1){
+      high++;
+      if(high<=5){
+        add("注意","高エントロピー文字列","長さ "+tm[0].length+" / エントロピー "+e.toFixed(2)+"。暗号化/難読化の可能性。");
+      }
+    }
+  }
+
+  var catRe=/\((?:"[^"]*"|'[^']*')(?:\s*\.\.\s*(?:"[^"]*"|'[^']*'))+\)/g;
+  var cm;
+  var catReport=0;
+  while((cm=catRe.exec(scan))!==null && stats.concat<500){
+    stats.concat++;
+    var catParts=cm[0].match(litRe)||[];
+    var joined="";
+    for(var ci=0;ci<catParts.length && ci<50;ci++) joined+=decodeEscapes(catParts[ci].slice(1,-1));
+    scanText(joined);
+    if(catReport<5 && joined && joined.length<400){
+      catReport++;
+      add("注意","連結文字列復元",JSON.stringify(joined));
+    }
+  }
+
   var apis=[
     [/discord(?:app)?\.com\/api\/webhooks/i,"危険","Discord Webhook","Discordへ送信するWebhookが含まれる。tokenが埋まってると外部に情報が飛ぶ。"],
     [/hooks\.slack\.com|api\.telegram\.org|telegram\.org\/bot/i,"危険","外部Webhook/API","Slack/Telegram等の外部API送信可能性がある。"],
@@ -616,7 +731,6 @@ function analyzeLua(code){
     [/\bHttpPost\s*\(|\bgame:HttpPost\s*\(/i,"注意","HttpPost","外部へデータを送信する可能性。"],
     [/\brequest\s*\(|\bhttp_request\s*\(|\bsyn\.request\s*\(|\bHttpRequest\s*\(/i,"注意","HTTPリクエスト","ExecutorのHTTPリクエスト。外部通信に使われる。"],
     [/wss?:\/\//i,"注意","WebSocket","リアルタイム外部通信の可能性がある。"],
-    [/\bloadstring\s*\(|\bload\s*\(/i,"危険","動的コード実行","文字列をLuaとして実行する。難読化/外部取得と组合うと非常に危険。"],
     [/\bgetfenv\s*\(|\bsetfenv\s*\(|\bgetgenv\b|\bsetgenv\b|\bgetrenv\b|\bsetrenv\b/i,"注意","環境操作","Executor環境の読み書き。設定窃取/改変の可能性。"],
     [/\bqueue_on_teleport\b/i,"注意","テレポート再実行","移動後に自動再実行。隠し永続化に使われやすい。"],
     [/\bwritefile\b|\breadfile\b|\bisfile\b|\blistfiles\b|\bappendfile\b|\bmakedir\b|\bmakefolder\b/i,"危険","ファイル操作","端末ファイルを読み書きする。個人情報窃取リスク。"],
@@ -631,22 +745,21 @@ function analyzeLua(code){
   for(var api=0;api<apis.length;api++){
     if(apis[api][0].test(src)) add(apis[api][1],apis[api][2],apis[api][3]);
   }
-  var hosts=Object.keys(hostMap).sort();
-  var urls=Object.keys(urlMap).sort();
-  var badHost=false;
-  for(var bh=0;bh<hosts.length;bh++){
-    if(/discord|telegram|slack|pastebin|hastebin|rentry|ghostbin|dpaste|ctl|gg|xyz|top|tk|ml|ga|cf/i.test(hosts[bh])){badHost=true;break;}
+
+  var hostList=Object.keys(hosts).sort();
+  var urlList=Object.keys(urls).sort();
+  var bad=false;
+  for(var bh=0;bh<hostList.length;bh++){
+    if(/discord|telegram|slack|pastebin|hastebin|rentry|ghostbin|dpaste|ctl|gg|xyz|top|tk|ml|ga|cf|lura\.ph/i.test(hostList[bh])){bad=true;break;}
   }
-  if(hosts.length) add(badHost?"危険":"注意","外部ホスト "+hosts.length+"件",hosts.slice(0,120).join(", "));
-  if(urls.length) add("注意","URL "+urls.length+"件",urls.slice(0,60).join("\n"));
+  if(hostList.length) add(bad?"危険":"注意","外部ホスト "+hostList.length+"件",hostList.slice(0,120).join(", "));
+  if(urlList.length) add("注意","URL "+urlList.length+"件",urlList.slice(0,60).join("\n"));
   if(stats.stringChar>3) add("注意","難読化: string.char "+stats.stringChar+"回","数値で文字を組み立てる難読化。復元した文字列も外部ホスト探索に使った。");
-  if(stats.base64>0) add("注意","難読化: Base64 "+stats.base64+"箇所","Base64をデコードしてURL/Webhookを探索した。");
-  if(stats.hex>0) add("注意","難読化: 16進 "+stats.hex+"箇所","長い16進文字列をデコードした。");
-  if(stats.escape>0) add("注意","難読化: エスケープ "+stats.escape+"箇所","\\x / \\u / 8進で文字を隠した。デコード済み。");
-  if(stats.concat>0) add("注意","難読化: 文字列連結 "+stats.concat+"箇所","連結された文字列を結合してURLを探索した。");
-  if(stats.numArray>0) add("注意","難読化: 数値配列 "+stats.numArray+"箇所","数値配列から文字列を復元した。");
-  if((src.match(/\bpcall\s*\(/g)||[]).length>20) add("注意","多数pcall","エラー隠し/難読化の可能性。");
-  if(src.length>1000000 && !/\n/.test(src.slice(0,10000))) add("注意","1行巨大コード","改行のない長大コードは難読化/圧縮の可能性。");
+  if(stats.escape>20) add("注意","難読化: エスケープ "+stats.escape+"箇所","\\x / \\u / 8進で文字を隠した。デコード済み。");
+  if(stats.concat>5) add("注意","難読化: 文字列連結 "+stats.concat+"箇所","連結された文字列を結合してURLを探索した。");
+  if(stats.entropy>4.25 && raw.length>5000) add("注意","全体が高エントロピー","平均エントロピー "+stats.entropy.toFixed(2)+"。通常の素Luaより難読化/暗号化寄り。");
+  if(stats.maxLine>200000) add("注意","超長行","最長行 "+stats.maxLine+" 文字。圧縮/難読化の可能性。");
+
   var seen={};
   var uniq=[];
   for(var ui=0;ui<findings.length;ui++){
@@ -654,11 +767,34 @@ function analyzeLua(code){
     if(!seen[key]){seen[key]=1;uniq.push(findings[ui]);}
   }
   findings=uniq;
+
   var risk=0;
-  for(var fi=0;fi<findings.length;fi++) risk += findings[fi].level==="危険"?10:(findings[fi].level==="注意"?3:0);
-  findings.unshift({level:risk>=30?"危険":risk>=12?"注意":"情報",title:"総合判定",detail:"危険度 "+risk+" / 外部ホスト "+hosts.length+"件 / URL "+urls.length+"件 / string.char "+stats.stringChar+"回 / Base64 "+stats.base64+"箇所 / 16進 "+stats.hex+"箇所 / エスケープ "+stats.escape+"箇所"});
-  return {findings:findings,meta:{hosts:hosts,urls:urls,truncated:truncated,risk:risk,stats:stats}};
+  for(var fi=0;fi<findings.length;fi++){
+    risk += findings[fi].level==="危険"?10:(findings[fi].level==="注意"?3:0);
+  }
+  if(bad) risk+=15;
+  if(stats.luraph) risk+=8;
+  if(stats.entropy>4.3) risk+=8;
+  if(stats.bitOps) risk+=5;
+  if(stats.vmIndex>120) risk+=6;
+  if(stats.numArray>20) risk+=5;
+  if(stats.base64>10) risk+=5;
+  if(stats.hex>10) risk+=5;
+  if(stats.escape>20) risk+=4;
+  if(stats.oneLetter>80) risk+=4;
+  if(stats.pcall>50) risk+=3;
+  if(stats.loadstring>0) risk+=10;
+
+  var luraphLikely=Boolean(stats.luraph || stats.bitOps || stats.vmIndex>80 || stats.entropy>4.25 || stats.numArray>20 || stats.base64>10 || stats.hex>10);
+  findings.unshift({
+    level:risk>=45?"危険":risk>=25?"注意":"情報",
+    title:"総合判定",
+    detail:"危険度 "+risk+" / Luraph/VM手がかり "+(luraphLikely?"あり":"なし")+" / 外部ホスト "+hostList.length+"件 / URL "+urlList.length+"件 / string.char "+stats.stringChar+"回 / Base64 "+stats.base64+"箇所 / 16進 "+stats.hex+"箇所 / 数値配列 "+stats.numArray+"箇所 / エントロピー "+stats.entropy.toFixed(2)
+  });
+
+  return {findings:findings,meta:{hosts:hostList,urls:urlList,truncated:truncated,risk:risk,stats:stats,luraphLikely:luraphLikely}};
 }
+
 function renderLogger(){
   try{
     var box=$("loggerBox");
@@ -667,7 +803,7 @@ function renderLogger(){
       box.id="loggerBox";
       box.className="snip";
       box.style.minHeight="160px";
-      box.style.maxHeight="360px";
+      box.style.maxHeight="420px";
       box.style.overflow="auto";
       var send=$("send");
       if(send&&send.parentNode&&send.parentNode.parentNode) send.parentNode.parentNode.insertBefore(box,send.parentNode.nextSibling);
@@ -675,22 +811,48 @@ function renderLogger(){
     box.style.display="block";
     var close=$("loggerClose");
     if(close) close.style.display="inline-block";
+
     var res=analyzeLua($("code").value);
     var f=res.findings||[];
     var meta=res.meta||{};
+    var st=meta.stats||{};
     var order={"危険":0,"注意":1,"情報":2};
     f.sort(function(a,b){return (order[a.level]===undefined?9:order[a.level])-(order[b.level]===undefined?9:order[b.level]);});
     var counts={"危険":0,"注意":0,"情報":0};
     for(var i=0;i<f.length;i++) counts[f[i].level]=(counts[f[i].level]||0)+1;
-    var out="【ロガー確認】\n";
-    out+="総合: "+(meta.risk>=30?"危険":meta.risk>=12?"注意":"比較的安全")+" / 危険度 "+(meta.risk||0)+"\n";
-    out+="危険:"+counts["危険"]+" 注意:"+counts["注意"]+" 情報:"+counts["情報"]+" 外部ホスト:"+((meta.hosts||[]).length)+" URL:"+((meta.urls||[]).length)+"\n";
-    if(meta.truncated) out+="※解析は先頭5MBまで。30MBファイルは実行のみ全量、ロガーはサンプル。\n";
+
+    var out="【ロガー確認（安全解析）】\n";
+    out+="総合: "+(meta.risk>=45?"かなり怪しい":meta.risk>=25?"怪しい":meta.risk>=10?"要注意":"目立つ危険なし")+" / 危険度 "+(meta.risk||0)+"\n";
+    out+="Luraph/VM系: "+(meta.luraphLikely?"手がかりあり":"明確な手がかりなし")+"\n";
+    out+="※コードは実行していない。ブラウザ内で文字列/数値を復号して検索しているだけ。\n";
+    if(meta.truncated) out+="※解析は先頭3MBまで。重い検査は先頭1.5MB。\n";
+
     out+="\n■ 外部サイト/ホスト\n"+(((meta.hosts||[]).length)?meta.hosts.slice(0,120).join("\n"):"なし")+"\n";
     out+="\n■ URL\n"+(((meta.urls||[]).length)?meta.urls.slice(0,60).join("\n"):"なし")+"\n";
+
+    out+="\n■ 難読化統計\n";
+    out+="size: "+(st.len||0)+" bytes\n";
+    out+="lines: "+(st.lines||0)+"\n";
+    out+="maxLine: "+(st.maxLine||0)+"\n";
+    out+="entropy: "+(st.entropy||0).toFixed(2)+"\n";
+    out+="printable: "+((st.printable||0)*100).toFixed(1)+"%\n";
+    out+="string.char: "+(st.stringChar||0)+"\n";
+    out+="Base64: "+(st.base64||0)+"\n";
+    out+="hex: "+(st.hex||0)+"\n";
+    out+="numeric arrays: "+(st.numArray||0)+"\n";
+    out+="string arrays: "+(st.strArray||0)+"\n";
+    out+="escape: "+(st.escape||0)+"\n";
+    out+="concat: "+(st.concat||0)+"\n";
+    out+="bit ops: "+(st.bitOps||0?"あり":"なし")+"\n";
+    out+="VM index []: "+(st.vmIndex||0)+"\n";
+    out+="one-letter locals: "+(st.oneLetter||0)+"\n";
+    out+="pcall: "+(st.pcall||0)+"\n";
+    out+="loadstring: "+(st.loadstring||0)+"\n";
+
     out+="\n■ 検知項目\n";
-    for(i=0;i<f.length;i++) out+="["+f[i].level+"] "+f[i].title+"\n  "+f[i].detail+"\n\n";
-    out+="※コードは実行せず、ブラウザ内で静的解析/復号だけ。外部送信なし。";
+    for(i=0;i<f.length;i++){
+      out+="["+f[i].level+"] "+f[i].title+"\n  "+f[i].detail+"\n\n";
+    }
     box.textContent=out;
   }catch(e){
     try{
@@ -700,6 +862,7 @@ function renderLogger(){
     }catch(e2){alert("ロガーエラー: "+String(e&&e.message||e));}
   }
 }
+
 function ensureLoggerUI(){
   var send=$("send");
   if(send && !$("loggerBtn")){
@@ -709,12 +872,22 @@ function ensureLoggerUI(){
     b.textContent="ロガー確認";
     send.parentNode.insertBefore(b,send.nextSibling);
   }
+  if(send && $("loggerBtn") && !$("loggerClose")){
+    var c=document.createElement("button");
+    c.id="loggerClose";
+    c.className="gh sm";
+    c.textContent="閉じる";
+    c.style.display="none";
+    $("loggerBtn").parentNode.insertBefore(c,$("loggerBtn").nextSibling);
+  }
   var lb=$("loggerBtn");
   if(lb) lb.onclick=renderLogger;
   var lc=$("loggerClose");
   if(lc) lc.onclick=function(){var box=$("loggerBox");if(box)box.style.display="none";lc.style.display="none";};
 }
+
 ensureLoggerUI();
+
 
 async function claimOwner(){
   const inp=$("ownerKey2"),msg=$("ownerMsg2");
