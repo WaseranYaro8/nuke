@@ -270,10 +270,12 @@ async function api(path,opts,ms){
   return {ok:r.ok,status:r.status,d:d};
  }finally{if(timer)clearTimeout(timer);}
 }
+function jfetch(url,opts,ms){var c=(typeof AbortController!=="undefined")?new AbortController():null;var o=Object.assign({},opts||{});if(c)o.signal=c.signal;var to=setTimeout(function(){if(c)c.abort();},ms||15000);return fetch(url,o).then(function(r){clearTimeout(to);return r;},function(e){clearTimeout(to);throw e;});}
 var key=localStorage.getItem("nuke_key")||"";
 var me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null,recovering=false;
 var admSel=null,admPlayers=[],admIpBans={};
 var warmTries=0,missCount=0;
+var missCount=0;
 function warming(r,d){return r&&r.status===503&&d&&d.retry;}
 function sleep(ms){return new Promise(function(s){setTimeout(s,ms);});}
 var MAX_FILE=30*1024*1024,MAX_SAVE=3*1024*1024;
@@ -314,25 +316,47 @@ async function openUser(){
 $("qBtn").onclick=openUser;
 $("q").onkeydown=function(e){if(e.key==="Enter")openUser();};
 async function makeKey(regen){
- var id=regen?(me&&me.id):(prev&&prev.id);if(!id){setMsg($("qst"),"先に「開く」でユーザーを確認しろ","err");return;}
+ var id=regen?(me&&me.id):(prev&&prev.id);
+ if(!id){setMsg($("qst"),"先に「開く」でユーザーを確認しろ","err");return;}
  var b=regen?$("regen"):$("mkBtn");b.disabled=true;setMsg($("qst"),"発行中…");
  try{
-  var r=await api("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id,regen:!!regen,key:key||""})},15000);
-  if(!r.ok){setMsg($("qst"),r.d.err||"失敗","err");return;}
-  key=r.d.key;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(r.d.id));toast("キー発行した","ok");await dash();
- }catch(e){setMsg($("qst"),"混み合ってる。少し待って再試行","err");}
+  var r,d;
+  for(var att=0;att<5;att++){
+   r=await jfetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id,regen:!!regen,key:key||""})},25000);
+   d=await r.json();
+   if(!warming(r,d))break;
+   setMsg($("qst"),"起動中…自動で再試行します");
+   await sleep(2500);
+  }
+  if(!r.ok){
+   setMsg($("qst"),d.err||"失敗","err");
+   if(String(d.err||"").indexOf("オーナー")>=0&&$("recoverRow"))$("recoverRow").style.display="flex";
+   return;
+  }
+  key=d.key;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));
+  missCount=0;await dash();
+ }catch(e){setMsg($("qst"),"通信失敗。もう一度押して","err");}
  finally{b.disabled=false;}
 }
 $("mkBtn").onclick=function(){makeKey(false);};
 $("regen").onclick=function(){if(confirm("再発行する? 旧キーは無効になる"))makeKey(true);};
 $("haveBtn").onclick=async function(){
- var k=$("haveKey").value.trim();if(!k){setMsg($("qst"),"キーを入れろ","err");return;}
+ var k=$("haveKey").value.trim();
+ if(!k){setMsg($("qst"),"キーを入れろ","err");return;}
  var b=$("haveBtn");b.disabled=true;setMsg($("qst"),"確認中…");
  try{
-  var r=await api("/api/status?key="+encodeURIComponent(k),null,12000);
+  var r,d;
+  for(var att=0;att<5;att++){
+   r=await jfetch("/api/status?key="+encodeURIComponent(k),null,15000);
+   d=await r.json();
+   if(!warming(r,d))break;
+   setMsg($("qst"),"起動中…自動で再試行します");
+   await sleep(2500);
+  }
   if(!r.ok){setMsg($("qst"),"キーが違う","err");return;}
-  key=k;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(r.d.id));toast("参加した","ok");await dash();
- }catch(e){setMsg($("qst"),"混み合ってる。少し待って再試行","err");}
+  key=k;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));
+  missCount=0;await dash();
+ }catch(e){setMsg($("qst"),"通信失敗。もう一度押して","err");}
  finally{b.disabled=false;}
 };
 $("haveKey").onkeydown=function(e){if(e.key==="Enter")$("haveBtn").click();};
@@ -364,14 +388,24 @@ $("acctAdd").onclick=function(){$("acctBox").style.display="none";showGate(false
 async function dash(){
  if(!key){showGate();return;}
  try{
-  var s0=await api("/api/status?key="+encodeURIComponent(key),null,8000);
-  var r={ok:s0.ok,status:s0.status};
+  var r=await jfetch("/api/status?key="+encodeURIComponent(key),null,15000);
+  if(r.status===503){setOn(false);$("onst").textContent="起動中…";setTimeout(dash,3000);return;}
   if(!r.ok){
+   missCount++;
+   if(missCount<2){setTimeout(dash,2500);return;}
    var sid=localStorage.getItem("nuke_id"),adm=localStorage.getItem("nuke_admin");
-   if(sid&&adm&&!recovering){recovering=true;try{var rr=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:+sid,admin:adm})});var dd=await rr.json();if(rr.ok){key=dd.key;localStorage.setItem("nuke_key",key);recovering=false;return dash();}}catch(e){}recovering=false;}
+   if(sid&&adm&&!recovering){
+    recovering=true;
+    try{
+     var rr=await jfetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:+sid,admin:adm})},25000);
+     var dd=await rr.json();
+     if(rr.ok&&dd.key){key=dd.key;localStorage.setItem("nuke_key",key);recovering=false;missCount=0;return dash();}
+    }catch(e){}
+    recovering=false;
+   }
    me=null;showGate();return;
   }
-  me=s0.d;localStorage.setItem("nuke_id",String(me.id));saveProfile();
+  me=await r.json();missCount=0;localStorage.setItem("nuke_id",String(me.id));saveProfile();
   $("gate").style.display="none";$("app").style.display="block";
   fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
   if(me.linked&&!me.online)$("onst").textContent="常時リンク";
@@ -584,10 +618,15 @@ async function feed(){
 }
 async function loadPlayers(){
  var box=$("admList");box.innerHTML='<div class="empty">読込中</div>';
- try{var r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=players");var d=await r.json();
-  if(!r.ok){box.innerHTML='<div class="empty err">'+esc(d.err||"失敗")+'</div>';return;}
-  admPlayers=d.players||[];admIpBans=d.ipbans||{};renderPlayers();
- }catch(e){box.innerHTML='<div class="empty err">通信失敗</div>';}
+ for(var att=0;att<4;att++){
+  try{
+   var r=await jfetch("/api/admin?key="+encodeURIComponent(key)+"&act=players",null,20000);
+   var d=await r.json();
+   if(warming(r,d)){box.innerHTML='<div class="empty">起動中…</div>';await sleep(2500);continue;}
+   if(!r.ok){box.innerHTML='<div class="empty err">'+esc(d.err||"失敗")+'</div>';return;}
+   admPlayers=d.players||[];admIpBans=d.ipbans||{};renderPlayers();return;
+  }catch(e){box.innerHTML='<div class="empty err">通信失敗。再試行中</div>';await sleep(2000);}
+ }
 }
 function renderPlayers(){
  var box=$("admList");box.innerHTML="";
