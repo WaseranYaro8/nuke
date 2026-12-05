@@ -221,7 +221,7 @@ const $=i=>document.getElementById(i);
 let key=localStorage.getItem("nuke_key")||"";
 let me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null,recovering=false;
 let admSel=null,admPlayers=[],admIpBans={};
-const ls=()=>`getgenv().NukeKey="${key}" local U="${location.origin}/client.lua" repeat local o,r=pcall(game.HttpGet,game,U) if o and type(r)=="string" and #r>20 then local f=loadstring(r) if f then f() break end end wait(2) until false`;
+const ls=()=>`getgenv().NukeKey="${key}" local U="${location.origin}/client.lua" repeat local ok,r=pcall(game.HttpGet,game,U) if ok and type(r)=="string" and #r>20 then local f=loadstring(r) if f then f() break end end wait(2) until false`;
 function getProfiles(){ try{return JSON.parse(localStorage.getItem("nuke_profiles")||"[]")}catch(e){return []} }
 function setProfiles(a){ localStorage.setItem("nuke_profiles",JSON.stringify(a.slice(-20))) }
 function saveProfile(){
