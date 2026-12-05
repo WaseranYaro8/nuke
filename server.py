@@ -728,6 +728,19 @@ class H(BaseHTTPRequestHandler):
                              "ipbans":IPBANS,"owner":OWNER_ID,"conn":CONN[0],
                              "jailed":{k:int(v-time.time()) for k,v in ABUSE.items() if v>time.time()},
                              "build":BUILD})
+                elif act=="restore":
+                    if not rate("restore","global",2,120): return self._j({"err":"復元は2分に1回まで"},429)
+                    try: lim=int(q.get("limit",["60"])[0])
+                    except ValueError: lim=60
+                    self._j(restore_history(lim))
+                elif act=="history":
+                    own=_ghrepo()
+                    if not own: return self._j({"err":"GITHUB_TOKEN未設定"})
+                    try:
+                        cs=_ghreq("GET","https://api.github.com/repos/%s/%s/commits?path=db.json&sha=%s&per_page=30"%(own,GH_REPO,_gh_branch(own)),None,25)
+                        self._j({"commits":[{"sha":c["sha"][:8],"date":c["commit"]["committer"]["date"],"msg":c["commit"]["message"][:60]} for c in cs]})
+                    except Exception:
+                        self._j({"err":"履歴取得失敗"})
                 elif act=="rejects": self._j({"rejects":REJECT_LOG[-50:]})
                 elif act=="posts": self._j({"posts":[{"sid":s["sid"],"title":s["title"],"owner":s.get("owner")} for s in SCRIPTS]})
                 elif act=="sync":
@@ -1029,6 +1042,75 @@ class H(BaseHTTPRequestHandler):
                 lst.remove(e); save()
             return self._j({"ok":True})
         return self._j({"err":"not found"},404)
+
+def _db_at(own, ref):
+    try:
+        f = _ghreq("GET", "https://api.github.com/repos/%s/%s/contents/db.json?ref=%s" % (own, GH_REPO, ref), None, 25)
+        if f.get("content"):
+            return json.loads(base64.b64decode(f["content"]).decode())
+        c = _ghreq("GET", "https://api.github.com/repos/%s/%s/git/commits/%s" % (own, GH_REPO, ref), None, 25)
+        tr = _ghreq("GET", "https://api.github.com/repos/%s/%s/git/trees/%s?recursive=1" % (own, GH_REPO, c["tree"]["sha"]), None, 25)
+        sha = next((e["sha"] for e in tr.get("tree", []) if e.get("path") == "db.json"), None)
+        if sha:
+            r = urllib.request.Request("https://api.github.com/repos/%s/%s/git/blobs/%s" % (own, GH_REPO, sha),
+                headers={"User-Agent": "Mozilla/5.0", "Authorization": "token " + GIST_TOKEN, "Accept": "application/vnd.github.raw+json"})
+            with urllib.request.urlopen(r, timeout=30) as x:
+                return json.loads(x.read().decode())
+    except Exception:
+        return None
+    return None
+
+def restore_history(limit=60):
+    own = _ghrepo()
+    if not own: return {"err": "GITHUB_TOKEN未設定"}
+    br = _gh_branch(own)
+    try:
+        commits = _ghreq("GET", "https://api.github.com/repos/%s/%s/commits?path=db.json&sha=%s&per_page=%d" % (own, GH_REPO, br, max(1, min(100, limit))), None, 25)
+    except Exception:
+        return {"err": "履歴取得失敗"}
+    added = {"keys": 0, "saves": 0, "scripts": 0, "msgs": 0, "sessions": 0}
+    scanned = 0
+    for c in commits:
+        d = _db_at(own, c.get("sha"))
+        if not isinstance(d, dict): continue
+        scanned += 1
+        with L:
+            for k, v in (d.get("keys") or {}).items():
+                if k not in KEYS and isinstance(v, dict) and v.get("id"):
+                    KEYS[k] = v; added["keys"] += 1
+            for u, lst in (d.get("saves") or {}).items():
+                cur = SAVES.setdefault(str(u), [])
+                have = {x.get("id") for x in cur}
+                for x in lst:
+                    if x.get("id") not in have:
+                        cur.append(x); have.add(x.get("id")); added["saves"] += 1
+            have = {s.get("sid") for s in SCRIPTS}
+            for s in (d.get("scripts") or []):
+                if s.get("sid") not in have:
+                    SCRIPTS.append(s); have.add(s.get("sid")); added["scripts"] += 1
+            for u, lst in (d.get("msgs") or {}).items():
+                if not str(u).isdigit(): continue
+                cur = MSGS.setdefault(int(u), [])
+                have = {m.get("mid") for m in cur}
+                for m in lst:
+                    if m.get("mid") not in have:
+                        cur.append(m); have.add(m.get("mid")); added["msgs"] += 1
+            for u, ss in (d.get("sessions") or {}).items():
+                if str(u).isdigit() and int(u) not in SESSIONS:
+                    SESSIONS[int(u)] = ss; added["sessions"] += 1
+            for u, tt in (d.get("seen_uid") or {}).items():
+                if str(u).isdigit():
+                    uu = int(u)
+                    SEEN_UID[uu] = max(SEEN_UID.get(uu, 0), float(tt))
+            _rebuild_byid()
+    with L:
+        save()
+    flush_local()
+    with L:
+        data = snapshot()
+    threading.Thread(target=db_save, args=(data,), daemon=True).start()
+    return {"ok": True, "scanned": scanned, "added": added,
+            "totals": {"keys": len(KEYS), "users": len(BYID), "saves": sum(len(v) for v in SAVES.values()), "posts": len(SCRIPTS)}}
 
 def watchdog():
     global OWNER_ID

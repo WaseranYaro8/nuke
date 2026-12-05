@@ -336,7 +336,7 @@ $("tabUse").onclick=function(){tab("use");};
 $("tabAdm").onclick=function(){if(ownerLocked()){toast("オーナー認証が必要","warn");return;}tab("adm");};
 $("ownerUnlock").onclick=async function(){
  var b=$("ownerUnlock");b.disabled=true;setMsg($("ownerLockMsg"),"確認中…");
- try{await ownerUnlock($("ownerPass").value);$("ownerPass").value="";setMsg($("ownerLockMsg"),"解錠した","ok");await dash();}
+ try{await ownerUnlock($("ownerPass").value);$("ownerPass").value="";setMsg($("ownerLockMsg"),"解錠した","ok");await dash(true);}
  catch(e){setMsg($("ownerLockMsg"),e.message||"失敗","err");}
  finally{b.disabled=false;}
 };
@@ -380,7 +380,8 @@ async function makeKey(regen){
    return;
   }
   key=d.key;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));
-  missCount=0;await dash();
+  $("gate").style.display="none";$("app").style.display="block";
+  missCount=0;await dash(true);
  }catch(e){setMsg($("qst"),"通信失敗。もう一度押して","err");}
  finally{b.disabled=false;}
 }
@@ -401,7 +402,7 @@ $("haveBtn").onclick=async function(){
   }
   if(!r.ok){setMsg($("qst"),"キーが違う","err");return;}
   key=k;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));
-  missCount=0;await dash();
+  missCount=0;await dash(true);
  }catch(e){setMsg($("qst"),"通信失敗。もう一度押して","err");}
  finally{b.disabled=false;}
 };
@@ -415,7 +416,7 @@ $("recoverBtn").onclick=async function(){
   var d=await r.json();
   if(!r.ok){setMsg($("qst"),d.err||"失敗","err");return;}
   key=d.key;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_admin",code);
-  $("recoverRow").style.display="none";$("recoverCode").value="";await dash();
+  $("recoverRow").style.display="none";$("recoverCode").value="";await dash(true);
  }catch(e){setMsg($("qst"),"通信失敗","err");}
  finally{b.disabled=false;}
 };
@@ -427,7 +428,7 @@ function getProfiles(){try{return JSON.parse(localStorage.getItem("nuke_profiles
 function setProfiles(a){localStorage.setItem("nuke_profiles",JSON.stringify(a.slice(-20)));}
 function saveProfile(){if(!me||!key)return;var a=getProfiles();var i=-1;for(var x=0;x<a.length;x++){if(a[x].key===key){i=x;break;}}var p={key:key,id:me.id,name:me.name,display:me.display,icon:me.icon||""};if(i>=0)a[i]=p;else a.push(p);setProfiles(a);renderAccounts();}
 function removeProfile(k){setProfiles(getProfiles().filter(function(x){return x.key!==k;}));renderAccounts();}
-function renderAccounts(){var box=$("acctList");box.innerHTML="";var a=getProfiles();if(!a.length){box.innerHTML='<div class="empty">保存なし</div>';return;}for(var i=a.length-1;i>=0;i--){(function(p){var row=document.createElement("div");row.className="acctrow";var nm=document.createElement("div");nm.style.flex="1";nm.innerHTML='<div class="'+(p.key===key?"acctcur":"")+'">'+esc(p.display||p.name)+'</div><div class="sub">'+esc(p.key)+'</div>';var sw=document.createElement("button");sw.className="gh sm";sw.textContent="切替";sw.onclick=function(){key=p.key;localStorage.setItem("nuke_key",p.key);$("acctBox").style.display="none";dash();};var del=document.createElement("button");del.className="gh sm dl";del.textContent="削除";del.onclick=function(){if(confirm("このアカウントを削除?"))removeProfile(p.key);};row.append(nm,sw,del);box.append(row);})(a[i]);}}
+function renderAccounts(){var box=$("acctList");box.innerHTML="";var a=getProfiles();if(!a.length){box.innerHTML='<div class="empty">保存なし</div>';return;}for(var i=a.length-1;i>=0;i--){(function(p){var row=document.createElement("div");row.className="acctrow";var nm=document.createElement("div");nm.style.flex="1";nm.innerHTML='<div class="'+(p.key===key?"acctcur":"")+'">'+esc(p.display||p.name)+'</div><div class="sub">'+esc(p.key)+'</div>';var sw=document.createElement("button");sw.className="gh sm";sw.textContent="切替";sw.onclick=function(){key=p.key;localStorage.setItem("nuke_key",p.key);$("acctBox").style.display="none";dash(true);};var del=document.createElement("button");del.className="gh sm dl";del.textContent="削除";del.onclick=function(){if(confirm("このアカウントを削除?"))removeProfile(p.key);};row.append(nm,sw,del);box.append(row);})(a[i]);}}
 $("acctBtn").onclick=function(){renderAccounts();$("acctBox").style.display=$("acctBox").style.display==="block"?"none":"block";};
 $("acctClose").onclick=function(){$("acctBox").style.display="none";};
 $("acctAdd").onclick=function(){$("acctBox").style.display="none";showGate(false,true);};
@@ -436,22 +437,22 @@ function busyTyping(){
  if(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA"||a.tagName==="SELECT"))return true;
  return $("gate")&&$("gate").style.display!=="none";
 }
-async function dash(){
+async function dash(force){
  if(!key){showGate();return;}
- if(busyTyping())return;
+ if(!force&&busyTyping())return;
  try{
   var r=await jfetch("/api/status?key="+encodeURIComponent(key)+"&otok="+encodeURIComponent(otok()),null,15000);
-  if(r.status===503){setOn(false);$("onst").textContent="起動中…";setTimeout(dash,3000);return;}
+  if(r.status===503){setOn(false);$("onst").textContent="起動中…";setTimeout(function(){dash(force);},3000);return;}
   if(!r.ok){
    missCount++;
-   if(missCount<2){setTimeout(dash,2500);return;}
+   if(missCount<2){setTimeout(function(){dash(force);},2500);return;}
    var sid=localStorage.getItem("nuke_id"),adm=localStorage.getItem("nuke_admin");
    if(sid&&adm&&!recovering){
     recovering=true;
     try{
      var rr=await jfetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:+sid,admin:adm})},25000);
      var dd=await rr.json();
-     if(rr.ok&&dd.key){key=dd.key;localStorage.setItem("nuke_key",key);recovering=false;missCount=0;return dash();}
+     if(rr.ok&&dd.key){key=dd.key;localStorage.setItem("nuke_key",key);recovering=false;missCount=0;return dash(true);}
     }catch(e){}
     recovering=false;
    }
@@ -536,7 +537,7 @@ $("ownerClaim2").onclick=async function(){
  setMsg(msg,"確認中…");
  try{var r=await fetch("/api/owner",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,admin:code})});var d=await r.json();
   if(!r.ok){setMsg(msg,d.err||"失敗","err");return;}
-  localStorage.setItem("nuke_admin",code);$("ownerKey2").value="";setMsg(msg,"オーナーになった","ok");toast("オーナーになった","ok");dash();
+  localStorage.setItem("nuke_admin",code);$("ownerKey2").value="";setMsg(msg,"オーナーになった","ok");toast("オーナーになった","ok");dash(true);
  }catch(e){setMsg(msg,"通信失敗","err");}
 };
 async function adminGet(act){
@@ -633,7 +634,7 @@ $("post").onclick=async function(){
  if(name.length>20){setMsg($("pst"),"公開名は20文字まで","err");return;}
  localStorage.setItem("nuke_pubname",name);renderSide();setMsg($("pst"),"投稿中");
  try{var r=await fetch("/api/scripts",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({title:title,code:code,key:key,name:name})});var d=await r.json();
-  if(!r.ok){setMsg($("pst"),d.err||"失敗","err");if(d.pubblocked)dash();return;}
+  if(!r.ok){setMsg($("pst"),d.err||"失敗","err");if(d.pubblocked)dash(true);return;}
   setMsg($("pst"),"投稿した","ok");$("ptitle").value="";$("pcode").value="";toast("投稿した","ok");feed();
  }catch(e){setMsg($("pst"),"通信失敗","err");}
 };
@@ -760,7 +761,7 @@ $("admLoadSaves").onclick=async function(){
 $("admLoadInfo").onclick=loadPlayers;
 setInterval(function(){if(key)dash();},10000);
 setInterval(function(){if(key&&$("vPub").style.display==="block")feed();},30000);
-dash();
+dash(true);
 </script>
 <script>
 "use strict";
