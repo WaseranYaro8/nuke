@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-import json, os, re, secrets, shutil, threading, time, urllib.parse, urllib.request, hashlib, base64
+import json, os, re, socket, secrets, shutil, threading, time, urllib.parse, urllib.request, hashlib, base64
 from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+socket.setdefaulttimeout(6)
 PORT = int(os.environ.get("PORT", "8790"))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(BASE_DIR, "www")
@@ -472,21 +473,20 @@ def pub_block(uid, reason):
         PUBBLOCK[uid] = time.time() + (7 if prev > time.time() else 1) * 86400
         save()
 
-def _req_json(url, payload=None, timeout=15):
+def _req_json(url, payload=None, timeout=4.0, tries=1):
     data = json.dumps(payload).encode() if payload is not None else None
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
     if payload is not None:
         headers["Content-Type"] = "application/json"
     last = None
-    for attempt in range(3):
+    for _ in range(max(1, tries)):
         try:
             r = urllib.request.Request(url, data=data, headers=headers)
             with urllib.request.urlopen(r, timeout=timeout) as x:
                 return json.loads(x.read().decode())
         except Exception as e:
             last = e
-            time.sleep(0.4 * (attempt + 1))
-    raise last
+    raise last if last else RuntimeError("request failed")
 
 def jreq(url, payload=None):
     return _req_json(url, payload)
@@ -496,99 +496,64 @@ FAIL_CACHE = {}
 
 def _lookup_uid(q):
     lk = q.lower()
-    nc = NAME_CACHE.get(lk)
-    if nc and time.time() - nc["t"] < 3600:
-        return nc["id"]
-    fc = FAIL_CACHE.get(lk)
-    if fc and time.time() - fc < 300:
+    c = NAME_CACHE.get(lk)
+    if c and time.time() - c["t"] < 3600:
+        return c["id"]
+    f = FAIL_CACHE.get(lk)
+    if f and time.time() - f < 120:
         return None
-
     uid = None
-
-    # 1. 正式ユーザー名検索
     try:
-        d = _req_json("https://users.roblox.com/v1/usernames/users", {"usernames": [q], "excludeBannedUsers": False})
+        d = _req_json("https://users.roblox.com/v1/usernames/users",
+                      {"usernames": [q], "excludeBannedUsers": False}, timeout=4.0)
         arr = d.get("data") or []
         if arr:
-            uid = int(arr[0].get("id"))
+            uid = int(arr[0]["id"])
     except Exception:
         pass
-
-    # 2. 旧APIフォールバック
     if uid is None:
         try:
-            d = _req_json("https://api.roblox.com/users/get-by-username?username=" + urllib.parse.quote(q))
+            d = _req_json("https://api.roblox.com/users/get-by-username?username=" + urllib.parse.quote(q), timeout=2.5)
             if d.get("Id"):
                 uid = int(d["Id"])
         except Exception:
             pass
-
-    # 3. 表示名/検索フォールバック（使える環境なら通る）
-    if uid is None:
-        try:
-            d = _req_json("https://users.roblox.com/v1/users/search?keyword=" + urllib.parse.quote(q) + "&limit=10")
-            arr = d.get("data") or []
-            chosen = None
-            for u in arr:
-                un = str(u.get("userName") or u.get("name") or "").lower()
-                dn = str(u.get("displayName") or u.get("display") or "").lower()
-                if un == lk or dn == lk:
-                    chosen = u
-                    break
-            if not chosen and arr:
-                chosen = arr[0]
-            if chosen:
-                uid = int(chosen.get("id") or chosen.get("userId") or 0) or None
-        except Exception:
-            pass
-
     if uid is None:
         FAIL_CACHE[lk] = time.time()
         return None
-
     NAME_CACHE[lk] = {"id": uid, "t": time.time()}
     return uid
 
 def resolve(q):
     q = str(q or "").strip()
-    if not q:
-        return None
     if q.startswith("@"):
         q = q[1:].strip()
     if not q:
         return None
-
     if re.fullmatch(r"\d{1,12}", q):
         uid = int(q)
     else:
         uid = _lookup_uid(q)
-
-    if not uid:
-        return None
-
+        if not uid:
+            return None
     c = UC.get(uid)
     if c and time.time() - c["t"] < 3600:
         return c
-
+    name = str(uid)
+    display = str(uid)
     try:
-        u = _req_json("https://users.roblox.com/v1/users/%d" % uid)
+        u = _req_json("https://users.roblox.com/v1/users/%d" % uid, timeout=3.0)
+        name = u.get("name") or name
+        display = u.get("displayName") or name
     except Exception:
-        return None
-
+        pass
     icon = ""
     try:
-        t = _req_json("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=420x420&format=Png&isCircular=false" % uid)
+        t = _req_json("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=420x420&format=Png&isCircular=false" % uid, timeout=2.0)
         icon = (t.get("data") or [{}])[0].get("imageUrl") or ""
     except Exception:
         pass
-
-    info = {
-        "id": uid,
-        "name": u.get("name") or u.get("userName") or str(uid),
-        "display": u.get("displayName") or u.get("name") or str(uid),
-        "icon": icon,
-        "t": time.time()
-    }
+    info = {"id": uid, "name": name, "display": display, "icon": icon, "t": time.time()}
     UC[uid] = info
     return info
 

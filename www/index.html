@@ -81,7 +81,7 @@ h2{font-size:12px;color:#868d95;font-weight:800;margin:18px 0 8px;letter-spacing
 .pubmain{flex:1;min-width:0}
 @media(max-width:640px){.pubwrap{flex-direction:column}.side{width:100%;position:static}.side .top{flex-direction:row;align-items:center}}
 footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid rgba(255,255,255,.06);color:#5d636a;font-size:12px;text-align:center}
-#app,#prev,#autoBox,#doneEdit,#editCancel,#ownerSave,#ownerCard,#ownerAdminBox,#loggerBox,#loggerClose,#tabAdm,#vPub,#vUse,#vAdm,#acctBox,#inboxBox,#inboxList,#admDetail,#admMsgList,#admSaves,#ownerUse,#gateBackRow,#errBanner{display:none}
+#app,#prev,#autoBox,#doneEdit,#editCancel,#ownerSave,#ownerCard,#ownerAdminBox,#loggerBox,#loggerClose,#tabAdm,#vPub,#vUse,#vAdm,#acctBox,#inboxBox,#inboxList,#admDetail,#admMsgList,#admSaves,#ownerUse,#gateBackRow{display:none}
 ::selection{background:rgba(255,255,255,.2);color:#fff}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-track{background:#07080c}
@@ -105,7 +105,6 @@ footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 .toast{pointer-events:auto;max-width:92vw;background:rgba(10,12,16,.92);border:1px solid var(--line2);border-left:3px solid var(--info);color:#e6eaee;border-radius:10px;padding:9px 14px;font-size:12px;box-shadow:0 14px 34px rgba(0,0,0,.5);backdrop-filter:blur(8px);animation:tin .22s ease}
 .toast.ok{border-left-color:var(--ok)}.toast.err{border-left-color:var(--danger)}.toast.warn{border-left-color:var(--warn)}
 @keyframes tin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-#errBanner{margin:10px 16px 0;border:1px solid rgba(255,107,107,.35);background:rgba(255,107,107,.1);color:#ffc9c9;border-radius:10px;padding:8px 12px;font-size:12px}
 .acctbox{border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px;background:rgba(0,0,0,.28)}
 .acctrow{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
 .acctrow:last-child{border-bottom:0}
@@ -145,7 +144,6 @@ footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 <body>
 <div class="aurora"></div><div class="grain"></div>
 <header><b><img src="/icon-192.png" alt="">NUKE</b><span>ワセ / ヌケ</span></header>
-<div id="errBanner"></div>
 <div id="gate">
  <h2 style="margin-top:0">自分のRoblox IDを入れる</h2>
  <div class="row"><input id="q" placeholder="Roblox ID / ユーザー名 / @ユーザー名" autocomplete="off"><button id="qBtn">開く</button></div>
@@ -255,10 +253,22 @@ footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 "use strict";
 var $=function(i){return document.getElementById(i);};
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
-window.addEventListener("error",function(e){var b=$("errBanner");if(b){b.style.display="block";b.textContent="一部機能でエラー: "+(e.message||"不明")+"（開く/参加/実行は動作します）";}});
+window.addEventListener("error",function(e){try{console.debug("[nuke]",e.message);}catch(_){}});
 function toast(msg,kind){var t=document.createElement("div");t.className="toast "+(kind||"");t.textContent=msg;$("toasts").appendChild(t);setTimeout(function(){t.style.opacity="0";t.style.transition="opacity .3s";setTimeout(function(){t.remove();},320);},2600);}
 function cpFallback(text,done){var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){toast("コピー失敗","err");}ta.remove();}
 function cp(text,btn,label){var done=function(){var o=btn.textContent;btn.textContent="コピーした";setTimeout(function(){btn.textContent=label||o;},1200);};if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(done).catch(function(){cpFallback(text,done);});}else{cpFallback(text,done);}}
+async function api(path,opts,ms){
+ var ctrl=("AbortController" in window)?new AbortController():null;
+ var timer=ctrl?setTimeout(function(){ctrl.abort();},ms||12000):null;
+ try{
+  var o=Object.assign({},opts||{});
+  if(ctrl)o.signal=ctrl.signal;
+  var r=await fetch(path,o);
+  var txt=await r.text();
+  var d;try{d=JSON.parse(txt);}catch(e){d={err:"HTTP "+r.status};}
+  return {ok:r.ok,status:r.status,d:d};
+ }finally{if(timer)clearTimeout(timer);}
+}
 var key=localStorage.getItem("nuke_key")||"";
 var me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null,recovering=false;
 var admSel=null,admPlayers=[],admIpBans={};
@@ -291,10 +301,10 @@ async function openUser(){
  var q=$("q").value.trim();if(!q){setMsg($("qst"),"IDかユーザー名を入れろ","err");return;}
  var b=$("qBtn");b.disabled=true;setMsg($("qst"),"検索中…");
  try{
-  var r=await fetch("/api/user?q="+encodeURIComponent(q));var d=await r.json();
-  if(!r.ok){setMsg($("qst"),d.err||"取得失敗","err");return;}
-  prev=d;fillCard("p",d);$("prev").style.display="block";localStorage.setItem("nuke_id",String(d.id));setMsg($("qst"),"確認できた。キーを発行どうぞ","ok");
- }catch(e){setMsg($("qst"),"通信失敗","err");}
+  var r=await api("/api/user?q="+encodeURIComponent(q),null,15000);
+  if(!r.ok){setMsg($("qst"),(/^\d+$/.test(q)?"取得失敗。少し待って再試行":"見つからない。IDで試して"),"err");return;}
+  prev=r.d;fillCard("p",prev);$("prev").style.display="block";localStorage.setItem("nuke_id",String(prev.id));setMsg($("qst"),"確認できた。キーを発行どうぞ","ok");
+ }catch(e){setMsg($("qst"),"混み合ってる。少し待って再試行","err");}
  finally{b.disabled=false;}
 }
 $("qBtn").onclick=openUser;
@@ -303,11 +313,10 @@ async function makeKey(regen){
  var id=regen?(me&&me.id):(prev&&prev.id);if(!id){setMsg($("qst"),"先に「開く」でユーザーを確認しろ","err");return;}
  var b=regen?$("regen"):$("mkBtn");b.disabled=true;setMsg($("qst"),"発行中…");
  try{
-  var r=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id,regen:!!regen,key:key||""})});
-  var d=await r.json();
-  if(!r.ok){setMsg($("qst"),d.err||"失敗","err");toast(d.err||"発行失敗","err");return;}
-  key=d.key;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));toast("キー発行した","ok");await dash();
- }catch(e){setMsg($("qst"),"通信失敗","err");}
+  var r=await api("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:id,regen:!!regen,key:key||""})},15000);
+  if(!r.ok){setMsg($("qst"),r.d.err||"失敗","err");return;}
+  key=r.d.key;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(r.d.id));toast("キー発行した","ok");await dash();
+ }catch(e){setMsg($("qst"),"混み合ってる。少し待って再試行","err");}
  finally{b.disabled=false;}
 }
 $("mkBtn").onclick=function(){makeKey(false);};
@@ -316,10 +325,10 @@ $("haveBtn").onclick=async function(){
  var k=$("haveKey").value.trim();if(!k){setMsg($("qst"),"キーを入れろ","err");return;}
  var b=$("haveBtn");b.disabled=true;setMsg($("qst"),"確認中…");
  try{
-  var r=await fetch("/api/status?key="+encodeURIComponent(k));
+  var r=await api("/api/status?key="+encodeURIComponent(k),null,12000);
   if(!r.ok){setMsg($("qst"),"キーが違う","err");return;}
-  var d=await r.json();key=k;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));toast("参加した","ok");await dash();
- }catch(e){setMsg($("qst"),"通信失敗","err");}
+  key=k;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(r.d.id));toast("参加した","ok");await dash();
+ }catch(e){setMsg($("qst"),"混み合ってる。少し待って再試行","err");}
  finally{b.disabled=false;}
 };
 $("haveKey").onkeydown=function(e){if(e.key==="Enter")$("haveBtn").click();};
@@ -338,13 +347,14 @@ $("acctAdd").onclick=function(){$("acctBox").style.display="none";showGate(false
 async function dash(){
  if(!key){showGate();return;}
  try{
-  var r=await fetch("/api/status?key="+encodeURIComponent(key));
+  var s0=await api("/api/status?key="+encodeURIComponent(key),null,8000);
+  var r={ok:s0.ok,status:s0.status};
   if(!r.ok){
    var sid=localStorage.getItem("nuke_id"),adm=localStorage.getItem("nuke_admin");
    if(sid&&adm&&!recovering){recovering=true;try{var rr=await fetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:+sid,admin:adm})});var dd=await rr.json();if(rr.ok){key=dd.key;localStorage.setItem("nuke_key",key);recovering=false;return dash();}}catch(e){}recovering=false;}
    me=null;showGate();return;
   }
-  me=await r.json();localStorage.setItem("nuke_id",String(me.id));saveProfile();
+  me=s0.d;localStorage.setItem("nuke_id",String(me.id));saveProfile();
   $("gate").style.display="none";$("app").style.display="block";
   fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
   if(me.linked&&!me.online)$("onst").textContent="常時リンク";
