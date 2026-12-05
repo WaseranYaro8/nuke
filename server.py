@@ -34,6 +34,10 @@ OWNER_ENV = os.environ.get("OWNER_ID", "")
 GH_OWNER = None
 GH_SHA = None
 GH_REPO = "nuke-db"
+WARM = [False]
+LAST_HOST = [""]
+GH_COOLDOWN = [0.0]
+SEEN_UID = {}
 
 LUA = r"""
 local BASE = "__BASE__"
@@ -250,6 +254,8 @@ def db_load():
 
 def db_save(data):
     global GH_SHA
+    if time.time() < GH_COOLDOWN[0]: return
+    if len(json.dumps(data)) > 20 * 1024 * 1024: return
     own = _ghrepo()
     payload = json.dumps(data)
     if own and len(payload) >= 900000:
@@ -271,6 +277,7 @@ def db_save(data):
             GH_SHA = r["content"]["sha"]
         except Exception:
             GH_SHA = None
+            GH_COOLDOWN[0] = time.time() + 60
             if len(payload) >= 900000:
                 _gh_git_save(data)
 
@@ -295,6 +302,7 @@ def load():
     now = time.time()
     Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in (d.get("queue", {}) or {}).items() if k in KEYS}
     NEED_RESTORE[0] = bool(GIST_TOKEN)
+    WARM[0] = not bool(GIST_TOKEN)
 
 def save():
     os.makedirs(os.path.dirname(DB), exist_ok=True)
@@ -486,7 +494,12 @@ def _old_ip_blocked(ip, uid):
         return IPBANS.get(ip, 0) > time.time()
 
 def _admin_ok(ak):
-    return OWNER_ID is not None and bool(ak) and ak == BYID.get(OWNER_ID)
+    if ADMIN_KEY and ak == ADMIN_KEY: return True
+    if OWNER_ID is None or not ak: return False
+    with L:
+        v = KEYS.get(ak)
+        if v and v.get("id") == OWNER_ID: return True
+        return BYID.get(OWNER_ID) == ak
 
 def pubblocked(uid):
     if is_owner(uid): return False
@@ -665,6 +678,9 @@ class H(BaseHTTPRequestHandler):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
         ip = _client_ip(self.headers, self.client_address[0])
         ua = self.headers.get("User-Agent", "")
+        LAST_HOST[0] = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or LAST_HOST[0]
+        if p.startswith("/api/") and p != "/api/health" and p != "/api/user" and not WARM[0]:
+            return self._j({"err": "warming", "retry": True}, 503)
         if p.startswith("/api/"):
             kk = q.get("key", [""])[0]
             with L: vv = KEYS.get(kk)
@@ -684,11 +700,24 @@ class H(BaseHTTPRequestHandler):
         elif p == "/manifest.json": self._file(os.path.join(WWW, "manifest.json"), "application/manifest+json")
         elif p == "/bg.jpg": self._file(os.path.join(WWW, "bg.jpg"), "image/jpeg")
         elif p == "/api/user":
+            raw = str(q.get("q", [""])[0]).strip().lstrip("@")
+            if re.fullmatch(r"\d{1,12}", raw):
+                uid = int(raw)
+                c = UC.get(uid)
+                if not c:
+                    c = _fallback_profile(uid)
+                    UC[uid] = c
+                    threading.Thread(target=_enrich, args=(uid,), daemon=True).start()
+                return self._j({"id": c["id"], "name": c["name"], "display": c["display"],
+                                "icon": c.get("icon", ""), "partial": bool(c.get("partial"))})
             try:
-                info = resolve(q.get("q", [""])[0])
-                if not info: return self._j({"err": "見つからない"}, 404)
-                self._j({k: info[k] for k in ("id", "name", "display", "icon")})
-            except Exception: self._j({"err": "取得失敗"}, 502)
+                info = resolve(raw)
+            except Exception:
+                info = None
+            if not info:
+                return self._j({"err": "見つからない。ID(数字)で試して"}, 404)
+            return self._j({"id": info["id"], "name": info["name"], "display": info["display"],
+                            "icon": info.get("icon", ""), "partial": bool(info.get("partial"))})
         elif p == "/api/status":
             k = q.get("key", [""])[0]
             with L:
@@ -714,6 +743,7 @@ class H(BaseHTTPRequestHandler):
                 if not v: return self._j({"bad": True})
                 # ID mismatch tolerated: key is the credential.
                 SEEN[k] = now
+                SEEN_UID[v["id"]] = now
                 linked = bool(v.get("linked"))
                 items = Q.get(k, [])
                 codes = [c for t, c in items if linked or now - t < TTL]
@@ -784,7 +814,10 @@ class H(BaseHTTPRequestHandler):
                         hist.setdefault(ip0, []).append(uid0)
                     self._j({"ipbans": IPBANS, "keys": len(KEYS), "sessions": len(SESSIONS),
                              "shared_ip": {k: len(v) for k, v in hist.items() if len(v) > 1},
-                             "owner": OWNER_ID, "rl_buckets": len(RL)})
+                             "owner": OWNER_ID, "rl_buckets": len(RL),
+                             "warm": WARM[0], "host": LAST_HOST[0],
+                             "db_bytes": len(json.dumps(snapshot())),
+                             "gh_cooldown": max(0, int(GH_COOLDOWN[0] - time.time()))})
                 elif act == "persist": self._j(dict(PERSIST))
                 elif act == "rejects": self._j({"rejects": REJECT_LOG[-50:]})
                 elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
@@ -820,6 +853,8 @@ class H(BaseHTTPRequestHandler):
             return self._j({"ok": True, "online": on, "t": now})
         try: d = self._body()
         except Exception: return self._j({"err": "bad body"}, 400)
+        if p.startswith("/api/") and p != "/api/health" and not WARM[0]:
+            return self._j({"err": "warming", "retry": True}, 503)
         if p.startswith("/api/"):
             k0 = str(d.get("key") or "")
             with L: vv = KEYS.get(k0)
@@ -944,7 +979,6 @@ class H(BaseHTTPRequestHandler):
                 old = BYID.get(uid)
                 if old and not regen: k = old
                 else:
-                    if old: KEYS.pop(old, None); Q.pop(old, None); SEEN.pop(old, None); REP.pop(old, None); MSGS.pop(uid, None)
                     k = new_key()
                     KEYS[k] = {"id": uid, "name": info["name"], "display": info["display"], "icon": info["icon"], "created": time.time()}
                     BYID[uid] = k; save()
@@ -959,6 +993,7 @@ class H(BaseHTTPRequestHandler):
             now = time.time()
             with L:
                 SEEN[k] = now
+                SEEN_UID[v["id"]] = now
                 v["linked"] = True
                 ss = SESSIONS.setdefault(v["id"], {})
                 for f in ("name", "display", "place", "job", "gameid", "locale", "character", "executor", "viewport", "touch", "keyboard"):
@@ -966,7 +1001,6 @@ class H(BaseHTTPRequestHandler):
                     if val is not None:
                         ss[f] = str(val)[:160]
                 ss["info_t"] = now
-                save()
             self._j({"ok": True})
         elif p == "/api/inbox/delete":
             k = str(d.get("key") or ""); mid = str(d.get("mid") or "")
@@ -1138,11 +1172,20 @@ def watchdog():
     global OWNER_ID
     last = 0
     lastflush = 0
+    lastping = 0
     while True:
         time.sleep(2)
         try:
             now = time.time()
-            if DIRTY[0] and now - lastflush > 5:
+            if LAST_HOST[0] and now - lastping > 600:
+                lastping = now
+                h0 = LAST_HOST[0]
+                u0 = ("http://" if h0.startswith(("127.", "localhost")) else "https://") + h0 + "/api/health"
+                try:
+                    urllib.request.urlopen(urllib.request.Request(u0, headers={"User-Agent": "Mozilla/5.0"}), timeout=10).read()
+                except Exception:
+                    pass
+            if DIRTY[0] and now - lastflush > 20:
                 DIRTY[0] = False
                 lastflush = now
                 with L: data = snapshot()
@@ -1178,6 +1221,7 @@ def watchdog():
                                     SCRIPTS.append(s); existing.add(s.get("sid"))
                             if OWNER_ID is None: OWNER_ID = g.get("owner")
                             save()
+                WARM[0] = True
                 refresh_persist()
                 with L:
                     ips = list({ss.get("ip") for ss in SESSIONS.values() if ss.get("ip") and ss["ip"] not in GEO_CACHE})

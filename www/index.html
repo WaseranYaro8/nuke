@@ -273,6 +273,9 @@ async function api(path,opts,ms){
 var key=localStorage.getItem("nuke_key")||"";
 var me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null,recovering=false;
 var admSel=null,admPlayers=[],admIpBans={};
+var warmTries=0,missCount=0;
+function warming(r,d){return r&&r.status===503&&d&&d.retry;}
+function sleep(ms){return new Promise(function(s){setTimeout(s,ms);});}
 var MAX_FILE=30*1024*1024,MAX_SAVE=3*1024*1024;
 function ls(){return "getgenv().NukeKey = \""+key+"\"\nloadstring(game:HttpGet(\""+location.origin+"/client.lua\"))()";}
 function pubname(){return localStorage.getItem("nuke_pubname")||"";}
@@ -450,7 +453,15 @@ $("ownerClaim2").onclick=async function(){
 };
 async function adminGet(act){
  var out=$("adminOut");out.textContent="読込中";
- try{var r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act="+act);var txt=await r.text();var d;try{d=JSON.parse(txt);}catch(e){out.textContent="HTTP "+r.status+": "+txt.slice(0,200);return;}out.textContent=JSON.stringify(d,null,1);}catch(e){out.textContent="通信失敗";}
+ for(var att=0;att<4;att++){
+  try{
+   var r=await jfetch("/api/admin?key="+encodeURIComponent(key)+"&act="+act,null,20000);
+   var txt=await r.text();var d;
+   try{d=JSON.parse(txt);}catch(e){out.textContent="HTTP "+r.status;break;}
+   if(warming(r,d)){out.textContent="起動中…再試行";await sleep(2500);continue;}
+   out.textContent=JSON.stringify(d,null,1);return;
+  }catch(e){out.textContent="通信失敗";await sleep(2000);}
+ }
 }
 async function adminPost(act,extra){
  var out=$("adminOut");out.textContent="実行中";
@@ -603,10 +614,16 @@ function selectPlayer(p){
 }
 async function admAct(act,extra){
  var msg=$("admActMsg");setMsg(msg,"実行中");
- try{var r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))});var d=await r.json();
-  if(!r.ok){setMsg(msg,d.err||"失敗","err");return false;}
-  setMsg(msg,"完了","ok");loadPlayers();return true;
- }catch(e){setMsg(msg,"通信失敗","err");return false;}
+ for(var att=0;att<4;att++){
+  try{
+   var r=await jfetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))},20000);
+   var d=await r.json();
+   if(warming(r,d)){setMsg(msg,"起動中…再試行");await sleep(2500);continue;}
+   if(!r.ok){setMsg(msg,d.err||"失敗","err");return false;}
+   setMsg(msg,"完了","ok");loadPlayers();return true;
+  }catch(e){setMsg(msg,"通信失敗","err");await sleep(2000);}
+ }
+ return false;
 }
 function renderAdminMsgs(list){
  var box=$("admMsgList");box.style.display="block";box.innerHTML="";
