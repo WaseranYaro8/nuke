@@ -20,9 +20,9 @@ TTL, ONLINE = 120, 15
 MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 8, 31457280, 3145728, 1000, 60
 MAXSAVE = 3145728
 L = threading.Lock()
-KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, IPBANS = {}, {}, [], {}, {}, {}
+KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, IPBANS, MSGS = {}, {}, [], {}, {}, {}, {}
 Q, SEEN, REP, UC, RL = {}, {}, {}, {}, {}
-SESSIONS, GEO_CACHE, REJECT_LOG = {}, {}, []
+SESSIONS, HIST, GEO_CACHE, REJECT_LOG = {}, {}, {}, []
 OWNER_ID = None
 NEED_RESTORE = [False]
 DIRTY = [False]
@@ -84,7 +84,7 @@ def _ghreq(method, url, payload=None):
     r = urllib.request.Request(url, data=data, method=method,
         headers={"User-Agent": "Mozilla/5.0", "Authorization": "token " + GIST_TOKEN,
                  "Content-Type": "application/json", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(r, timeout=10) as x:
+    with urllib.request.urlopen(r, timeout=20) as x:
         return json.loads(x.read().decode())
 
 def _ghrepo():
@@ -135,20 +135,24 @@ def db_save(data):
             GH_SHA = None
 
 def snapshot():
-    return {"keys": KEYS, "scripts": SCRIPTS, "saves": SAVES, "pubblock": PUBBLOCK, "ipbans": IPBANS, "owner": OWNER_ID}
+    return {"keys": KEYS, "scripts": SCRIPTS, "saves": SAVES, "pubblock": PUBBLOCK,
+            "ipbans": IPBANS, "msgs": MSGS, "owner": OWNER_ID}
 
 def load():
-    global KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, IPBANS, OWNER_ID, Q
+    global KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, IPBANS, MSGS, OWNER_ID, Q
     try:
         with open(DB) as f: d = json.load(f)
     except Exception: d = {}
-    KEYS = d.get("keys", {}); SCRIPTS = d.get("scripts", []); SAVES = d.get("saves", {})
-    PUBBLOCK = {int(k): float(v) for k, v in d.get("pubblock", {}).items() if str(k).isdigit()}
-    IPBANS = {str(k): float(v) for k, v in d.get("ipbans", {}).items()}
+    KEYS = d.get("keys", {}) or {}
+    SCRIPTS = d.get("scripts", []) or []
+    SAVES = d.get("saves", {}) or {}
+    MSGS = d.get("msgs", {}) or {}
+    PUBBLOCK = {int(k): float(v) for k, v in (d.get("pubblock", {}) or {}).items() if str(k).isdigit()}
+    IPBANS = {str(k): float(v) for k, v in (d.get("ipbans", {}) or {}).items()}
     OWNER_ID = int(OWNER_ENV) if OWNER_ENV.strip().isdigit() else d.get("owner")
     BYID = {v["id"]: k for k, v in KEYS.items()}
     now = time.time()
-    Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in d.get("queue", {}).items() if k in KEYS}
+    Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in (d.get("queue", {}) or {}).items() if k in KEYS}
     NEED_RESTORE[0] = bool(GIST_TOKEN)
 
 def save():
@@ -300,10 +304,11 @@ def touch(uid, ip, ua):
         prev = SESSIONS.get(uid, {})
         info = parse_ua(ua)
         info.update({"ip": ip, "ua": ua, "t": time.time()})
-        if prev.get("ua") == ua and prev.get("ip") == ip:
-            prev["t"] = time.time(); SESSIONS[uid] = prev
-        else:
-            SESSIONS[uid] = info
+        SESSIONS[uid] = info
+        if not prev or prev.get("ip") != ip or prev.get("ua") != ua:
+            hist = HIST.setdefault(uid, [])
+            hist.append(info.copy())
+            del hist[:-20]
 
 def is_owner(uid):
     return OWNER_ID is not None and uid == OWNER_ID
@@ -379,7 +384,33 @@ def refresh_persist():
     with L:
         PERSIST.update({"t": time.time(), "token": bool(GIST_TOKEN), "repo": own, "db": dbok,
                         "keys": len(KEYS), "posts": len(SCRIPTS),
-                        "saves": sum(len(v) for v in SAVES.values())})
+                        "saves": sum(len(v) for v in SAVES.values()),
+                        "msgs": sum(len(v) for v in MSGS.values())})
+
+def player_row(k, v):
+    uid = v["id"]
+    ss = SESSIONS.get(uid, {})
+    hist = list(reversed(HIST.get(uid, [])[-8:]))
+    msgs = list(reversed(MSGS.get(str(uid), [])[-10:]))
+    rep = REP.get(k, {})
+    return {
+        "id": uid, "name": v.get("name", ""), "display": v.get("display", ""), "icon": v.get("icon", ""),
+        "online": time.time() - SEEN.get(k, 0) < ONLINE,
+        "last_seen": SEEN.get(k, 0), "created": v.get("created", 0),
+        "last_report": rep.get("t", 0), "report_ok": bool(rep.get("ok")), "report_err": str(rep.get("err", ""))[:200],
+        "posts": len([x for x in SCRIPTS if x.get("owner") == uid]),
+        "saves": len(SAVES.get(str(uid), [])),
+        "pub": PUBBLOCK.get(uid, 0),
+        "ipban": IPBANS.get(ss.get("ip", ""), 0),
+        "ip": ss.get("ip", ""), "ua": ss.get("ua", ""),
+        "device": ss.get("device", ""), "model": ss.get("model", ""),
+        "os": ss.get("os", ""), "browser": ss.get("browser", ""), "t": ss.get("t", 0),
+        "geo": GEO_CACHE.get(ss.get("ip", ""), {}),
+        "history": [{"ip": h.get("ip", ""), "ua": h.get("ua", ""), "device": h.get("device", ""),
+                     "model": h.get("model", ""), "os": h.get("os", ""), "browser": h.get("browser", ""),
+                     "t": h.get("t", 0), "geo": GEO_CACHE.get(h.get("ip", ""), {})} for h in hist],
+        "msgs": [{"mid": m.get("mid", ""), "text": m.get("text", ""), "ts": m.get("ts", 0), "by": m.get("by", "owner")} for m in msgs]
+    }
 
 class H(BaseHTTPRequestHandler):
     server_version = ""
@@ -438,7 +469,7 @@ class H(BaseHTTPRequestHandler):
                 v = KEYS.get(k)
                 if not v: return self._j({"err": "キーが違う"}, 404)
                 on = time.time() - SEEN.get(k, 0) < ONLINE
-            self._j({"id": v["id"], "name": v["name"], "display": v["display"], "icon": v["icon"],
+            self._j({"id": v["id"], "name": v["name"], "display": v["display"], "icon": v.get("icon", ""),
                      "online": on, "owner": is_owner(v["id"]), "ownerSet": OWNER_ID is not None, "pubblocked": pubblocked(v["id"])})
         elif p == "/api/poll":
             k = q.get("key", [""])[0]
@@ -476,28 +507,24 @@ class H(BaseHTTPRequestHandler):
             if not v: return self._j({"err": "キーが違う"}, 404)
             with L: lst = SAVES.get(str(v["id"]), [])
             self._j({"saves": lst})
+        elif p == "/api/msgs":
+            k = q.get("key", [""])[0]
+            with L: v = KEYS.get(k)
+            if not v: return self._j({"err": "キーが違う"}, 404)
+            with L: msgs = MSGS.get(str(v["id"]), [])
+            self._j({"msgs": [{"mid": m.get("mid", ""), "text": m.get("text", ""), "ts": m.get("ts", 0), "by": m.get("by", "owner")} for m in reversed(msgs)]})
         elif p == "/api/admin":
             if not _admin_ok(q.get("key", [""])[0]): return self._j({"err": "オーナーのみ"}, 403)
             act = q.get("act", [""])[0]
             with L:
                 if act == "players":
-                    out = []
-                    for k, v in KEYS.items():
-                        uid = v["id"]; ss = SESSIONS.get(uid, {})
-                        out.append({"id": uid, "name": v["name"], "display": v["display"],
-                                    "online": time.time() - SEEN.get(k, 0) < ONLINE,
-                                    "pub": PUBBLOCK.get(uid, 0), "ip": ss.get("ip", ""),
-                                    "device": ss.get("device", ""), "model": ss.get("model", ""),
-                                    "os": ss.get("os", ""), "browser": ss.get("browser", ""),
-                                    "t": ss.get("t", 0), "geo": GEO_CACHE.get(ss.get("ip", ""), {}),
-                                    "posts": len([x for x in SCRIPTS if x.get("owner") == uid])})
-                    self._j({"players": out, "ipbans": IPBANS})
+                    self._j({"players": [player_row(k, v) for k, v in KEYS.items()], "ipbans": IPBANS, "owner": OWNER_ID})
                 elif act == "pubblock": self._j({"pubblock": PUBBLOCK, "owner": OWNER_ID, "ipbans": IPBANS})
                 elif act == "persist": self._j(dict(PERSIST))
                 elif act == "rejects": self._j({"rejects": REJECT_LOG[-50:]})
                 elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
                 elif act == "sync": save(); self._j({"ok": True})
-                else: self._j({"keys": len(KEYS), "posts": len(SCRIPTS), "owner": OWNER_ID})
+                else: self._j({"keys": len(KEYS), "posts": len(SCRIPTS), "msgs": sum(len(v) for v in MSGS.values()), "owner": OWNER_ID})
         else: self._j({"err": "not found"}, 404)
     def do_POST(self):
         global OWNER_ID
@@ -569,14 +596,43 @@ class H(BaseHTTPRequestHandler):
                 except (TypeError, ValueError): return self._j({"err": "id"}, 400)
                 with L:
                     k = BYID.get(uid)
-                    if k: KEYS.pop(k, None); Q.pop(k, None); SEEN.pop(k, None)
-                    BYID.pop(uid, None); save()
+                    if k: KEYS.pop(k, None); Q.pop(k, None); SEEN.pop(k, None); REP.pop(k, None)
+                    BYID.pop(uid, None); SAVES.pop(str(uid), None); MSGS.pop(str(uid), None); save()
                 return self._j({"ok": True})
             if act == "delposts":
                 try: uid = int(d.get("id"))
                 except (TypeError, ValueError): return self._j({"err": "id"}, 400)
                 with L:
                     SCRIPTS[:] = [x for x in SCRIPTS if x.get("owner") != uid]; save()
+                return self._j({"ok": True})
+            if act == "delsaves":
+                try: uid = int(d.get("id"))
+                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
+                with L: SAVES.pop(str(uid), None); save()
+                return self._j({"ok": True})
+            if act == "sendmsg":
+                try: uid = int(d.get("id"))
+                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
+                text = str(d.get("text") or "").strip()
+                if not text or len(text) > 1000: return self._j({"err": "テキスト不正（1〜1000文字）"}, 400)
+                with L:
+                    lst = MSGS.setdefault(str(uid), [])
+                    if len(lst) >= 50: lst.pop(0)
+                    mid = secrets.token_hex(4)
+                    lst.append({"mid": mid, "text": text, "ts": time.time(), "by": "owner"})
+                    save()
+                return self._j({"ok": True, "mid": mid})
+            if act == "delmsg":
+                try: uid = int(d.get("id"))
+                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
+                mid = str(d.get("mid") or "")
+                with L:
+                    lst = MSGS.get(str(uid), [])
+                    new = [m for m in lst if m.get("mid") != mid]
+                    if len(new) == len(lst): return self._j({"err": "無い"}, 404)
+                    if new: MSGS[str(uid)] = new
+                    else: MSGS.pop(str(uid), None)
+                    save()
                 return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
         if p == "/api/owner":
@@ -716,6 +772,19 @@ class H(BaseHTTPRequestHandler):
                 dq.append((now, s["code"])); Q[k] = dq; s["execs"] += 1; save()
                 on = now - SEEN.get(k, 0) < ONLINE
             self._j({"ok": True, "online": on, "t": now})
+        elif p == "/api/msgs/delete":
+            k = str(d.get("key") or ""); mid = str(d.get("mid") or "")
+            with L: v = KEYS.get(k)
+            if not v: return self._j({"err": "キーが違う"}, 404)
+            uid = str(v["id"])
+            with L:
+                lst = MSGS.get(uid, [])
+                new = [m for m in lst if m.get("mid") != mid]
+                if len(new) == len(lst): return self._j({"err": "無い"}, 404)
+                if new: MSGS[uid] = new
+                else: MSGS.pop(uid, None)
+                save()
+            self._j({"ok": True})
         elif p in ("/api/saved", "/api/saved/update", "/api/saved/delete"):
             if not rate(ip, "save", 60): return self._j({"err": "レート制限"}, 429)
             k = str(d.get("key") or "")
@@ -774,18 +843,20 @@ def watchdog():
                     g = db_load()
                     if g:
                         with L:
-                            for k, v in g.get("keys", {}).items():
+                            for k, v in (g.get("keys", {}) or {}).items():
                                 KEYS.setdefault(k, v)
                             BYID.clear(); BYID.update({v["id"]: k for k, v in KEYS.items()})
-                            for uid, lst in g.get("saves", {}).items():
+                            for uid, lst in (g.get("saves", {}) or {}).items():
                                 SAVES.setdefault(str(uid), lst)
-                            for k, v in g.get("pubblock", {}).items():
+                            for uid, lst in (g.get("msgs", {}) or {}).items():
+                                MSGS.setdefault(str(uid), lst)
+                            for k, v in (g.get("pubblock", {}) or {}).items():
                                 try: PUBBLOCK.setdefault(int(k), float(v))
                                 except Exception: pass
-                            for k, v in g.get("ipbans", {}).items():
+                            for k, v in (g.get("ipbans", {}) or {}).items():
                                 IPBANS.setdefault(str(k), float(v))
                             existing = {s.get("sid") for s in SCRIPTS}
-                            for s in g.get("scripts", []):
+                            for s in (g.get("scripts", []) or []):
                                 if s.get("sid") not in existing:
                                     SCRIPTS.append(s); existing.add(s.get("sid"))
                             if OWNER_ID is None: OWNER_ID = g.get("owner")
