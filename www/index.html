@@ -2449,18 +2449,15 @@ function getDefiniteLoggerUrls(meta){
   var c=meta.counts||{};
   var strongRecord = Number(c.post||0)>0 || Number(c.fileWrite||0)>0 || Number(c.capture||0)>0 || Number(c.input||0)>0 || Number(c.clip||0)>0;
 
-  // Webhook / Telegram API は形状時点でロガー候補が強い。
   var web=meta.webhookUrls||[];
   for(i=0;i<web.length;i++) add(web[i]);
 
   var tg=meta.telegramUrls||[];
   for(i=0;i<tg.length;i++) add(tg[i]);
 
-  // POST/PostAsync/HttpPost/request Body に渡されたURLは送信証拠。
   var post=meta.postTargets||[];
   for(i=0;i<post.length;i++) add(post[i]);
 
-  // 外部保存系URLは、送信/記録/入力取得が同時にある場合のみ確実側に上げる。
   var exfil=meta.exfilUrls||[];
   if(ev["exfil_post"] || strongRecord){
     for(i=0;i<exfil.length;i++) add(exfil[i]);
@@ -2494,22 +2491,31 @@ if(typeof renderLogger==="function"){
       var html="";
       html+='<div class="log-verdict">確実にロガーだと思うURL</div>';
       if(urls.length){
-        html+='<div class="log-reason">'+escDef(String(urls.length))+'件 / 最上部固定 / 送信・記録・Webhook証拠あり</div>';
+        html+='<div class="log-reason">'+escDef(String(urls.length))+'件 / 送信・記録・Webhook証拠あり / 招待リンク・通常URL・コメント内URL・GETのみはここに出しません</div>';
         html+='<div class="log-hosts">'+escDef(urls.slice(0,20).join("\n"))+(urls.length>20?'<br>ほか'+escDef(String(urls.length-20))+'件':'')+'</div>';
       }else{
-        html+='<div class="log-reason">なし / 招待リンク・通常URL・コメント内URL・GETのみは上位に出しません</div>';
+        html+='<div class="log-reason">なし / 招待リンク・通常URL・コメント内URL・GETのみはロガー確定URLには含めません</div>';
       }
       div.innerHTML=html;
 
-      box.insertBefore(div, box.firstChild);
+      // 上段の説明/状態の下に挿入する。
+      var firstStatus=box.querySelector(".log-status");
+      if(firstStatus && firstStatus.nextSibling){
+        box.insertBefore(div, firstStatus.nextSibling);
+      } else {
+        box.appendChild(div);
+      }
 
       var detPre=box.querySelector(".log-details pre");
       var oldFull=detPre ? detPre.textContent : "";
       var definiteText="【確実にロガーだと思うURL】\n"+(urls.length ? urls.join("\n") : "なし")+"\n\n";
+
       var copyBtn=$("loggerCopyBtn");
       if(copyBtn && typeof cp==="function"){
         copyBtn.onclick=function(){
-          cp(definiteText+oldFull, copyBtn, "レポートコピー");
+          var report=oldFull.replace("【根拠】", definiteText + "【根拠】");
+          if(report===oldFull) report=oldFull + "\n\n" + definiteText;
+          cp(report, copyBtn, "レポートコピー");
         };
       }
     }catch(e){}
