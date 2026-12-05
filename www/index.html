@@ -581,7 +581,7 @@ function analyzeLua(code){
 
   if(/luraph|lph|lura\.ph|obfuscator|protocode|virtual machine|bytecode|encrypted|decrypt|vm_|_lph|LPH_/i.test(src)){
     stats.luraph=1;
-    add("注意","Luraph/難読化署名","Luraph/LPH/VM/bytecode/decrypt等の文字列が見つかった。バージョンは断定できないが難読化系の可能性が高い。");
+    add("注意","難読化/VM署名","難読化/VM系の署名（Luraph/MoonSec/IronB/Promote等を含む可能性）が見つかった。特定のObfuscator名やバージョンは断定しない。");
   }
   if(/\b(bit32|bit|bxor|band|bor|bnot|lshift|rshift|arshift)\b/i.test(src)){
     stats.bitOps=1;
@@ -773,6 +773,21 @@ function analyzeLua(code){
     if(apis[api][0].test(src)) add(apis[api][1],apis[api][2],apis[api][3]);
   }
 
+
+  var loggerScore=0;
+  var loggerHits=[];
+  function loggerHit(x){if(loggerHits.indexOf(x)<0) loggerHits.push(x);}
+  if(/discord(?:app)?\.com\/api\/webhooks/i.test(src)){loggerScore+=30; loggerHit("Discord Webhook");}
+  if(/hooks\.slack\.com|api\.telegram\.org|telegram\.org\/bot/i.test(src)){loggerScore+=25; loggerHit("Slack/Telegram API");}
+  if(/\bHttpPost\s*\(|\bPostAsync\s*\(|\brequest\s*\(|\bhttp_request\s*\(|\bsyn\.request\s*\(|\bHttpRequest\s*\(/i.test(src)){loggerScore+=18; loggerHit("HTTP POST/request");}
+  if(/\bwritefile\b|\bappendfile\b|\bmakedir\b|\bmakefolder\b/i.test(src)){loggerScore+=15; loggerHit("ファイル書き込み");}
+  if(/\bsetclipboard\b|\bclipboard\b/i.test(src)){loggerScore+=8; loggerHit("クリップボード");}
+  if(/\bVirtualUser\b|\bUserInputService\b|\bscreenshot\b|\bcapture\b/i.test(src)){loggerScore+=8; loggerHit("入力/画面キャプチャ疑い");}
+  if(/\bgame:GetService\s*\(\s*["']HttpService["']\s*\)/i.test(src) && /\bPost/i.test(src)){loggerScore+=10; loggerHit("HttpService送信");}
+  if(loggerScore>=25){add("危険","ロガー検知: あり","外部/端末へログやデータを送る可能性がある。検知: "+(loggerHits.join(", ")||"なし"));}
+  else if(loggerScore>=10){add("注意","ロガー検知: 疑い","外部通信や記録系APIの一部が見つかった。検知: "+(loggerHits.join(", ")||"なし"));}
+  else {add("情報","ロガー検知: なし","外部へ送信するログ/Webhook/ファイル書き込み等は現時点で見つからなかった。");}
+
   var hostList=Object.keys(hosts).sort();
   var urlList=Object.keys(urls).sort();
   var bad=false;
@@ -812,14 +827,16 @@ function analyzeLua(code){
   if(stats.pcall>50) risk+=3;
   if(stats.loadstring>0) risk+=10;
 
+  if(loggerScore>=25) risk+=15;
+  else if(loggerScore>=10) risk+=5;
   var luraphLikely=Boolean(stats.luraph || stats.bitOps || stats.vmIndex>80 || stats.entropy>4.25 || stats.numArray>20 || stats.base64>10 || stats.hex>10);
   findings.unshift({
     level:risk>=45?"危険":risk>=25?"注意":"情報",
     title:"総合判定",
-    detail:"危険度 "+risk+" / Luraph/VM手がかり "+(luraphLikely?"あり":"なし")+" / 外部ホスト "+hostList.length+"件 / URL "+urlList.length+"件 / string.char "+stats.stringChar+"回 / Base64 "+stats.base64+"箇所 / 16進 "+stats.hex+"箇所 / 数値配列 "+stats.numArray+"箇所 / エントロピー "+stats.entropy.toFixed(2)
+    detail:"危険度 "+risk+" / 難読化/VM手がかり "+(luraphLikely?"あり":"なし")+" / 外部ホスト "+hostList.length+"件 / URL "+urlList.length+"件 / string.char "+stats.stringChar+"回 / Base64 "+stats.base64+"箇所 / 16進 "+stats.hex+"箇所 / 数値配列 "+stats.numArray+"箇所 / エントロピー "+stats.entropy.toFixed(2)
   });
 
-  return {findings:findings,meta:{hosts:hostList,urls:urlList,truncated:truncated,risk:risk,stats:stats,luraphLikely:luraphLikely}};
+  return {findings:findings,meta:{hosts:hostList,urls:urlList,truncated:truncated,risk:risk,stats:stats,luraphLikely:luraphLikely,obfLikely:luraphLikely,loggerScore:loggerScore,loggerHits:loggerHits}};
 }
 
 function renderLogger(){
@@ -890,9 +907,15 @@ function renderLogger(){
     else if(obf>=45) obfLabel="高";
     else if(obf>=20) obfLabel="中";
 
+    var loggerScore=meta.loggerScore||0;
+    var loggerHits=meta.loggerHits||[];
+    var loggerLabel="なし";
+    if(loggerScore>=25) loggerLabel="あり";
+    else if(loggerScore>=10) loggerLabel="疑い";
     var reasons=[];
     if(danger.length) reasons.push(danger[0].title);
     if(badHost) reasons.push("怪しい外部ホスト");
+    if(loggerLabel!=="なし") reasons.push("ロガー"+loggerLabel);
     if(hosts.length) reasons.push("外部ホスト "+hosts.length+"件");
     if(urls.length) reasons.push("URL "+urls.length+"件");
     if(obf>=45) reasons.push("難読化 "+obfLabel);
@@ -909,7 +932,9 @@ function renderLogger(){
     if(/\bsetclipboard\b|\bclipboard\b/.test(low)) badges.push(["クリップボード","warn"]);
     if(/\bnamecall\b|\bfireclickdetector\b|\bfireremoteevent\b/.test(low)) badges.push(["内部通信","warn"]);
     if(/\bqueue_on_teleport\b/.test(low)) badges.push(["テレポ再実行","warn"]);
-    if(meta.luraphLikely) badges.push(["Luraph/VM疑い","warn"]);
+    if(meta.obfLikely||meta.luraphLikely) badges.push(["難読化疑い","warn"]);
+    if(loggerLabel==="あり") badges.push(["ロガーあり","red"]);
+    else if(loggerLabel==="疑い") badges.push(["ロガー疑い","warn"]);
 
     var top=[];
     for(i=0;i<danger.length && top.length<5;i++) top.push(danger[i]);
@@ -924,6 +949,7 @@ function renderLogger(){
     html+='<div class="log-grid">';
     html+='<div class="log-card"><div class="log-k">危険度</div><div class="log-v">'+String(risk)+'</div></div>';
     html+='<div class="log-card"><div class="log-k">難読化</div><div class="log-v">'+esc(obfLabel)+'</div><div class="log-sub2">'+String(obf)+'/100</div></div>';
+    html+='<div class="log-card"><div class="log-k">ロガー</div><div class="log-v">'+esc(loggerLabel)+'</div><div class="log-sub2">'+String(loggerScore)+'/100</div></div>';
     html+='<div class="log-card"><div class="log-k">外部ホスト</div><div class="log-v">'+String(hosts.length)+'</div></div>';
     html+='<div class="log-card"><div class="log-k">URL</div><div class="log-v">'+String(urls.length)+'</div></div>';
     html+='<div class="log-card"><div class="log-k">危険項目</div><div class="log-v">'+String(danger.length)+'</div></div>';
