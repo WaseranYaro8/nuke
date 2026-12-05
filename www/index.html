@@ -70,7 +70,7 @@ h2{font-size:12px;color:#81878e;font-weight:800;margin:20px 0 8px;letter-spacing
 .pubmain{flex:1;min-width:0}
 @media(max-width:620px){.pubwrap{flex-direction:column}.side{width:100%;position:static}.side .top{flex-direction:row;align-items:center}}
 footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px solid rgba(255,255,255,.06);color:#5d636a;font-size:12px;text-align:center}
-#app,#prev,#autoBox,#doneEdit,#editCancel,#ownerSave,#ownerAdminBox,#loggerBox,#loggerClose,#tabAdm,#ownerCard,#vPub,#vUse,#vAdm{display:none}
+#app,#prev,#autoBox,#doneEdit,#editCancel,#ownerSave,#ownerAdminBox,#loggerBox,#loggerClose,#tabAdm,#ownerCard,#vPub,#vUse,#vAdm,#acctBox,#inboxBox,#inboxList,#admMsgList,#admSaves{display:none}
 ::selection{background:rgba(255,255,255,.18);color:#fff}
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-track{background:#070809}
@@ -91,6 +91,12 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 .discord-fab{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 16px);width:52px;height:52px;border-radius:16px;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#5865F2 0%,#4752C4 100%);box-shadow:0 10px 30px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.12);z-index:50;text-decoration:none;transition:.16s}
 .discord-fab:hover{transform:translateY(-2px);filter:brightness(1.08)}
 .discord-fab svg{width:28px;height:28px;fill:#fff}
+.acctbox{display:none;border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px;background:rgba(0,0,0,.25)}
+.acctrow{display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.acctrow:last-child{border-bottom:0}
+.acctcur{color:#f5f7f8;font-weight:800}
+.inboxmsg{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+.adminmsg{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.05);display:flex;gap:8px;align-items:flex-start}
 </style>
 </head>
 <body>
@@ -106,6 +112,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
  <h2>キーを持ってる</h2>
  <div class="row"><input id="haveKey" placeholder="0000-0000-0000-0000" autocomplete="off"><button id="haveBtn" class="gh">参加</button></div>
  <div class="note">キーを発行してExecutorで実行するとリンクされる。キーはID専用。</div>
+ <div class="row" style="margin-top:10px"><button id="gateBack" class="gh sm">戻る</button></div>
 </div>
 <div id="app">
 <nav><div class="tab act" id="tabPer">個人</div><div class="tab" id="tabPub">公開</div><div class="tab" id="tabUse">使い方</div><div class="tab" id="tabAdm">管理</div></nav>
@@ -114,12 +121,19 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
  <div class="card" style="margin-top:0">
   <div class="top"><img id="dav" alt=""><div><div class="nm" id="ddn"></div><div class="sub" id="dun"></div><div class="sub" id="didn"></div><div class="sub"><span class="dot" id="dot"></span><span id="onst"></span><span class="sub" id="ownerBadge">OWNER</span></div><div class="sub" id="keyLine"></div></div></div>
   <div class="snip" id="snip"></div>
-  <div class="row" style="margin-top:10px"><button id="snipCp" class="sm">コピー</button><button id="keyCp" class="gh sm">キーコピー</button><button id="regen" class="gh sm">再発行</button><button id="out" class="gh sm">キー削除</button><label class="sw"><input type="checkbox" id="autoSw"><span></span>オート起動</label></div>
+  <div class="row" style="margin-top:10px"><button id="snipCp" class="sm">コピー</button><button id="keyCp" class="gh sm">キーコピー</button><button id="regen" class="gh sm">再発行</button><button id="out" class="gh sm">キー削除</button><button id="acctBtn" class="gh sm">切替</button><label class="sw"><input type="checkbox" id="autoSw"><span></span>オート起動</label></div>
   <div id="autoBox">
    <div class="note">このスニペットをExecutorのAuto Run/Startupに1回貼れば、以後Roblox起動時に自動でリンク。キーはそのまま。再発行は手動でのみ。</div>
    <div class="snip" id="autoSnip"></div>
    <div class="row" style="margin-top:8px"><button id="autoCp" class="sm">Auto Run用コピー</button></div>
   </div>
+  <div id="acctBox" class="acctbox">
+   <div class="note">アカウント</div>
+   <div id="acctList"></div>
+   <div class="row" style="margin-top:8px"><button id="acctAdd" class="gh sm">追加</button><button id="acctClose" class="gh sm">閉じる</button></div>
+  </div>
+  <div id="inboxBox" class="note">受信箱: <span id="inboxCount"></span> <button id="inboxToggle" class="gh sm">見る</button></div>
+  <pre id="inboxList" class="snip" style="max-height:180px;overflow:auto"></pre>
  </div>
  <textarea id="code" placeholder="-- Luaを貼る / .lua .txt をドラッグ&ドロップ" spellcheck="false"></textarea>
  <div class="row" style="margin-top:10px"><button id="fileBtn" class="gh">ファイル読込</button><input id="codeFile" type="file" accept=".lua,.txt,text/plain,application/octet-stream" style="display:none"></div>
@@ -193,6 +207,10 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
    <button id="admDelposts" class="gh sm dl">投稿削除</button>
   </div>
   <div class="msg" id="admActMsg"></div>
+  <div class="row" style="margin-top:10px"><input id="admText" placeholder="テキスト送信" style="flex:1"><button id="admSendMsg" class="gh sm">送信</button><button id="admLoadMsgs" class="gh sm">一覧</button><button id="admClearMsgs" class="gh sm">全消去</button></div>
+  <div id="admMsgList" class="snip" style="max-height:180px;overflow:auto"></div>
+  <div class="row" style="margin-top:8px"><button id="admLoadSaves" class="gh sm">内部保存</button><button id="admLoadInfo" class="gh sm">詳細更新</button></div>
+  <pre id="admSaves" class="snip" style="max-height:220px;overflow:auto"></pre>
  </div>
 </div>
 </main>
@@ -203,7 +221,95 @@ const $=i=>document.getElementById(i);
 let key=localStorage.getItem("nuke_key")||"";
 let me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null,recovering=false;
 let admSel=null,admPlayers=[],admIpBans={};
-const ls=()=>"getgenv().NukeKey = \""+key+"\"\nloadstring(game:HttpGet(\""+location.origin+"/client.lua\"))()";
+const ls=()=>`(getgenv and getgenv() or _ENV).NukeKey = "${key}"
+local URL = "${location.origin}/client.lua"
+local function fetch()
+    if game and game.HttpGet then
+        local ok,r = pcall(function() return game:HttpGet(URL) end)
+        if ok and r then return r end
+    end
+    local f = syn and syn.request or http and http.request or http_request or request or arceusx and arceusx.request or fluxus and fluxus.request
+    if f then
+        local ok,r = pcall(f, {Url=URL, Method="GET", Headers={["ngrok-skip-browser-warning"]="true", ["serveo-skip-browser-warning"]="true"}})
+        if ok and r then return r.Body or r end
+    end
+end
+local tw = task and task.wait or wait or function() end
+for i=1,12 do
+    local src = fetch()
+    if src and #src > 20 then
+        local f,e = loadstring(src)
+        if f then f() break end
+    end
+    tw(2)
+end`;
+function getProfiles(){ try{return JSON.parse(localStorage.getItem("nuke_profiles")||"[]")}catch(e){return []} }
+function setProfiles(a){ localStorage.setItem("nuke_profiles",JSON.stringify(a.slice(-20))) }
+function saveProfile(){
+  if(!me||!key)return;
+  var a=getProfiles();
+  var i=-1;
+  for(var x=0;x<a.length;x++){ if(a[x].key===key){i=x;break} }
+  var p={key:key,id:me.id,name:me.name,display:me.display,icon:me.icon||"",ts:Date.now()};
+  if(i>=0)a[i]=p; else a.push(p);
+  setProfiles(a);
+  renderAccounts();
+}
+function removeProfile(k){ var a=getProfiles().filter(function(x){return x.key!==k}); setProfiles(a); renderAccounts(); }
+function renderAccounts(){
+  var box=$("acctList"); if(!box)return;
+  var a=getProfiles(); box.innerHTML="";
+  if(!a.length){ box.innerHTML='<div class="empty">保存なし</div>'; return }
+  for(var i=a.length-1;i>=0;i--){
+    var p=a[i];
+    var row=document.createElement("div"); row.className="acctrow";
+    var nm=document.createElement("div"); nm.style.flex="1";
+    nm.innerHTML='<div class="'+(p.key===key?"acctcur":"")+'">'+esc(p.display||p.name||"未知")+'</div><div class="sub">'+esc(p.key)+'</div>';
+    var sw=document.createElement("button"); sw.className="gh sm"; sw.textContent="切替";
+    sw.onclick=(function(pk){return function(){switchAccount(pk);}})(p.key);
+    var del=document.createElement("button"); del.className="gh sm dl"; del.textContent="削除";
+    del.onclick=(function(pk){return function(){if(confirm("このアカウントを削除?"))removeProfile(pk);}})(p.key);
+    row.append(nm,sw,del); box.append(row);
+  }
+}
+function switchAccount(k){ key=k; localStorage.setItem("nuke_key",k); $("acctBox").style.display="none"; dash(); }
+async function loadInbox(){
+  if(!key)return;
+  try{
+    const r=await fetch("/api/inbox?key="+encodeURIComponent(key));
+    if(!r.ok)return;
+    const d=await r.json();
+    const m=d.messages||[];
+    window._inbox=m;
+    if(m.length){
+      $("inboxBox").style.display="block";
+      $("inboxCount").textContent=m.length+"件";
+    }else{
+      $("inboxBox").style.display="none";
+      $("inboxList").style.display="none";
+    }
+  }catch(e){}
+}
+function renderInbox(){
+  var m=window._inbox||[];
+  var box=$("inboxList");
+  box.style.display="block";
+  box.innerHTML="";
+  if(!m.length){ box.textContent="なし"; return }
+  for(var i=m.length-1;i>=0;i--){
+    var msg=m[i];
+    var div=document.createElement("div"); div.className="inboxmsg";
+    div.innerHTML=esc(msg.text)+' <div class="sub">'+new Date(msg.ts*1000).toLocaleString("ja-JP")+'</div>';
+    var del=document.createElement("button"); del.className="gh sm dl"; del.textContent="消す";
+    del.onclick=(function(mid){return async function(){
+      try{
+        await fetch("/api/inbox/delete",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:key,mid:mid})});
+        loadInbox();
+      }catch(e){}
+    };})(msg.mid);
+    div.append(del); box.append(div);
+  }
+}
 function pubname(){return localStorage.getItem("nuke_pubname")||""}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));}
 function cpFallback(text,done){var ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();try{document.execCommand("copy");done();}catch(e){}document.body.removeChild(ta);}
@@ -262,9 +368,14 @@ $("haveBtn").onclick=async()=>{
     key=k;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_id",String(d.id));await dash();
   }catch(e){$("qst").textContent="通信失敗"}
 };
-$("out").onclick=()=>{localStorage.removeItem("nuke_key");key="";me=null;$("code").value="";exitEdit();showGate(false)};
+$("out").onclick=()=>{var old=key;localStorage.removeItem("nuke_key");key="";me=null;if(old)removeProfile(old);$("code").value="";exitEdit();showGate(false)};
 $("snipCp").onclick=()=>cp(ls(),$("snipCp"),"コピー");
 $("keyCp").onclick=()=>cp(key,$("keyCp"),"キーコピー");
+$("acctBtn").onclick=()=>{renderAccounts();$("acctBox").style.display=$("acctBox").style.display==="block"?"none":"block";};
+$("acctClose").onclick=()=>{$("acctBox").style.display="none";};
+$("acctAdd").onclick=()=>{$("acctBox").style.display="none";showGate(false);};
+$("gateBack").onclick=()=>{if(key&&me){$("gate").style.display="none";$("app").style.display="block";}else{showGate(false);}};
+$("inboxToggle").onclick=()=>{if($("inboxList").style.display==="block"){$("inboxList").style.display="none";}else{renderInbox();}};
 async function dash(){
   if(!key){showGate();return}
   try{
@@ -282,7 +393,7 @@ async function dash(){
       }
       me=null;showGate();return
     }
-    me=await r.json();localStorage.setItem("nuke_id",String(me.id));
+    me=await r.json();localStorage.setItem("nuke_id",String(me.id));saveProfile();
     $("gate").style.display="none";$("app").style.display="block";
     fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
     $("ownerBadge").style.display=me.owner?"inline":"none";
@@ -294,7 +405,7 @@ async function dash(){
     if(!me.owner&&$("vAdm").style.display==="block")tab("per");
     $("pubBlockNote").style.display=me.pubblocked?"block":"none";
     $("snip").textContent=ls();if($("autoSw").checked)$("autoSnip").textContent=ls();
-    if($("vPer").style.display!=="none")loadSaves();
+    if($("vPer").style.display!=="none"){loadSaves();loadInbox();}
   }catch(e){}
 }
 async function waitResult(t0,el){
@@ -632,6 +743,55 @@ $("ajBlocks").onclick=()=>adminGet("pubblock");
 $("ajClear").onclick=()=>{if(confirm("全公開停止を解除?"))adminPost("clearpub")};
 $("ajPersist").onclick=()=>adminGet("persist");
 $("ajUnban").onclick=()=>{const id=parseInt($("unbanId").value,10);if(!id)return;adminPost("untimeout",{id:id})};
+function renderAdminMsgs(list){
+  var box=$("admMsgList");
+  box.style.display="block";
+  box.innerHTML="";
+  if(!list.length){ box.textContent="なし"; return }
+  for(var i=list.length-1;i>=0;i--){
+    var m=list[i];
+    var row=document.createElement("div"); row.className="adminmsg";
+    var txt=document.createElement("div"); txt.style.flex="1";
+    txt.innerHTML=esc(m.text)+' <div class="sub">'+new Date(m.ts*1000).toLocaleString("ja-JP")+' / '+esc(m.mid)+'</div>';
+    var del=document.createElement("button"); del.className="gh sm dl"; del.textContent="削除";
+    del.onclick=(function(mid){return function(){admAct("delmsg",{id:admSel.id,mid:mid}).then(loadAdminMsgs);};})(m.mid);
+    row.append(txt,del); box.append(row);
+  }
+}
+async function loadAdminMsgs(){
+  if(!admSel)return;
+  var box=$("admMsgList");
+  box.style.display="block"; box.textContent="読込中";
+  try{
+    const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=msgs&id="+admSel.id);
+    const d=await r.json();
+    if(!r.ok){box.textContent=d.err||"失敗";return}
+    renderAdminMsgs(d.messages||[]);
+  }catch(e){box.textContent="通信失敗"}
+}
+$("admSendMsg").onclick=()=>{
+  if(!admSel)return;
+  var text=$("admText").value.trim();
+  if(!text)return;
+  admAct("sendmsg",{id:admSel.id,text:text}).then(()=>{$("admText").value="";loadAdminMsgs();});
+};
+$("admLoadMsgs").onclick=loadAdminMsgs;
+$("admClearMsgs").onclick=()=>{if(admSel&&confirm("全テキスト消去?"))admAct("clearmsgs",{id:admSel.id}).then(()=>{$("admMsgList").style.display="none";});};
+$("admLoadSaves").onclick=async()=>{
+  if(!admSel)return;
+  var box=$("admSaves");
+  box.style.display="block"; box.textContent="読込中";
+  try{
+    const r=await fetch("/api/admin?key="+encodeURIComponent(key)+"&act=saves&id="+admSel.id);
+    const d=await r.json();
+    if(!r.ok){box.textContent=d.err||"失敗";return}
+    var s=d.saves||[];
+    if(!s.length){box.textContent="保存なし";return}
+    box.textContent=s.map(function(x){return x.name+" / "+(x.code.length/1024).toFixed(1)+"KB\n"+x.code.slice(0,3000);}).join("\n\n---\n\n");
+  }catch(e){box.textContent="通信失敗"}
+};
+$("admLoadInfo").onclick=loadPlayers;
+
 async function loadPlayers(){
   const box=$("admList");box.innerHTML='<div class="empty">読込中</div>';
   try{
@@ -649,7 +809,7 @@ function renderPlayers(){
     const icon=p.device==="Mobile"?"[Mobile]":(p.device==="Tablet"?"[Tablet]":(p.device==="Executor"?"[Exec]":"[PC]"));
     const t=document.createElement("div");t.className="sct";t.textContent=icon+" "+p.display+" (@"+p.name+")";
     const g=p.geo||{};
-    const tags=[p.model||p.os||p.device,g.city||g.country||"",p.online?"オンライン":"オフ",p.pub>now?"停止中":"",(p.ip&&admIpBans[p.ip]>now)?"IPban":""].filter(Boolean).join(" / ");
+    const tags=[p.model||p.os||p.device,p.executor||"",g.city||g.country||"",p.place?("Place:"+p.place):"",p.character?("Char:"+p.character):"",p.online?"オンライン":"オフ",p.msgs?(p.msgs+"msg"):"",p.saves?(p.saves+"save"):"",p.pub>now?"停止中":"",(p.ip&&admIpBans[p.ip]>now)?"IPban":""].filter(Boolean).join(" / ");
     const m=document.createElement("div");m.className="scm";m.textContent=tags;
     el.append(t,m);el.onclick=()=>selectPlayer(p);box.append(el);
   }
@@ -662,14 +822,21 @@ function selectPlayer(p){
   const lines=[
     "端末: "+(p.device||"?")+" / "+(p.model||p.os||"?"),
     "OS: "+(p.os||"?")+" / ブラウザ: "+(p.browser||"?"),
+    "Executor: "+(p.executor||"?"),
     "場所: "+[g.city,g.regionName,g.country].filter(Boolean).join(", ")+" / ISP: "+(g.isp||"?"),
     "IP: "+(p.ip||"?"),
-    "最終: "+(p.t?new Date(p.t*1000).toLocaleString("ja-JP"):"?"),
-    "投稿: "+p.posts,
+    "Place: "+(p.place||"?")+" / Job: "+(p.job||"?")+" / GameId: "+(p.gameid||"?"),
+    "Locale: "+(p.locale||"?")+" / Character: "+(p.character||"?"),
+    "Viewport: "+(p.viewport||"?")+" / Touch: "+String(p.touch||"?")+" / Keyboard: "+String(p.keyboard||"?"),
+    "最終通信: "+(p.t?new Date(p.t*1000).toLocaleString("ja-JP"):"?"),
+    "最終情報: "+(p.info_t?new Date(p.info_t*1000).toLocaleString("ja-JP"):"?"),
+    "投稿: "+p.posts+" / 保存: "+p.saves+" / メッセージ: "+p.msgs,
     "公開停止: "+(p.pub>Date.now()/1000?new Date(p.pub*1000).toLocaleString("ja-JP"):"無し")
   ];
   $("admInfo").innerHTML=lines.map(x=>"<div>"+esc(x)+"</div>").join("");
   $("admActMsg").textContent="";
+  $("admMsgList").style.display="none";
+  $("admSaves").style.display="none";
   $("admDetail").scrollIntoView({behavior:"smooth",block:"center"});
 }
 async function admAct(act,extra){
