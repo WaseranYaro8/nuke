@@ -290,6 +290,7 @@ def load():
     PUBBLOCK = {int(k): float(v) for k, v in (d.get("pubblock", {}) or {}).items() if str(k).isdigit()}
     IPBANS = {str(k): float(v) for k, v in (d.get("ipbans", {}) or {}).items()}
     OWNER_ID = int(OWNER_ENV) if OWNER_ENV.strip().isdigit() else d.get("owner")
+    IPBANS = {}
     BYID = {v["id"]: k for k, v in KEYS.items()}
     now = time.time()
     Q = {k: [(t, c) for t, c in v if now - t < TTL] for k, v in (d.get("queue", {}) or {}).items() if k in KEYS}
@@ -475,9 +476,9 @@ def ip_blocked(ip, uid, route=""):
     else:
         until = float(e or 0); target = 0
     if until <= time.time(): return False
-    if target and uid is not None and target != uid: return False
-    if target and uid is None: return False
-    return True
+    if not target: return False
+    if uid is None: return False
+    return target == uid
 
 def _old_ip_blocked(ip, uid):
     if uid is not None and is_owner(uid): return False
@@ -928,8 +929,10 @@ class H(BaseHTTPRequestHandler):
             with L: oldk = BYID.get(uid)
             provided = str(d.get("key") or "")
             regen = bool(d.get("regen"))
-            if OWNER_ID is not None and uid == OWNER_ID and oldk and provided != oldk:
-                return self._j({"err": "オーナーは現在のキーが必要"}, 403)
+            admin_ok = bool(ADMIN_KEY) and str(d.get("admin") or "") == ADMIN_KEY
+            if OWNER_ID is not None and uid == OWNER_ID and oldk and provided != oldk and not admin_ok:
+                return self._j({"err": "オーナーは現在のキーか管理コードが必要"}, 403)
+            if admin_ok: regen = True
             if oldk and provided != oldk:
                 if not rate("uid:%d" % uid, "rotate", 3):
                     return self._j({"err": "再発行が多すぎ。1時間後に試して"}, 429)
@@ -1149,8 +1152,9 @@ def watchdog():
                 with L:
                     for k in list(IPBANS.keys()):
                         e = IPBANS[k]
-                        u = float(e.get("until") or 0) if isinstance(e, dict) else float(e or 0)
-                        if u <= now: IPBANS.pop(k, None)
+                        if not isinstance(e, dict) or not int(e.get("uid") or 0):
+                            IPBANS.pop(k, None); continue
+                        if float(e.get("until") or 0) <= now: IPBANS.pop(k, None)
                 if NEED_RESTORE[0]:
                     NEED_RESTORE[0] = False
                     g = db_load()

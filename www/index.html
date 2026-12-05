@@ -154,7 +154,8 @@ footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
  </div>
  <h2>キーを持ってる</h2>
  <div class="row"><input id="haveKey" placeholder="0000-0000-0000-0000" autocomplete="off"><button id="haveBtn" class="gh">参加</button></div>
- <div class="note">キーを発行してExecutorで実行するとリンクされる。ID / ユーザー名 / @ユーザー名で検索できる。</div>
+ <div class="row" id="recoverRow" style="display:none;margin-top:8px"><input id="recoverCode" type="password" placeholder="管理コードで復旧"><button id="recoverBtn" class="gh sm">復旧</button></div>
+<div class="note">キーを発行してExecutorで実行するとリンクされる。ID / ユーザー名 / @ユーザー名で検索できる。</div>
  <div class="row" id="gateBackRow" style="margin-top:10px"><button id="gateBack" class="gh sm">戻る</button></div>
 </div>
 <div id="app">
@@ -332,6 +333,19 @@ $("haveBtn").onclick=async function(){
  finally{b.disabled=false;}
 };
 $("haveKey").onkeydown=function(e){if(e.key==="Enter")$("haveBtn").click();};
+$("recoverBtn").onclick=async function(){
+ var code=$("recoverCode").value.trim(), sid=localStorage.getItem("nuke_id");
+ if(!code||!sid){setMsg($("qst"),"管理コードとIDが必要","err");return;}
+ var b=$("recoverBtn");b.disabled=true;setMsg($("qst"),"復旧中…");
+ try{
+  var r=await jfetch("/api/key",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:+sid,admin:code,regen:true})},20000);
+  var d=await r.json();
+  if(!r.ok){setMsg($("qst"),d.err||"失敗","err");return;}
+  key=d.key;localStorage.setItem("nuke_key",key);localStorage.setItem("nuke_admin",code);
+  $("recoverRow").style.display="none";$("recoverCode").value="";await dash();
+ }catch(e){setMsg($("qst"),"通信失敗","err");}
+ finally{b.disabled=false;}
+};
 $("gateBack").onclick=function(){if(key&&me){$("gate").style.display="none";$("app").style.display="block";}};
 $("out").onclick=function(){var old=key;localStorage.removeItem("nuke_key");key="";me=null;if(old)removeProfile(old);$("code").value="";exitEdit();showGate(false);};
 $("snipCp").onclick=function(){cp(ls(),$("snipCp"),"コピー");};
