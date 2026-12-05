@@ -79,12 +79,12 @@ task.spawn(function()
 end)
 """
 
-def _ghreq(method, url, payload=None):
+def _ghreq(method, url, payload=None, timeout=15, accept="application/vnd.github+json"):
     data = json.dumps(payload).encode() if payload is not None else None
     r = urllib.request.Request(url, data=data, method=method,
         headers={"User-Agent": "Mozilla/5.0", "Authorization": "token " + GIST_TOKEN,
-                 "Content-Type": "application/json", "Accept": "application/vnd.github+json"})
-    with urllib.request.urlopen(r, timeout=20) as x:
+                 "Content-Type": "application/json", "Accept": accept})
+    with urllib.request.urlopen(r, timeout=timeout) as x:
         return json.loads(x.read().decode())
 
 def _ghrepo():
@@ -104,10 +104,79 @@ def _ghrepo():
             return None
     return GH_OWNER
 
+GH_BRANCH = None
+
+def _gh_branch(own):
+    global GH_BRANCH
+    if GH_BRANCH: return GH_BRANCH
+    try:
+        GH_BRANCH = _ghreq("GET", "https://api.github.com/repos/%s/%s" % (own, GH_REPO)).get("default_branch") or "main"
+    except Exception:
+        GH_BRANCH = "main"
+    return GH_BRANCH
+
+def _gh_commit_sha(own, branch):
+    ref = _ghreq("GET", "https://api.github.com/repos/%s/%s/git/ref/heads/%s" % (own, GH_REPO, branch))
+    return ref["object"]["sha"]
+
+def _gh_tree_sha(own, commit_sha):
+    c = _ghreq("GET", "https://api.github.com/repos/%s/%s/git/commits/%s" % (own, GH_REPO, commit_sha))
+    return c["tree"]["sha"]
+
+def _gh_db_blob_sha(own, branch):
+    commit = _gh_commit_sha(own, branch)
+    tree = _gh_tree_sha(own, commit)
+    t = _ghreq("GET", "https://api.github.com/repos/%s/%s/git/trees/%s?recursive=1" % (own, GH_REPO, tree))
+    for e in t.get("tree", []):
+        if e.get("path") == "db.json":
+            return e.get("sha")
+    return None
+
+def _gh_raw_blob(own, sha):
+    url = "https://api.github.com/repos/%s/%s/git/blobs/%s" % (own, GH_REPO, sha)
+    r = urllib.request.Request(url, headers={
+        "User-Agent": "Mozilla/5.0",
+        "Authorization": "token " + GIST_TOKEN,
+        "Accept": "application/vnd.github.raw+json"
+    })
+    with urllib.request.urlopen(r, timeout=30) as x:
+        return x.read().decode()
+
+def _gh_git_save(data):
+    own = _ghrepo()
+    if not own: return False
+    branch = _gh_branch(own)
+    payload = json.dumps(data)
+    for _ in range(2):
+        try:
+            commit = _gh_commit_sha(own, branch)
+            tree = _gh_tree_sha(own, commit)
+            blob = _ghreq("POST", "https://api.github.com/repos/%s/%s/git/blobs" % (own, GH_REPO),
+                          {"content": base64.b64encode(payload.encode()).decode(), "encoding": "base64"}, timeout=30)["sha"]
+            new_tree = _ghreq("POST", "https://api.github.com/repos/%s/%s/git/trees" % (own, GH_REPO),
+                              {"base_tree": tree, "tree": [{"path": "db.json", "mode": "100644", "type": "blob", "sha": blob}]}, timeout=30)["sha"]
+            new_commit = _ghreq("POST", "https://api.github.com/repos/%s/%s/git/commits" % (own, GH_REPO),
+                                {"message": "nuke db", "tree": new_tree, "parents": [commit]}, timeout=30)["sha"]
+            _ghreq("PATCH", "https://api.github.com/repos/%s/%s/git/refs/heads/%s" % (own, GH_REPO, branch),
+                   {"sha": new_commit}, timeout=30)
+            return True
+        except Exception:
+            time.sleep(1)
+    return False
+
 def db_load():
     global GH_SHA
     own = _ghrepo()
     if not own: return None
+    branch = _gh_branch(own)
+    try:
+        sha = _gh_db_blob_sha(own, branch)
+        if sha:
+            txt = _gh_raw_blob(own, sha)
+            if txt:
+                return json.loads(txt)
+    except Exception:
+        pass
     try:
         f = _ghreq("GET", "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO))
         GH_SHA = f.get("sha")
@@ -118,21 +187,28 @@ def db_load():
 def db_save(data):
     global GH_SHA
     own = _ghrepo()
-    if not own: return
+    payload = json.dumps(data)
+    if own and len(payload) >= 900000:
+        if _gh_git_save(data):
+            return
+    if not own:
+        return
     url = "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO)
-    body = {"message": "nuke db", "content": base64.b64encode(json.dumps(data).encode()).decode()}
+    body = {"message": "nuke db", "content": base64.b64encode(payload.encode()).decode()}
     if GH_SHA: body["sha"] = GH_SHA
     try:
-        r = _ghreq("PUT", url, body)
+        r = _ghreq("PUT", url, body, timeout=30)
         GH_SHA = r["content"]["sha"]
     except Exception:
         try:
-            f = _ghreq("GET", url)
+            f = _ghreq("GET", url, timeout=20)
             body["sha"] = f.get("sha")
-            r = _ghreq("PUT", url, body)
+            r = _ghreq("PUT", url, body, timeout=30)
             GH_SHA = r["content"]["sha"]
         except Exception:
             GH_SHA = None
+            if len(payload) >= 900000:
+                _gh_git_save(data)
 
 def snapshot():
     return {"keys": KEYS, "scripts": SCRIPTS, "saves": SAVES, "pubblock": PUBBLOCK,
@@ -468,9 +544,16 @@ class H(BaseHTTPRequestHandler):
             with L:
                 v = KEYS.get(k)
                 if not v: return self._j({"err": "キーが違う"}, 404)
-                on = time.time() - SEEN.get(k, 0) < ONLINE
-            self._j({"id": v["id"], "name": v["name"], "display": v["display"], "icon": v.get("icon", ""),
-                     "online": on, "owner": is_owner(v["id"]), "ownerSet": OWNER_ID is not None, "linked": bool(v.get("linked")), "pubblocked": pubblocked(v["id"])})
+                now = time.time()
+                resp = {
+                    "id": v["id"], "name": v["name"], "display": v["display"], "icon": v["icon"],
+                    "online": now - SEEN.get(k, 0) < ONLINE,
+                    "owner": is_owner(v["id"]),
+                    "ownerSet": OWNER_ID is not None,
+                    "linked": bool(v.get("linked")),
+                    "pubblocked": pubblocked(v["id"])
+                }
+            self._j(resp)
         elif p == "/api/poll":
             k = q.get("key", [""])[0]
             try: uid = int(q.get("id", ["0"])[0])
@@ -658,13 +741,18 @@ class H(BaseHTTPRequestHandler):
                     else: MSGS.pop(str(uid), None)
                     save()
                 return self._j({"ok": True})
+            if act == "clearmsgs":
+                try: uid = int(d.get("id"))
+                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
+                with L:
+                    MSGS.pop(uid, None); save()
+                return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
         if p == "/api/owner":
             if not rate(ip, "owner", 10): return self._j({"err": "レート制限"}, 429)
             if OWNER_ID is not None: return self._j({"err": "オーナー設定済み（変更不可）"}, 403)
             if not ADMIN_KEY: return self._j({"err": "管理コード未設定"}, 403)
             if str(d.get("admin") or "") != ADMIN_KEY: return self._j({"err": "管理コードが違う"}, 403)
-            # 初回宣言成功後、ADMIN_KEYをメモリから消す（2度と使わせない）
             with L: v = KEYS.get(str(d.get("key") or ""))
             if not v: return self._j({"err": "キーが違う"}, 404)
             with L: OWNER_ID = v["id"]; save()
@@ -709,6 +797,7 @@ class H(BaseHTTPRequestHandler):
                     if val is not None:
                         ss[f] = str(val)[:160]
                 ss["info_t"] = now
+                save()
             self._j({"ok": True})
         elif p == "/api/inbox/delete":
             k = str(d.get("key") or ""); mid = str(d.get("mid") or "")

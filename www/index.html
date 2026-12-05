@@ -466,6 +466,7 @@ window.addEventListener("drop",e=>e.preventDefault());
 ["dragenter","dragover"].forEach(ev=>$("code").addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();$("code").classList.add("editing");}));
 ["dragleave","drop"].forEach(ev=>$("code").addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();$("code").classList.remove("editing");}));
 $("code").addEventListener("drop",e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)readFile(f,$("code"),$("st"));});
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"})[c];});}
 function analyzeLua(code){
   var raw=String(code||"");
   var MAX=3000000;
@@ -567,8 +568,8 @@ function analyzeLua(code){
 
   var lines=scan.split("\n");
   stats.lines=lines.length;
-  for(var li=0;li<lines.length;li++){
-    if(lines[li].length>stats.maxLine) stats.maxLine=lines[li].length;
+  for(var li0=0;li0<lines.length;li0++){
+    if(lines[li0].length>stats.maxLine) stats.maxLine=lines[li0].length;
   }
   var pr=0;
   for(var pi=0;pi<scan.length;pi++){
@@ -588,7 +589,7 @@ function analyzeLua(code){
   }
   stats.vmIndex=(scan.match(/\[[0-9]+\]/g)||[]).length;
   if(stats.vmIndex>80){
-    add("注意","VM的テーブルアクセス","数値インデックス "[数字]" が "+stats.vmIndex+" 箇所。仮想機械/定数テーブルの可能性。");
+    add("注意","VM的テーブルアクセス","数値インデックス [数字] が "+stats.vmIndex+" 箇所。仮想機械/定数テーブルの可能性。");
   }
   stats.oneLetter=(scan.match(/\blocal\s+[A-Za-z]\s*=/g)||[]).length;
   if(stats.oneLetter>50){
@@ -667,7 +668,7 @@ function analyzeLua(code){
     }
   }
   if(stats.numArray>10){
-    add("注意","数値テーブル多数"," comma区切りの数値配列が "+stats.numArray+" 箇所。暗号化定数テーブル/VM opcodeの可能性。");
+    add("注意","数値テーブル多数","comma区切りの数値配列が "+stats.numArray+" 箇所。暗号化定数テーブル/VM opcodeの可能性。");
   }
 
   var strArrRe=/(?:"(?:\\.|[^"\\])*"\s*,\s*){10,}/g;
@@ -1022,7 +1023,19 @@ function renderLogger(){
     }
   }
 }
+
+function cleanupDupIds(){
+  var ids=["loggerBtn","loggerClose","loggerBox"];
+  for(var i=0;i<ids.length;i++){
+    var els=document.querySelectorAll('[id="'+ids[i]+'"]');
+    for(var j=1;j<els.length;j++){
+      if(els[j] && els[j].parentNode) els[j].parentNode.removeChild(els[j]);
+    }
+  }
+}
+
 function ensureLoggerUI(){
+  cleanupDupIds();
   var send=$("send");
   var box=$("loggerBox");
   if(box && box.tagName && box.tagName.toLowerCase()==="pre"){
@@ -1030,6 +1043,9 @@ function ensureLoggerUI(){
     nb.id="loggerBox";
     nb.className="snip";
     nb.style.display="none";
+    nb.style.minHeight="180px";
+    nb.style.maxHeight="420px";
+    nb.style.overflow="auto";
     if(box.parentNode) box.parentNode.replaceChild(nb,box);
     box=nb;
   }
@@ -1038,8 +1054,13 @@ function ensureLoggerUI(){
     box.id="loggerBox";
     box.className="snip";
     box.style.display="none";
+    box.style.minHeight="180px";
+    box.style.maxHeight="420px";
+    box.style.overflow="auto";
     if(send && send.parentNode && send.parentNode.parentNode){
       send.parentNode.parentNode.insertBefore(box,send.parentNode.nextSibling);
+    } else if(document.body){
+      document.body.appendChild(box);
     }
   }
   var btn=$("loggerBtn");
@@ -1066,7 +1087,9 @@ function ensureLoggerUI(){
     close.style.display="none";
   };
 }
+
 ensureLoggerUI();
+
 
 
 async function claimOwner(){
@@ -1115,7 +1138,7 @@ function renderAdminMsgs(list){
     var txt=document.createElement("div"); txt.style.flex="1";
     txt.innerHTML=esc(m.text)+' <div class="sub">'+new Date(m.ts*1000).toLocaleString("ja-JP")+' / '+esc(m.mid)+'</div>';
     var del=document.createElement("button"); del.className="gh sm dl"; del.textContent="削除";
-    del.onclick=(function(mid){return function(){admAct("delmsg",{id:admSel.id,mid:mid}).then(loadAdminMsgs);};})(m.mid);
+    del.onclick=(function(mid){var pid=admSel?admSel.id:0;return function(){admAct("delmsg",{id:pid,mid:mid}).then(loadAdminMsgs);};})(m.mid);
     row.append(txt,del); box.append(row);
   }
 }
@@ -1201,13 +1224,16 @@ function selectPlayer(p){
   $("admDetail").scrollIntoView({behavior:"smooth",block:"center"});
 }
 async function admAct(act,extra){
-  const msg=$("admActMsg");msg.className="msg";msg.textContent="実行中";
+  var msg=$("admActMsg");
+  if(msg){msg.className="msg";msg.textContent="実行中";}
   try{
-    const r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))});
-    const d=await r.json();
-    if(!r.ok){msg.className="msg err";msg.textContent=d.err||"失敗";return}
-    msg.className="msg ok";msg.textContent="完了";loadPlayers();
-  }catch(e){msg.className="msg err";msg.textContent="通信失敗"}
+    var r=await fetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign({key:key,act:act},extra||{}))});
+    var d=await r.json();
+    if(!r.ok){if(msg){msg.className="msg err";msg.textContent=d.err||"失敗";}return false;}
+    if(msg){msg.className="msg ok";msg.textContent="完了";}
+    if(typeof loadPlayers==="function") loadPlayers();
+    return true;
+  }catch(e){if(msg){msg.className="msg err";msg.textContent="通信失敗";}return false;}
 }
 $("admRefresh").onclick=loadPlayers;
 $("admIpban").onclick=()=>{const ip=$("admIp").value.trim()||(admSel&&admSel.ip)||"";if(ip)admAct("ipban",{ip:ip,hours:+$("admHours").value})};
