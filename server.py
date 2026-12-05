@@ -38,39 +38,102 @@ LUA = r"""
 local BASE = "__BASE__"
 local key = (getgenv and getgenv().NukeKey) or NukeKey
 if type(key) ~= "string" or key == "" then return end
+
 local Players = game:GetService("Players")
 local Http = game:GetService("HttpService")
 local lp = Players.LocalPlayer
-local req = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
-if not req then return end
+local uid = lp.UserId or 0
+
+local req = (syn and syn.request)
+    or (http and http.request)
+    or http_request
+    or request
+    or (fluxus and fluxus.request)
+    or (arceusx and arceusx.request)
+
 local function get(p)
-    local ok, r = pcall(req, {Url = BASE .. p, Method = "GET", Headers = {["ngrok-skip-browser-warning"] = "true", ["serveo-skip-browser-warning"] = "true"}})
-    if not ok or not r then return end
-    local sc = r.StatusCode or r.status_code
-    if sc == 403 or sc == 404 then return {bad = true} end
-    if sc == 200 then
-        local ok2, d = pcall(Http.JSONDecode, Http, r.Body)
-        if ok2 then return d end
+    local url = BASE .. p
+
+    if req then
+        local ok, r = pcall(req, {
+            Url = url,
+            Method = "GET",
+            Headers = {
+                ["ngrok-skip-browser-warning"] = "true",
+                ["serveo-skip-browser-warning"] = "true"
+            }
+        })
+        if ok and r then
+            local sc = r.StatusCode or r.status_code
+            if sc == 403 or sc == 404 then
+                return {bad = true}
+            end
+            if sc == 200 then
+                local ok2, d = pcall(Http.JSONDecode, Http, r.Body)
+                if ok2 then
+                    return d
+                end
+            end
+        end
+    end
+
+    local ok, body = pcall(game.HttpGet, game, url)
+    if ok and type(body) == "string" then
+        local ok2, d = pcall(Http.JSONDecode, Http, body)
+        if ok2 then
+            return d
+        end
     end
 end
+
 local function post(p, t)
-    pcall(req, {Url = BASE .. p, Method = "POST", Headers = {["Content-Type"] = "application/json", ["ngrok-skip-browser-warning"] = "true", ["serveo-skip-browser-warning"] = "true"}, Body = Http:JSONEncode(t)})
+    local url = BASE .. p
+    local body = Http:JSONEncode(t)
+
+    if req then
+        pcall(req, {
+            Url = url,
+            Method = "POST",
+            Headers = {
+                ["Content-Type"] = "application/json",
+                ["ngrok-skip-browser-warning"] = "true",
+                ["serveo-skip-browser-warning"] = "true"
+            },
+            Body = body
+        })
+    else
+        pcall(function()
+            Http:PostAsync(url, body, Enum.HttpContentType.ApplicationJson)
+        end)
+    end
 end
+
 local qot = queue_on_teleport or (syn and syn.queue_on_teleport)
 if qot then
-    pcall(qot, ('getgenv().NukeKey = "%s" loadstring(game:HttpGet("%s/client.lua"))()'):format(key, BASE))
+    pcall(qot, ('(getgenv and getgenv() or _ENV).NukeKey = "%s" loadstring(game:HttpGet("%s/client.lua"))()'):format(key, BASE))
 end
+
 task.spawn(function()
     while true do
-        local d = get("/api/poll?key=" .. Http:UrlEncode(key) .. "&id=" .. lp.UserId)
-        if d and d.bad then return end
+        local d = get("/api/poll?key=" .. Http:UrlEncode(key) .. "&id=" .. uid)
+        if d and d.bad then
+            return
+        end
         if d and type(d.codes) == "table" then
             for _, code in ipairs(d.codes) do
                 task.spawn(function()
                     local f, cerr = loadstring(code)
                     local ok, rerr
-                    if f then ok, rerr = pcall(f) else ok = false end
-                    post("/api/report", {key = key, ok = ok, err = ok and "" or tostring(rerr or cerr or "")})
+                    if f then
+                        ok, rerr = pcall(f)
+                    else
+                        ok = false
+                    end
+                    post("/api/report", {
+                        key = key,
+                        ok = ok,
+                        err = ok and "" or tostring(rerr or cerr or "")
+                    })
                 end)
             end
         end
@@ -409,28 +472,123 @@ def pub_block(uid, reason):
         PUBBLOCK[uid] = time.time() + (7 if prev > time.time() else 1) * 86400
         save()
 
-def jreq(url, payload=None):
+def _req_json(url, payload=None, timeout=15):
     data = json.dumps(payload).encode() if payload is not None else None
-    r = urllib.request.Request(url, data=data, headers={"User-Agent": "Mozilla/5.0", "Content-Type": "application/json"})
-    with urllib.request.urlopen(r, timeout=10) as x:
-        return json.loads(x.read().decode())
+    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
+    if payload is not None:
+        headers["Content-Type"] = "application/json"
+    last = None
+    for attempt in range(3):
+        try:
+            r = urllib.request.Request(url, data=data, headers=headers)
+            with urllib.request.urlopen(r, timeout=timeout) as x:
+                return json.loads(x.read().decode())
+        except Exception as e:
+            last = e
+            time.sleep(0.4 * (attempt + 1))
+    raise last
+
+def jreq(url, payload=None):
+    return _req_json(url, payload)
+
+NAME_CACHE = {}
+FAIL_CACHE = {}
+
+def _lookup_uid(q):
+    lk = q.lower()
+    nc = NAME_CACHE.get(lk)
+    if nc and time.time() - nc["t"] < 3600:
+        return nc["id"]
+    fc = FAIL_CACHE.get(lk)
+    if fc and time.time() - fc < 300:
+        return None
+
+    uid = None
+
+    # 1. 正式ユーザー名検索
+    try:
+        d = _req_json("https://users.roblox.com/v1/usernames/users", {"usernames": [q], "excludeBannedUsers": False})
+        arr = d.get("data") or []
+        if arr:
+            uid = int(arr[0].get("id"))
+    except Exception:
+        pass
+
+    # 2. 旧APIフォールバック
+    if uid is None:
+        try:
+            d = _req_json("https://api.roblox.com/users/get-by-username?username=" + urllib.parse.quote(q))
+            if d.get("Id"):
+                uid = int(d["Id"])
+        except Exception:
+            pass
+
+    # 3. 表示名/検索フォールバック（使える環境なら通る）
+    if uid is None:
+        try:
+            d = _req_json("https://users.roblox.com/v1/users/search?keyword=" + urllib.parse.quote(q) + "&limit=10")
+            arr = d.get("data") or []
+            chosen = None
+            for u in arr:
+                un = str(u.get("userName") or u.get("name") or "").lower()
+                dn = str(u.get("displayName") or u.get("display") or "").lower()
+                if un == lk or dn == lk:
+                    chosen = u
+                    break
+            if not chosen and arr:
+                chosen = arr[0]
+            if chosen:
+                uid = int(chosen.get("id") or chosen.get("userId") or 0) or None
+        except Exception:
+            pass
+
+    if uid is None:
+        FAIL_CACHE[lk] = time.time()
+        return None
+
+    NAME_CACHE[lk] = {"id": uid, "t": time.time()}
+    return uid
 
 def resolve(q):
-    q = q.strip()
-    if re.fullmatch(r"\d{1,12}", q): uid = int(q)
+    q = str(q or "").strip()
+    if not q:
+        return None
+    if q.startswith("@"):
+        q = q[1:].strip()
+    if not q:
+        return None
+
+    if re.fullmatch(r"\d{1,12}", q):
+        uid = int(q)
     else:
-        d = jreq("https://users.roblox.com/v1/usernames/users", {"usernames": [q], "excludeBannedUsers": False})
-        if not d.get("data"): return None
-        uid = d["data"][0]["id"]
+        uid = _lookup_uid(q)
+
+    if not uid:
+        return None
+
     c = UC.get(uid)
-    if c and time.time() - c["t"] < 600: return c
-    u = jreq("https://users.roblox.com/v1/users/%d" % uid)
+    if c and time.time() - c["t"] < 3600:
+        return c
+
+    try:
+        u = _req_json("https://users.roblox.com/v1/users/%d" % uid)
+    except Exception:
+        return None
+
     icon = ""
     try:
-        t = jreq("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=420x420&format=Png&isCircular=false" % uid)
-        icon = t["data"][0].get("imageUrl") or ""
-    except Exception: pass
-    info = {"id": uid, "name": u["name"], "display": u.get("displayName") or u["name"], "icon": icon, "t": time.time()}
+        t = _req_json("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=420x420&format=Png&isCircular=false" % uid)
+        icon = (t.get("data") or [{}])[0].get("imageUrl") or ""
+    except Exception:
+        pass
+
+    info = {
+        "id": uid,
+        "name": u.get("name") or u.get("userName") or str(uid),
+        "display": u.get("displayName") or u.get("name") or str(uid),
+        "icon": icon,
+        "t": time.time()
+    }
     UC[uid] = info
     return info
 
@@ -562,7 +720,7 @@ class H(BaseHTTPRequestHandler):
             with L:
                 v = KEYS.get(k)
                 if not v: return self._j({"bad": True})
-                if v["id"] != uid: return self._j({"bad": True})
+                # ID mismatch tolerated: key is the credential.
                 SEEN[k] = now
                 linked = bool(v.get("linked"))
                 items = Q.get(k, [])
@@ -669,7 +827,7 @@ class H(BaseHTTPRequestHandler):
             if uid0 is not None: touch(uid0, ip, ua)
             if ip_blocked(ip, uid0): return self._j({"err": "IP停止中"}, 403)
         if p == "/api/admin":
-            if not rate(ip, "admin", 30): return self._j({"err": "レート制限"}, 429)
+            if not rate(ip, "admin", 120): return self._j({"err": "レート制限"}, 429)
             if not _admin_ok(str(d.get("key") or "")): return self._j({"err": "オーナーのみ"}, 403)
             act = str(d.get("act") or "")
             if act in ("unbanpub", "untimeout"):
@@ -749,7 +907,7 @@ class H(BaseHTTPRequestHandler):
                 return self._j({"ok": True})
             return self._j({"err": "act"}, 400)
         if p == "/api/owner":
-            if not rate(ip, "owner", 10): return self._j({"err": "レート制限"}, 429)
+            if not rate(ip, "owner", 30): return self._j({"err": "レート制限"}, 429)
             if OWNER_ID is not None: return self._j({"err": "オーナー設定済み（変更不可）"}, 403)
             if not ADMIN_KEY: return self._j({"err": "管理コード未設定"}, 403)
             if str(d.get("admin") or "") != ADMIN_KEY: return self._j({"err": "管理コードが違う"}, 403)
@@ -760,7 +918,7 @@ class H(BaseHTTPRequestHandler):
             os.environ.pop("ADMIN_KEY", None)
             return self._j({"ok": True, "owner": OWNER_ID})
         if p == "/api/key":
-            if not rate(ip, "key", 20): return self._j({"err": "レート制限"}, 429)
+            if not rate(ip, "key", 120): return self._j({"err": "レート制限"}, 429)
             try: uid = int(d.get("id"))
             except (TypeError, ValueError): return self._j({"err": "id不正"}, 400)
             if not 0 < uid < 10**12: return self._j({"err": "id不正"}, 400)
@@ -786,7 +944,7 @@ class H(BaseHTTPRequestHandler):
             if not v: return self._j({"err": "キーが違う"}, 404)
             try: uid = int(d.get("id") or 0)
             except (TypeError, ValueError): uid = 0
-            if uid and uid != v["id"]: return self._j({"err": "IDが違う"}, 403)
+            # ID mismatch tolerated: key is the credential.
             now = time.time()
             with L:
                 SEEN[k] = now
@@ -811,7 +969,7 @@ class H(BaseHTTPRequestHandler):
                 save()
             self._j({"ok": True})
         elif p == "/api/send":
-            if not rate(ip, "send", 30): return self._j({"err": "レート制限"}, 429)
+            if not rate(ip, "send", 120): return self._j({"err": "レート制限"}, 429)
             k = str(d.get("key") or ""); code = d.get("code") or ""
             with L: v = KEYS.get(k)
             if not v: return self._j({"err": "キーが違う"}, 404)
@@ -833,7 +991,7 @@ class H(BaseHTTPRequestHandler):
                 REP[k] = {"t": time.time(), "ok": bool(d.get("ok")), "err": str(d.get("err") or "")[:300]}
             self._j({"ok": True})
         elif p == "/api/scripts":
-            if not rate(ip, "post", 6): return self._j({"err": "レート制限"}, 429)
+            if not rate(ip, "post", 30): return self._j({"err": "レート制限"}, 429)
             k = str(d.get("key") or "")
             with L: v = KEYS.get(k)
             if not v: return self._j({"err": "先にリンクしろ"}, 401)
@@ -870,7 +1028,7 @@ class H(BaseHTTPRequestHandler):
                 del SCRIPTS[:-MAXSCRIPTS]; save()
             self._j({"ok": True, "sid": sid})
         elif p == "/api/delete":
-            if not rate(ip, "delete", 30): return self._j({"err": "レート制限"}, 429)
+            if not rate(ip, "delete", 120): return self._j({"err": "レート制限"}, 429)
             sid = str(d.get("sid") or ""); k = str(d.get("key") or "")
             with L:
                 v = KEYS.get(k)
@@ -900,7 +1058,7 @@ class H(BaseHTTPRequestHandler):
             with L: save()
             self._j({"ok": True})
         elif p == "/api/exec":
-            if not rate(ip, "send", 30): return self._j({"err": "レート制限"}, 429)
+            if not rate(ip, "send", 120): return self._j({"err": "レート制限"}, 429)
             sid = str(d.get("sid") or ""); k = str(d.get("key") or "")
             now = time.time()
             with L:
@@ -928,7 +1086,7 @@ class H(BaseHTTPRequestHandler):
                 save()
             self._j({"ok": True})
         elif p in ("/api/saved", "/api/saved/update", "/api/saved/delete"):
-            if not rate(ip, "save", 60): return self._j({"err": "レート制限"}, 429)
+            if not rate(ip, "save", 180): return self._j({"err": "レート制限"}, 429)
             k = str(d.get("key") or "")
             with L: v = KEYS.get(k)
             if not v: return self._j({"err": "キーが違う"}, 404)

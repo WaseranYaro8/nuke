@@ -152,7 +152,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 <header><b><img src="/icon-192.png" alt="">NUKE</b><span>ワセ / ヌケ</span></header>
 <div id="gate">
  <h2 style="margin-top:0">自分のRoblox IDを入れる</h2>
- <div class="row"><input id="q" placeholder="Roblox ID / ユーザー名" autocomplete="off"><button id="qBtn">開く</button></div>
+ <div class="row"><input id="q" placeholder="Roblox ID / ユーザー名 / @ユーザー名" autocomplete="off"><button id="qBtn">開く</button></div>
  <div class="msg err" id="qst"></div>
  <div class="card" id="prev">
   <div class="top"><img id="pav" alt=""><div><div class="nm" id="pdn"></div><div class="sub" id="pun"></div><div class="sub" id="pidn"></div></div></div>
@@ -160,7 +160,7 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
  </div>
  <h2>キーを持ってる</h2>
  <div class="row"><input id="haveKey" placeholder="0000-0000-0000-0000" autocomplete="off"><button id="haveBtn" class="gh">参加</button></div>
- <div class="note">キーを発行してExecutorで実行するとリンクされる。キーはID専用。</div>
+ <div class="note">キーを発行してExecutorで実行するとリンクされる。ID / ユーザー名 / @ユーザー名 / 表示名（可能な場合）で検索できる。</div>
  <div class="row" style="margin-top:10px"><button id="gateBack" class="gh sm">戻る</button></div>
 </div>
 <div id="app">
@@ -270,8 +270,7 @@ const $=i=>document.getElementById(i);
 let key=localStorage.getItem("nuke_key")||"";
 let me=null,prev=null,busy=false,editingId=null,saves=[],ownerEditSid=null,recovering=false;
 let admSel=null,admPlayers=[],admIpBans={};
-const ls=()=>`getgenv().NukeKey="${key}"
-loadstring(game:HttpGet("${location.origin}/client.lua"))()`;
+const ls=()=>`(getgenv and getgenv() or _ENV).NukeKey="${key}"\nloadstring(game:HttpGet("${location.origin}/client.lua"))()`;
 function getProfiles(){ try{return JSON.parse(localStorage.getItem("nuke_profiles")||"[]")}catch(e){return []} }
 function setProfiles(a){ localStorage.setItem("nuke_profiles",JSON.stringify(a.slice(-20))) }
 function saveProfile(){
