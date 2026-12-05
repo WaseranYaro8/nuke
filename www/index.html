@@ -123,6 +123,17 @@ footer{padding:14px 18px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 .log-details{display:none;margin-top:10px}
 @media(max-width:520px){.log-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
+
+.log-status{border-radius:12px;padding:12px;margin-bottom:10px;border:1px solid var(--line2)}
+.log-status.log-ok{background:rgba(150,220,170,.08);border-color:rgba(150,220,170,.20)}
+.log-status.log-warn{background:rgba(230,200,120,.10);border-color:rgba(230,200,120,.24)}
+.log-status.log-error{background:rgba(226,155,155,.12);border-color:rgba(226,155,155,.28)}
+.log-status.log-neutral{background:rgba(255,255,255,.04);border-color:var(--line)}
+.log-cats{display:grid;gap:8px}
+.log-cat{border:1px solid var(--line);border-radius:12px;padding:10px;background:rgba(0,0,0,.22)}
+.log-cat-head{display:flex;justify-content:space-between;gap:8px;color:#eef1f4;font-weight:800}
+.log-cat-sample{font-size:12px;color:#9aa0a7;margin-top:4px;word-break:break-word}
+
 </style>
 </head>
 <body>
@@ -840,213 +851,375 @@ function analyzeLua(code){
 }
 
 function renderLogger(){
-  try{
-    ensureLoggerUI();
-    var box=$("loggerBox");
-    if(!box) return;
-    box.style.display="block";
-    var close=$("loggerClose");
-    if(close) close.style.display="inline-block";
+  var t0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  try { ensureLoggerUI(); } catch(e) {}
+  var box = $("loggerBox");
+  if (!box) return;
+  box.style.display = "block";
+  var close = $("loggerClose");
+  if (close) close.style.display = "inline-block";
 
-    var code=$("code").value||"";
-    var res=analyzeLua(code);
-    var all=res.findings||[];
-    var meta=res.meta||{};
-    var st=meta.stats||{};
-    var hosts=meta.hosts||[];
-    var urls=meta.urls||[];
+  var codeEl = $("code");
+  var code = codeEl ? String(codeEl.value || "") : "";
+  var MAX_SCAN = 3000000;
+  var scanCode = code.length > MAX_SCAN ? code.slice(0, MAX_SCAN) : code;
 
-    var findings=[];
-    for(var i=0;i<all.length;i++){
-      if(all[i].title!=="総合判定") findings.push(all[i]);
+  var health = {
+    status: "OK",
+    error: "",
+    bytes: code.length,
+    scanned: scanCode.length,
+    parseMs: 0,
+    truncated: code.length > MAX_SCAN,
+    findings: 0,
+    categories: 0,
+    analyze: typeof analyzeLua
+  };
+
+  var res = {
+    findings: [],
+    meta: {
+      hosts: [],
+      urls: [],
+      stats: {},
+      risk: 0,
+      loggerScore: 0,
+      loggerHits: [],
+      luraphLikely: false,
+      obfLikely: false,
+      truncated: health.truncated
     }
+  };
 
-    var danger=[], warn=[], info=[];
-    for(i=0;i<findings.length;i++){
-      if(findings[i].level==="危険") danger.push(findings[i]);
-      else if(findings[i].level==="注意") warn.push(findings[i]);
-      else info.push(findings[i]);
-    }
-
-    var badHost=false;
-    for(i=0;i<hosts.length;i++){
-      if(/discord|telegram|slack|pastebin|hastebin|rentry|ghostbin|dpaste|ctl|gg|xyz|top|tk|ml|ga|cf|lura\.ph/i.test(hosts[i])){
-        badHost=true;
-        break;
-      }
-    }
-
-    var risk=meta.risk||0;
-    var level="低";
-    var levelClass="low";
-    if(risk>=45||danger.length>0||badHost){
-      level="危険";
-      levelClass="danger";
-    } else if(risk>=20||warn.length>2){
-      level="要注意";
-      levelClass="warn";
-    }
-
-    var obf=0;
-    if(meta.luraphLikely) obf+=25;
-    if((st.entropy||0)>4.3) obf+=20;
-    else if((st.entropy||0)>4.1) obf+=10;
-    if((st.stringChar||0)>20) obf+=15;
-    else if((st.stringChar||0)>3) obf+=8;
-    if((st.base64||0)>10) obf+=10;
-    if((st.hex||0)>10) obf+=10;
-    if((st.numArray||0)>20) obf+=10;
-    if(st.bitOps) obf+=5;
-    if((st.vmIndex||0)>80) obf+=10;
-    if((st.escape||0)>20) obf+=5;
-    if((st.oneLetter||0)>80) obf+=5;
-    if(obf>100) obf=100;
-
-    var obfLabel="低";
-    if(obf>=70) obfLabel="非常に高";
-    else if(obf>=45) obfLabel="高";
-    else if(obf>=20) obfLabel="中";
-
-    var loggerScore=meta.loggerScore||0;
-    var loggerHits=meta.loggerHits||[];
-    var loggerLabel="なし";
-    if(loggerScore>=25) loggerLabel="あり";
-    else if(loggerScore>=10) loggerLabel="疑い";
-    var reasons=[];
-    if(danger.length) reasons.push(danger[0].title);
-    if(badHost) reasons.push("怪しい外部ホスト");
-    if(loggerLabel!=="なし") reasons.push("ロガー"+loggerLabel);
-    if(hosts.length) reasons.push("外部ホスト "+hosts.length+"件");
-    if(urls.length) reasons.push("URL "+urls.length+"件");
-    if(obf>=45) reasons.push("難読化 "+obfLabel);
-    if((st.loadstring||0)>0) reasons.push("動的実行あり");
-    if(!reasons.length) reasons.push("目立つ危険は見つからなかった");
-
-    var badges=[];
-    var low=String(code).toLowerCase();
-    if(/discord(?:app)?\.com\/api\/webhooks/.test(low)) badges.push(["Discord Webhook","red"]);
-    if(/hooks\.slack\.com|api\.telegram\.org/.test(low)) badges.push(["外部API","red"]);
-    if(/https?:\/\/|wss?:\/\//.test(low)) badges.push(["外部通信","warn"]);
-    if(/\bloadstring\b|\bload\s*\(/.test(low)) badges.push(["コード実行","red"]);
-    if(/\bwritefile\b|\breadfile\b/.test(low)) badges.push(["ファイル操作","red"]);
-    if(/\bsetclipboard\b|\bclipboard\b/.test(low)) badges.push(["クリップボード","warn"]);
-    if(/\bnamecall\b|\bfireclickdetector\b|\bfireremoteevent\b/.test(low)) badges.push(["内部通信","warn"]);
-    if(/\bqueue_on_teleport\b/.test(low)) badges.push(["テレポ再実行","warn"]);
-    if(meta.obfLikely||meta.luraphLikely) badges.push(["難読化疑い","warn"]);
-    if(loggerLabel==="あり") badges.push(["ロガーあり","red"]);
-    else if(loggerLabel==="疑い") badges.push(["ロガー疑い","warn"]);
-
-    var top=[];
-    for(i=0;i<danger.length && top.length<5;i++) top.push(danger[i]);
-    for(i=0;i<warn.length && top.length<5;i++) top.push(warn[i]);
-
-    var html="";
-    html+='<div class="log-head '+levelClass+'">';
-    html+='<div class="log-verdict">結論: '+esc(level)+'</div>';
-    html+='<div class="log-reason">'+esc(reasons.slice(0,3).join(" / "))+'</div>';
-    html+='</div>';
-
-    html+='<div class="log-grid">';
-    html+='<div class="log-card"><div class="log-k">危険度</div><div class="log-v">'+String(risk)+'</div></div>';
-    html+='<div class="log-card"><div class="log-k">難読化</div><div class="log-v">'+esc(obfLabel)+'</div><div class="log-sub2">'+String(obf)+'/100</div></div>';
-    html+='<div class="log-card"><div class="log-k">ロガー</div><div class="log-v">'+esc(loggerLabel)+'</div><div class="log-sub2">'+String(loggerScore)+'/100</div></div>';
-    html+='<div class="log-card"><div class="log-k">外部ホスト</div><div class="log-v">'+String(hosts.length)+'</div></div>';
-    html+='<div class="log-card"><div class="log-k">URL</div><div class="log-v">'+String(urls.length)+'</div></div>';
-    html+='<div class="log-card"><div class="log-k">危険項目</div><div class="log-v">'+String(danger.length)+'</div></div>';
-    html+='<div class="log-card"><div class="log-k">注意項目</div><div class="log-v">'+String(warn.length)+'</div></div>';
-    html+='</div>';
-
-    if(badges.length){
-      html+='<div class="log-tags">';
-      for(i=0;i<badges.length;i++){
-        html+='<span class="log-tag '+badges[i][1]+'">'+esc(badges[i][0])+'</span>';
-      }
-      html+='</div>';
-    }
-
-    html+='<div class="log-section-title">まず見るもの</div>';
-    if(top.length){
-      html+='<ul class="log-list">';
-      for(i=0;i<top.length;i++){
-        var d=top[i].detail||"";
-        if(d.length>180) d=d.slice(0,180)+"...";
-        html+='<li><b>'+esc(top[i].title)+'</b><br><span class="log-li-detail">'+esc(d)+'</span></li>';
-      }
-      html+='</ul>';
+  try {
+    if (typeof analyzeLua !== "function") throw new Error("analyzeLua未定義");
+    if (!code.trim()) {
+      health.status = "入力待ち";
     } else {
-      html+='<div class="log-more">大きな危険や注意は見つからなかった。ただし難読化が強いと完全判定はできない。</div>';
+      res = analyzeLua(code) || res;
+      health.status = "OK";
+    }
+  } catch(e) {
+    health.status = "エラー";
+    health.error = String(e && e.message || e);
+  }
+
+  var t1 = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+  health.parseMs = Math.round((t1 - t0) * 10) / 10;
+
+  var findings = [];
+  var all = res.findings || [];
+  for (var i = 0; i < all.length; i++) {
+    if (all[i] && all[i].title !== "総合判定") findings.push(all[i]);
+  }
+  health.findings = findings.length;
+
+  var meta = res.meta || {};
+  var st = meta.stats || {};
+  var hosts = meta.hosts || [];
+  var urls = meta.urls || [];
+  health.truncated = Boolean(meta.truncated || health.truncated);
+  health.scanned = Number(st.len || health.scanned || 0);
+
+  var loggerScore = Number(meta.loggerScore || 0);
+  var loggerHits = meta.loggerHits || [];
+  var loggerLabel = "該当なし";
+  if (loggerScore >= 25) loggerLabel = "該当あり";
+  else if (loggerScore >= 10) loggerLabel = "一部該当";
+
+  var obf = 0;
+  if (meta.obfLikely || meta.luraphLikely) obf += 25;
+  if ((st.entropy || 0) > 4.3) obf += 20; else if ((st.entropy || 0) > 4.1) obf += 10;
+  if ((st.stringChar || 0) > 20) obf += 15; else if ((st.stringChar || 0) > 3) obf += 8;
+  if ((st.base64 || 0) > 10) obf += 10;
+  if ((st.hex || 0) > 10) obf += 10;
+  if ((st.numArray || 0) > 20) obf += 10;
+  if (st.bitOps) obf += 5;
+  if ((st.vmIndex || 0) > 80) obf += 10;
+  if ((st.escape || 0) > 20) obf += 5;
+  if ((st.oneLetter || 0) > 80) obf += 5;
+  if (obf > 100) obf = 100;
+
+  var cats = [
+    {name:"Webhook/通知", weight:95, tests:[
+      /discord(?:app)?\.com\/api\/webhooks/i,
+      /hooks\.slack\.com/i,
+      /api\.telegram\.org/i,
+      /telegram\.org\/bot/i
+    ]},
+    {name:"動的実行", weight:92, tests:[
+      /\bloadstring\b/i,
+      /\bload\s*\(/i
+    ]},
+    {name:"外部通信", weight:90, tests:[
+      /https?:\/\//i,
+      /wss?:\/\//i,
+      /\bHttpGet\b/i,
+      /\bHttpPost\b/i,
+      /\bPostAsync\b/i,
+      /\brequest\s*\(/i,
+      /\bsyn\.request\b/i,
+      /\bhttp_request\b/i,
+      /HttpService/i
+    ]},
+    {name:"端末/ファイル", weight:88, tests:[
+      /\bwritefile\b/i,
+      /\breadfile\b/i,
+      /\bappendfile\b/i,
+      /\bmakedir\b/i,
+      /\bmakefolder\b/i,
+      /\blistfiles\b/i
+    ]},
+    {name:"クリップボード", weight:70, tests:[
+      /\bsetclipboard\b/i,
+      /\bclipboard\b/i
+    ]},
+    {name:"入力/画面", weight:65, tests:[
+      /\bVirtualUser\b/i,
+      /\bUserInputService\b/i,
+      /\bscreenshot\b/i,
+      /\bcapture\b/i
+    ]},
+    {name:"Roblox内部API", weight:60, tests:[
+      /\bgetrawmetatable\b/i,
+      /\bsetreadonly\b/i,
+      /\bhookfunction\b/i,
+      /\bhookmetamethod\b/i,
+      /\bnamecall\b/i,
+      /\bfireclickdetector\b/i,
+      /\bfiretouchinterest\b/i,
+      /\bfireremoteevent\b/i,
+      /\bfireremote\b/i,
+      /\bdecompile\b/i,
+      /\bgetscripts\b/i,
+      /\bgetcallingscript\b/i,
+      /\bcheckcaller\b/i
+    ]},
+    {name:"Executor環境", weight:58, tests:[
+      /\bgetgenv\b/i,
+      /\bsetgenv\b/i,
+      /\bgetrenv\b/i,
+      /\bsetrenv\b/i,
+      /\bgetfenv\b/i,
+      /\bsetfenv\b/i,
+      /\bqueue_on_teleport\b/i,
+      /\bIdentifyExecutor\b/i,
+      /\bisexecutorcallable\b/i,
+      /\bclonefunction\b/i,
+      /\brestorefunction\b/i
+    ]},
+    {name:"難読化/VM", weight:55, tests:[
+      /luraph|lph|lura\.ph|obfuscator|protocode|virtual machine|bytecode|encrypted|decrypt|vm_|_lph|LPH_/i,
+      /\b(bit32|bit|bxor|band|bor|bnot|lshift|rshift|arshift)\b/i
+    ]},
+    {name:"URL/ホスト", weight:50, tests:[]}
+  ];
+
+  function tc(re) {
+    try { return re.test(scanCode); } catch(e) { return false; }
+  }
+
+  function fm(f, name) {
+    var s = String((f && f.title || "") + " " + (f && f.detail || "")).toLowerCase();
+    if (name === "Webhook/通知") return /webhook|discord|slack|telegram/.test(s);
+    if (name === "動的実行") return /loadstring|動的コード実行|load/.test(s);
+    if (name === "外部通信") return /http|request|websocket|外部通信|url|ホスト|https/.test(s);
+    if (name === "端末/ファイル") return /ファイル|writefile|readfile|端末/.test(s);
+    if (name === "クリップボード") return /クリップボード|clipboard/.test(s);
+    if (name === "入力/画面") return /入力|画面|screenshot|capture|userinputservice|virtualuser/.test(s);
+    if (name === "Roblox内部API") return /roblox内部|namecall|remoteevent|clickdetector|decompile|getscripts|metatable|hook/.test(s);
+    if (name === "Executor環境") return /executor|getgenv|setgenv|renv|fenv|teleport再実行|queue_on_teleport/.test(s);
+    if (name === "難読化/VM") return /難読化|vm|luraph|lph|base64|hex|string\.char|エントロピー|エスケープ|連結|数値配列/.test(s);
+    if (name === "URL/ホスト") return /外部ホスト|url|ホスト/.test(s);
+    return false;
+  }
+
+  var rows = [];
+  for (var ci = 0; ci < cats.length; ci++) {
+    var c = cats[ci];
+    var codeHits = 0;
+    for (var ti = 0; ti < c.tests.length; ti++) {
+      if (tc(c.tests[ti])) codeHits++;
     }
 
-    if(hosts.length){
-      html+='<div class="log-section-title">外部ホスト</div>';
-      html+='<div class="log-hosts">'+esc(hosts.slice(0,12).join(", "))+(hosts.length>12?' ほか'+String(hosts.length-12)+'件':'')+'</div>';
-    }
-
-    if(urls.length){
-      html+='<div class="log-section-title">URL</div>';
-      html+='<div class="log-hosts">'+esc(urls.slice(0,6).join("\n"))+(urls.length>6?'<br>ほか'+String(urls.length-6)+'件':'')+'</div>';
-    }
-
-    var full="【詳細解析】\n";
-    full+="総合危険度: "+risk+"\n";
-    full+="難読化スコア: "+obf+"/100 ("+obfLabel+")\n";
-    full+="Luraph/VM手がかり: "+(meta.luraphLikely?"あり":"なし")+"\n";
-    full+="コードは実行せず、ブラウザ内で静的解析/復号のみ。外部送信なし。\n\n";
-
-    full+="■ 統計\n";
-    full+="size: "+(st.len||0)+" bytes\n";
-    full+="lines: "+(st.lines||0)+"\n";
-    full+="maxLine: "+(st.maxLine||0)+"\n";
-    full+="entropy: "+(st.entropy||0).toFixed(2)+"\n";
-    full+="printable: "+((st.printable||0)*100).toFixed(1)+"%\n";
-    full+="string.char: "+(st.stringChar||0)+"\n";
-    full+="Base64: "+(st.base64||0)+"\n";
-    full+="hex: "+(st.hex||0)+"\n";
-    full+="numeric arrays: "+(st.numArray||0)+"\n";
-    full+="string arrays: "+(st.strArray||0)+"\n";
-    full+="escape: "+(st.escape||0)+"\n";
-    full+="concat: "+(st.concat||0)+"\n";
-    full+="bit ops: "+(st.bitOps?"あり":"なし")+"\n";
-    full+="VM index: "+(st.vmIndex||0)+"\n";
-    full+="one-letter locals: "+(st.oneLetter||0)+"\n";
-    full+="pcall: "+(st.pcall||0)+"\n";
-    full+="loadstring: "+(st.loadstring||0)+"\n\n";
-
-    full+="■ 全検知項目\n";
-    for(i=0;i<findings.length;i++){
-      full+="["+findings[i].level+"] "+findings[i].title+"\n  "+findings[i].detail+"\n\n";
-    }
-
-    box.innerHTML=html;
-
-    var det=document.createElement("div");
-    det.className="log-details";
-    var pre=document.createElement("pre");
-    pre.className="snip";
-    pre.textContent=full;
-    det.appendChild(pre);
-
-    var toggle=document.createElement("button");
-    toggle.className="gh sm";
-    toggle.textContent="詳細を開く";
-    toggle.onclick=function(){
-      if(det.style.display==="block"){
-        det.style.display="none";
-        toggle.textContent="詳細を開く";
-      } else {
-        det.style.display="block";
-        toggle.textContent="詳細を閉じる";
+    var fHits = 0;
+    var samples = [];
+    for (var fi = 0; fi < findings.length; fi++) {
+      if (fm(findings[fi], c.name)) {
+        fHits++;
+        if (samples.length < 2) {
+          samples.push(String(findings[fi].title || "") + " " + String(findings[fi].detail || "").slice(0, 80));
+        }
       }
-    };
-
-    box.appendChild(toggle);
-    box.appendChild(det);
-  }catch(e){
-    var box2=$("loggerBox");
-    if(box2){
-      box2.style.display="block";
-      box2.innerHTML='<div class="log-head danger"><div class="log-verdict">ロガー内部エラー</div><div class="log-reason">'+esc(String(e&&e.message||e))+'</div></div>';
     }
+
+    var extra = 0;
+    if (c.name === "URL/ホスト") extra = hosts.length + urls.length;
+    if (c.name === "Webhook/通知" && loggerHits.length) extra += loggerHits.length;
+
+    var count = Math.max(codeHits, fHits) + extra;
+    if (count > 0) {
+      if (c.name === "URL/ホスト" && hosts.length) samples.push("host: " + hosts.slice(0, 3).join(", "));
+      if (c.name === "URL/ホスト" && urls.length) samples.push("url: " + urls.slice(0, 2).join(", "));
+      if (c.name === "Webhook/通知" && loggerHits.length) samples.push(loggerHits.slice(0, 3).join(", "));
+      rows.push({name:c.name, count:count, weight:c.weight, samples:samples});
+    }
+  }
+
+  rows.sort(function(a, b) {
+    return b.weight - a.weight || b.count - a.count;
+  });
+  health.categories = rows.length;
+
+  var catMap = {};
+  for (var ri = 0; ri < rows.length; ri++) catMap[rows[ri].name] = rows[ri].count;
+
+  var statusClass = "log-neutral";
+  if (health.status === "エラー") statusClass = "log-error";
+  else if (health.status === "入力待ち") statusClass = "log-neutral";
+  else if (rows.length) statusClass = "log-warn";
+  else statusClass = "log-ok";
+
+  var statusTitle = "ロガー: 動作OK";
+  if (health.status === "エラー") statusTitle = "ロガー: 動作エラー";
+  else if (health.status === "入力待ち") statusTitle = "ロガー: 入力待ち";
+  else if (rows.length) statusTitle = "ロガー: 動作OK / 検知あり";
+  else statusTitle = "ロガー: 動作OK / 検知なし";
+
+  var topLine = "";
+  if (health.status === "エラー") topLine = health.error;
+  else if (rows.length) topLine = rows[0].name + " " + rows[0].count + "件";
+  else topLine = "検知項目なし";
+
+  var full = "【ロガー健康】\n";
+  full += "状態: " + health.status + "\n";
+  full += "analyzeLua: " + health.analyze + "\n";
+  full += "解析ms: " + health.parseMs + "\n";
+  full += "bytes: " + health.bytes + " / scanned: " + health.scanned + " / truncated: " + (health.truncated ? "yes" : "no") + "\n";
+  full += "検知: " + findings.length + "件 / カテゴリ: " + rows.length + "\n\n";
+
+  full += "【ロガー検知】\n";
+  full += loggerLabel + " / score " + loggerScore + "\n";
+  full += (loggerHits.length ? loggerHits.join(", ") : "なし") + "\n\n";
+
+  full += "【重要カテゴリ】\n";
+  for (i = 0; i < rows.length; i++) {
+    full += rows[i].name + ": " + rows[i].count + "件\n";
+    full += "  " + (rows[i].samples.length ? rows[i].samples.join(" / ") : "-") + "\n";
+  }
+  full += "\n";
+
+  full += "【外部ホスト】\n" + (hosts.length ? hosts.join("\n") : "なし") + "\n\n";
+  full += "【URL】\n" + (urls.length ? urls.join("\n") : "なし") + "\n\n";
+
+  full += "【検知項目】\n";
+  for (i = 0; i < findings.length; i++) {
+    full += "[" + String(findings[i].level || "") + "] " + String(findings[i].title || "") + "\n";
+    full += "  " + String(findings[i].detail || "") + "\n\n";
+  }
+
+  full += "【統計】\n";
+  full += "size: " + (st.len || 0) + " bytes\n";
+  full += "lines: " + (st.lines || 0) + "\n";
+  full += "maxLine: " + (st.maxLine || 0) + "\n";
+  full += "entropy: " + (st.entropy || 0).toFixed(2) + "\n";
+  full += "printable: " + ((st.printable || 0) * 100).toFixed(1) + "%\n";
+  full += "string.char: " + (st.stringChar || 0) + "\n";
+  full += "Base64: " + (st.base64 || 0) + "\n";
+  full += "hex: " + (st.hex || 0) + "\n";
+  full += "numeric arrays: " + (st.numArray || 0) + "\n";
+  full += "string arrays: " + (st.strArray || 0) + "\n";
+  full += "escape: " + (st.escape || 0) + "\n";
+  full += "concat: " + (st.concat || 0) + "\n";
+  full += "bit ops: " + (st.bitOps ? "あり" : "なし") + "\n";
+  full += "VM index: " + (st.vmIndex || 0) + "\n";
+  full += "one-letter locals: " + (st.oneLetter || 0) + "\n";
+  full += "pcall: " + (st.pcall || 0) + "\n";
+  full += "loadstring: " + (st.loadstring || 0) + "\n";
+
+  var html = "";
+  html += '<div class="log-status ' + statusClass + '">';
+  html += '<div class="log-verdict">' + esc(statusTitle) + '</div>';
+  html += '<div class="log-reason">最重要: ' + esc(topLine) + ' / 合否判定なし・検知事実のみ / 解析 ' + esc(String(health.parseMs)) + 'ms</div>';
+  html += '<div class="log-reason">Lua ' + esc(String(health.bytes)) + 'B / 走査 ' + esc(String(health.scanned)) + 'B / 検知 ' + esc(String(health.findings)) + '件 / カテゴリ ' + esc(String(health.categories)) + ' / ロガー ' + esc(loggerLabel) + '</div>';
+  html += '<div class="row" style="margin-top:8px"><button id="loggerCopyBtn" class="gh sm">レポートコピー</button></div>';
+  html += '</div>';
+
+  function card(k, v, sub) {
+    html += '<div class="log-card"><div class="log-k">' + esc(k) + '</div><div class="log-v">' + esc(v) + '</div>';
+    if (sub) html += '<div class="log-sub2">' + esc(sub) + '</div>';
+    html += '</div>';
+  }
+
+  html += '<div class="log-grid">';
+  card("状態", health.status, health.analyze === "function" ? "analyzeLua OK" : "analyzeLua NG");
+  card("解析", health.parseMs + "ms", health.truncated ? "先頭3MB走査" : "全走査");
+  card("検知", findings.length + "件", rows.length + "カテゴリ");
+  card("外部ホスト", hosts.length + "", urls.length ? urls.length + " URL" : "URLなし");
+  card("ロガー", loggerLabel, loggerHits.length ? loggerHits.slice(0, 2).join(", ") : "score " + loggerScore);
+  card("難読化", obf + "/100", (meta.obfLikely || meta.luraphLikely) ? "手がかりあり" : "手がかりなし");
+  card("外部通信", (catMap["外部通信"] || 0) + "", (catMap["Webhook/通知"] || 0) ? "Webhook " + catMap["Webhook/通知"] + "件" : "通知系なし");
+  card("動的実行", (st.loadstring || 0) + "箇所", (st.loadstring || 0) > 0 ? "loadstring/load" : "なし");
+  card("端末操作", (catMap["端末/ファイル"] || 0) + "", (catMap["クリップボード"] || 0) ? "CLIP " + catMap["クリップボード"] + "件" : "ファイル書き込みなし");
+  html += '</div>';
+
+  html += '<div class="log-section-title">重要カテゴリ（検知密度順）</div>';
+  if (rows.length) {
+    html += '<div class="log-cats">';
+    var lim = Math.min(8, rows.length);
+    for (i = 0; i < lim; i++) {
+      var r = rows[i];
+      html += '<div class="log-cat"><div class="log-cat-head"><span>' + esc(r.name) + '</span><b>' + esc(String(r.count)) + '件</b></div>';
+      if (r.samples.length) {
+        html += '<div class="log-cat-sample">' + esc(r.samples.join(" / ").slice(0, 220)) + '</div>';
+      }
+      html += '</div>';
+    }
+    html += '</div>';
+  } else {
+    html += '<div class="log-more">検知カテゴリはありません。ロガー自体は動作しています。</div>';
+  }
+
+  if (hosts.length) {
+    html += '<div class="log-section-title">外部ホスト</div>';
+    html += '<div class="log-hosts">' + esc(hosts.slice(0, 12).join(", ")) + (hosts.length > 12 ? ' ほか' + String(hosts.length - 12) + '件' : '') + '</div>';
+  }
+
+  if (urls.length) {
+    html += '<div class="log-section-title">URL</div>';
+    html += '<div class="log-hosts">' + esc(urls.slice(0, 8).join("\n")) + (urls.length > 8 ? '<br>ほか' + String(urls.length - 8) + '件' : '') + '</div>';
+  }
+
+  box.innerHTML = html;
+
+  var det = document.createElement("div");
+  det.className = "log-details";
+  var pre = document.createElement("pre");
+  pre.className = "snip";
+  pre.textContent = full;
+  det.appendChild(pre);
+
+  var toggle = document.createElement("button");
+  toggle.className = "gh sm";
+  toggle.textContent = "詳細を開く";
+  toggle.onclick = function() {
+    if (det.style.display === "block") {
+      det.style.display = "none";
+      toggle.textContent = "詳細を開く";
+    } else {
+      det.style.display = "block";
+      toggle.textContent = "詳細を閉じる";
+    }
+  };
+
+  box.appendChild(toggle);
+  box.appendChild(det);
+
+  var copyBtn = $("loggerCopyBtn");
+  if (copyBtn && typeof cp === "function") {
+    copyBtn.onclick = function() {
+      cp(full, copyBtn, "レポートコピー");
+    };
   }
 }
 
