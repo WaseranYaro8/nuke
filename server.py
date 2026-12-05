@@ -1,32 +1,35 @@
 #!/usr/bin/env python3
-import json, os, re, secrets, shutil, threading, time, urllib.parse, urllib.request, hashlib, base64, gzip
+import json, os, re, secrets, threading, time, urllib.parse, urllib.request, hashlib, base64, gzip, hmac
 from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PORT = int(os.environ.get("PORT", "8790"))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 WWW = os.path.join(BASE_DIR, "www")
-_pd = "/opt/data"
-DB = os.path.join(_pd, "db.json") if os.path.isdir(_pd) else os.path.join(BASE_DIR, "db.json")
+DB = os.path.join("/opt/data", "db.json") if os.path.isdir("/opt/data") else os.path.join(BASE_DIR, "db.json")
 
-TTL, ONLINE = 120, 15
-MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES = 8, 31457280, 3145728, 1000, 60
-MAXSAVE = 3145728
-L = threading.Lock()
+TTL, ONLINE = 120, 20
+MAXQ, MAXCODE, MAXPUB, MAXSCRIPTS, MAXSAVES, MAXSAVE = 8, 31457280, 3145728, 1000, 60, 3145728
+L = threading.RLock()
 KEYS, BYID, SCRIPTS, SAVES, PUBBLOCK, IPBANS = {}, {}, [], {}, {}, {}
 Q, SEEN, SEEN_UID, REP, UC, RL = {}, {}, {}, {}, {}, {}
 SESSIONS, GEO_CACHE, REJECT_LOG, MSGS = {}, {}, [], {}
 OWNER_ID = None
-NEED_RESTORE = [False]; DIRTY = [False]; WARM = [False]; LAST_HOST = [""]; GH_COOLDOWN = [0.0]
-PERSIST = {"t": 0}
-GIST_TOKEN = os.environ.get("GITHUB_TOKEN", "")
-ADMIN_KEY = os.environ.get("ADMIN_KEY", "")
-OWNER_ENV = os.environ.get("OWNER_ID", "")
-GH_OWNER = None; GH_SHA = None; GH_BRANCH = None; GH_REPO = "nuke-db"
-HTTP_TIMEOUT = 5
-NAME_CACHE = {}; FAIL_CACHE = {}
-STATIC = {}
-ONBOARD_ROUTES = ("/api/health", "/api/user", "/api/key", "/api/status", "/api/report", "/api/inbox")
+NEED_RESTORE=[False]; DIRTY=[False]; WARM=[False]; LAST_HOST=[""]; GH_COOLDOWN=[0.0]
+PERSIST={"t":0}; STATIC={}; CONN=[0]; ABUSE={}; OFAIL={}; OWNER_TOKENS={}
+GIST_TOKEN=os.environ.get("GITHUB_TOKEN","")
+ADMIN_KEY=os.environ.get("ADMIN_KEY","")
+OWNER_ENV=os.environ.get("OWNER_ID","")
+GH_OWNER=None; GH_SHA=None; GH_BRANCH=None; GH_REPO="nuke-db"
+NAME_CACHE={}; FAIL_CACHE={}
+ONBOARD=("/api/health","/api/user","/api/key","/api/status","/api/report","/api/inbox","/api/oauth")
+
+OWNER_UID = int(os.environ.get("OWNER_UID", "4065867585"))
+OWNER_SALT = bytes.fromhex("7c1f9a2e4b8d6053a1c2e7f09b3d5a68")
+OWNER_HASH = bytes.fromhex("97ea63f1006acd6211b1e76bdd7fffa6cd12dde4f016a0488c90663352cd1750")
+OWNER_PASS_ENV = os.environ.get("OWNER_PASS", "")
+OTOK_TTL = 12*3600
+BUILD = str(int(time.time()))
 
 LUA = r"""
 local BASE = "__BASE__"
@@ -87,11 +90,35 @@ task.spawn(function()
 end)
 """
 
+def owner_pass_ok(p):
+    p = str(p or "")
+    if not p: return False
+    if OWNER_PASS_ENV:
+        return hmac.compare_digest(p, OWNER_PASS_ENV)
+    try:
+        return hmac.compare_digest(hashlib.pbkdf2_hmac("sha256", p.encode(), OWNER_SALT, 200000), OWNER_HASH)
+    except Exception:
+        return False
+
+def otok_new():
+    t = secrets.token_urlsafe(24)
+    with L:
+        now = time.time()
+        for k in [k for k, v in OWNER_TOKENS.items() if v < now]: OWNER_TOKENS.pop(k, None)
+        OWNER_TOKENS[t] = now + OTOK_TTL
+    return t
+
+def otok_ok(t):
+    if not t: return False
+    with L:
+        e = OWNER_TOKENS.get(str(t))
+    return bool(e and e > time.time())
+
 def _ghreq(method, url, payload=None, timeout=15):
     data = json.dumps(payload).encode() if payload is not None else None
     r = urllib.request.Request(url, data=data, method=method,
-        headers={"User-Agent": "Mozilla/5.0", "Authorization": "token " + GIST_TOKEN,
-                 "Content-Type": "application/json", "Accept": "application/vnd.github+json"})
+        headers={"User-Agent":"Mozilla/5.0","Authorization":"token "+GIST_TOKEN,
+                 "Content-Type":"application/json","Accept":"application/vnd.github+json"})
     with urllib.request.urlopen(r, timeout=timeout) as x:
         return json.loads(x.read().decode())
 
@@ -99,46 +126,37 @@ def _ghrepo():
     global GH_OWNER
     if not GIST_TOKEN: return None
     if GH_OWNER: return GH_OWNER
-    try:
-        GH_OWNER = _ghreq("GET", "https://api.github.com/user")["login"]
+    try: GH_OWNER = _ghreq("GET","https://api.github.com/user")["login"]
+    except Exception: return None
+    try: _ghreq("GET","https://api.github.com/repos/%s/%s"%(GH_OWNER,GH_REPO))
     except Exception:
-        return None
-    try:
-        _ghreq("GET", "https://api.github.com/repos/%s/%s" % (GH_OWNER, GH_REPO))
-    except Exception:
-        try:
-            _ghreq("POST", "https://api.github.com/user/repos", {"name": GH_REPO, "private": True, "auto_init": True})
-        except Exception:
-            return None
+        try: _ghreq("POST","https://api.github.com/user/repos",{"name":GH_REPO,"private":True,"auto_init":True})
+        except Exception: return None
     return GH_OWNER
 
 def _gh_branch(own):
     global GH_BRANCH
     if GH_BRANCH: return GH_BRANCH
-    try:
-        GH_BRANCH = _ghreq("GET", "https://api.github.com/repos/%s/%s" % (own, GH_REPO)).get("default_branch") or "main"
-    except Exception:
-        GH_BRANCH = "main"
+    try: GH_BRANCH=_ghreq("GET","https://api.github.com/repos/%s/%s"%(own,GH_REPO)).get("default_branch") or "main"
+    except Exception: GH_BRANCH="main"
     return GH_BRANCH
 
 def _gh_git_save(data):
-    own = _ghrepo()
+    own=_ghrepo()
     if not own: return False
-    br = _gh_branch(own)
-    payload = json.dumps(data)
+    br=_gh_branch(own); payload=json.dumps(data)
     for _ in range(2):
         try:
-            ref = _ghreq("GET", "https://api.github.com/repos/%s/%s/git/ref/heads/%s" % (own, GH_REPO, br))
-            commit = ref["object"]["sha"]
-            c = _ghreq("GET", "https://api.github.com/repos/%s/%s/git/commits/%s" % (own, GH_REPO, commit))
-            tree = c["tree"]["sha"]
-            blob = _ghreq("POST", "https://api.github.com/repos/%s/%s/git/blobs" % (own, GH_REPO),
-                          {"content": base64.b64encode(payload.encode()).decode(), "encoding": "base64"}, 30)["sha"]
-            nt = _ghreq("POST", "https://api.github.com/repos/%s/%s/git/trees" % (own, GH_REPO),
-                        {"base_tree": tree, "tree": [{"path": "db.json", "mode": "100644", "type": "blob", "sha": blob}]}, 30)["sha"]
-            nc = _ghreq("POST", "https://api.github.com/repos/%s/%s/git/commits" % (own, GH_REPO),
-                        {"message": "nuke db", "tree": nt, "parents": [commit]}, 30)["sha"]
-            _ghreq("PATCH", "https://api.github.com/repos/%s/%s/git/refs/heads/%s" % (own, GH_REPO, br), {"sha": nc}, 30)
+            ref=_ghreq("GET","https://api.github.com/repos/%s/%s/git/ref/heads/%s"%(own,GH_REPO,br))
+            commit=ref["object"]["sha"]
+            tree=_ghreq("GET","https://api.github.com/repos/%s/%s/git/commits/%s"%(own,GH_REPO,commit))["tree"]["sha"]
+            blob=_ghreq("POST","https://api.github.com/repos/%s/%s/git/blobs"%(own,GH_REPO),
+                        {"content":base64.b64encode(payload.encode()).decode(),"encoding":"base64"},30)["sha"]
+            nt=_ghreq("POST","https://api.github.com/repos/%s/%s/git/trees"%(own,GH_REPO),
+                      {"base_tree":tree,"tree":[{"path":"db.json","mode":"100644","type":"blob","sha":blob}]},30)["sha"]
+            nc=_ghreq("POST","https://api.github.com/repos/%s/%s/git/commits"%(own,GH_REPO),
+                      {"message":"nuke db","tree":nt,"parents":[commit]},30)["sha"]
+            _ghreq("PATCH","https://api.github.com/repos/%s/%s/git/refs/heads/%s"%(own,GH_REPO,br),{"sha":nc},30)
             return True
         except Exception:
             time.sleep(1)
@@ -146,928 +164,959 @@ def _gh_git_save(data):
 
 def db_load():
     global GH_SHA
-    own = _ghrepo()
+    own=_ghrepo()
     if not own: return None
     try:
-        f = _ghreq("GET", "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO), None, 20)
-        GH_SHA = f.get("sha")
-        if f.get("content"):
-            return json.loads(base64.b64decode(f["content"]).decode())
-        br = _gh_branch(own)
-        ref = _ghreq("GET", "https://api.github.com/repos/%s/%s/git/ref/heads/%s" % (own, GH_REPO, br))
-        c = _ghreq("GET", "https://api.github.com/repos/%s/%s/git/commits/%s" % (own, GH_REPO, ref["object"]["sha"]))
-        t = _ghreq("GET", "https://api.github.com/repos/%s/%s/git/trees/%s?recursive=1" % (own, GH_REPO, c["tree"]["sha"]))
-        sha = next((e["sha"] for e in t.get("tree", []) if e.get("path") == "db.json"), None)
+        f=_ghreq("GET","https://api.github.com/repos/%s/%s/contents/db.json"%(own,GH_REPO),None,20)
+        GH_SHA=f.get("sha")
+        if f.get("content"): return json.loads(base64.b64decode(f["content"]).decode())
+        br=_gh_branch(own)
+        ref=_ghreq("GET","https://api.github.com/repos/%s/%s/git/ref/heads/%s"%(own,GH_REPO,br))
+        c=_ghreq("GET","https://api.github.com/repos/%s/%s/git/commits/%s"%(own,GH_REPO,ref["object"]["sha"]))
+        tr=_ghreq("GET","https://api.github.com/repos/%s/%s/git/trees/%s?recursive=1"%(own,GH_REPO,c["tree"]["sha"]))
+        sha=next((e["sha"] for e in tr.get("tree",[]) if e.get("path")=="db.json"),None)
         if sha:
-            r = urllib.request.Request("https://api.github.com/repos/%s/%s/git/blobs/%s" % (own, GH_REPO, sha),
-                headers={"User-Agent": "Mozilla/5.0", "Authorization": "token " + GIST_TOKEN, "Accept": "application/vnd.github.raw+json"})
-            with urllib.request.urlopen(r, timeout=30) as x:
-                return json.loads(x.read().decode())
+            r=urllib.request.Request("https://api.github.com/repos/%s/%s/git/blobs/%s"%(own,GH_REPO,sha),
+                headers={"User-Agent":"Mozilla/5.0","Authorization":"token "+GIST_TOKEN,"Accept":"application/vnd.github.raw+json"})
+            with urllib.request.urlopen(r,timeout=30) as x: return json.loads(x.read().decode())
     except Exception:
         return None
     return None
 
 def db_save(data):
     global GH_SHA
-    if time.time() < GH_COOLDOWN[0]: return
-    payload = json.dumps(data)
-    if len(payload) > 20 * 1024 * 1024: return
-    own = _ghrepo()
+    if time.time()<GH_COOLDOWN[0]: return
+    payload=json.dumps(data)
+    if len(payload)>20*1024*1024: return
+    own=_ghrepo()
     if not own: return
-    if len(payload) >= 900000:
+    if len(payload)>=900000:
         if _gh_git_save(data): return
-    url = "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO)
-    body = {"message": "nuke db", "content": base64.b64encode(payload.encode()).decode()}
-    if GH_SHA: body["sha"] = GH_SHA
-    try:
-        GH_SHA = _ghreq("PUT", url, body, 30)["content"]["sha"]
+    url="https://api.github.com/repos/%s/%s/contents/db.json"%(own,GH_REPO)
+    body={"message":"nuke db","content":base64.b64encode(payload.encode()).decode()}
+    if GH_SHA: body["sha"]=GH_SHA
+    try: GH_SHA=_ghreq("PUT",url,body,30)["content"]["sha"]
     except Exception:
         try:
-            body["sha"] = _ghreq("GET", url, None, 20).get("sha")
-            GH_SHA = _ghreq("PUT", url, body, 30)["content"]["sha"]
+            body["sha"]=_ghreq("GET",url,None,20).get("sha")
+            GH_SHA=_ghreq("PUT",url,body,30)["content"]["sha"]
         except Exception:
-            GH_SHA = None
-            GH_COOLDOWN[0] = time.time() + 60
+            GH_SHA=None; GH_COOLDOWN[0]=time.time()+60
 
 def snapshot():
-    return {"keys": KEYS, "scripts": SCRIPTS, "saves": SAVES, "pubblock": PUBBLOCK,
-            "ipbans": IPBANS, "msgs": MSGS, "owner": OWNER_ID}
+    ss={}
+    for u,v in SESSIONS.items():
+        w=dict(v); w.pop("ua",None); ss[str(u)]=w
+    return {"keys":KEYS,"scripts":SCRIPTS,"saves":SAVES,"pubblock":PUBBLOCK,"ipbans":IPBANS,
+            "msgs":MSGS,"owner":OWNER_ID,"sessions":ss,"seen_uid":SEEN_UID}
 
 def _rebuild_byid():
-    newest = {}
-    for k, v in KEYS.items():
-        u = v.get("id")
+    newest={}
+    for k,v in KEYS.items():
+        u=v.get("id")
         if u is None: continue
-        c = v.get("created", 0)
-        if u not in newest or c >= newest[u][1]:
-            newest[u] = (k, c)
-    BYID.clear()
-    BYID.update({u: t[0] for u, t in newest.items()})
+        c=v.get("created",0)
+        if u not in newest or c>=newest[u][1]: newest[u]=(k,c)
+    BYID.clear(); BYID.update({u:t[0] for u,t in newest.items()})
 
 def load():
-    global KEYS, SCRIPTS, SAVES, PUBBLOCK, IPBANS, MSGS, OWNER_ID
+    global KEYS,SCRIPTS,SAVES,PUBBLOCK,IPBANS,MSGS,OWNER_ID
     try:
-        with open(DB) as f: d = json.load(f)
-    except Exception:
-        d = {}
-    KEYS = d.get("keys", {}) or {}
-    SCRIPTS = d.get("scripts", []) or []
-    SAVES = d.get("saves", {}) or {}
-    MSGS = {}
-    for k, v in (d.get("msgs", {}) or {}).items():
-        if str(k).isdigit(): MSGS[int(k)] = v
-    PUBBLOCK = {}
-    for k, v in (d.get("pubblock", {}) or {}).items():
-        if str(k).isdigit(): PUBBLOCK[int(k)] = float(v)
-    IPBANS = {}
-    OWNER_ID = int(OWNER_ENV) if OWNER_ENV.strip().isdigit() else d.get("owner")
+        with open(DB) as f: d=json.load(f)
+    except Exception: d={}
+    KEYS=d.get("keys",{}) or {}; SCRIPTS=d.get("scripts",[]) or []; SAVES=d.get("saves",{}) or {}
+    MSGS={int(k):v for k,v in (d.get("msgs",{}) or {}).items() if str(k).isdigit()}
+    PUBBLOCK={int(k):float(v) for k,v in (d.get("pubblock",{}) or {}).items() if str(k).isdigit()}
+    IPBANS={}
+    for k,v in (d.get("ipbans",{}) or {}).items():
+        if isinstance(v,dict) and int(v.get("uid") or 0) and float(v.get("until") or 0)>time.time():
+            IPBANS[str(k)]={"until":float(v["until"]),"uid":int(v["uid"])}
+    for k,v in (d.get("sessions",{}) or {}).items():
+        if str(k).isdigit(): SESSIONS[int(k)]=v
+    for k,v in (d.get("seen_uid",{}) or {}).items():
+        if str(k).isdigit(): SEEN_UID[int(k)]=float(v)
+    OWNER_ID=int(OWNER_ENV) if OWNER_ENV.strip().isdigit() else (d.get("owner") or OWNER_UID)
     _rebuild_byid()
-    NEED_RESTORE[0] = bool(GIST_TOKEN)
-    WARM[0] = not bool(GIST_TOKEN)
+    NEED_RESTORE[0]=bool(GIST_TOKEN); WARM[0]=not bool(GIST_TOKEN)
 
-def save():
-    DIRTY[0] = True
+def save(): DIRTY[0]=True
 
 def flush_local():
     try:
-        with L: data = snapshot()
-        os.makedirs(os.path.dirname(DB), exist_ok=True)
-        tmp = DB + ".tmp"
-        with open(tmp, "w") as f: json.dump(data, f)
-        os.replace(tmp, DB)
-    except Exception:
-        pass
+        with L: data=snapshot()
+        os.makedirs(os.path.dirname(DB),exist_ok=True)
+        tmp=DB+".tmp"
+        with open(tmp,"w") as f: json.dump(data,f)
+        os.replace(tmp,DB)
+    except Exception: pass
 
-HATE = ["nigger","nigga","faggot","kys","kill yourself","chink","gook","spic","tranny","rape","死ね","殺す","氏ね","シネ","レイプ","強姦"]
-INSULT = ["fuck","shit","bitch","asshole","cunt","retard","whore","slut","bastard","dickhead","idiot","moron","stupid","scum","trash","garbage","loser",
-          "くそ","クソ","糞","きもい","キモい","うざい","ウザい","ばか","バカ","あほ","アホ","ぶす","ブス","くず","クズ","ゴミ","ごみ","カス","ざこ","ザコ","雑魚",
-          "きえろ","消えろ","失せろ","無能","役立たず","くたばれ","きちがい","キチガイ","基地外","うんこ","ウンコ","てめえ","テメエ","貴様","キサマ"]
-RUN = r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{9,}"
-RUNLONG = r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{19,}"
-ZERO = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
-LEET = str.maketrans({"1":"i","3":"e","0":"o","@":"a","$":"s","5":"s","7":"t","!":"i"})
-JP = r"[ぁ-んァ-ン一-龯]"
+HATE=["nigger","nigga","faggot","kys","kill yourself","chink","gook","spic","tranny","rape","死ね","殺す","氏ね","シネ","レイプ","強姦"]
+INSULT=["fuck","shit","bitch","asshole","cunt","retard","whore","slut","bastard","dickhead","idiot","moron","stupid","scum","trash","garbage","loser",
+        "くそ","クソ","糞","きもい","キモい","うざい","ウザい","ばか","バカ","あほ","アホ","ぶす","ブス","くず","クズ","ゴミ","ごみ","カス","ざこ","ザコ","雑魚",
+        "きえろ","消えろ","失せろ","無能","役立たず","くたばれ","きちがい","キチガイ","基地外","うんこ","ウンコ","てめえ","テメエ","貴様","キサマ"]
+RUN=r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{9,}"
+RUNLONG=r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{19,}"
+ZERO=re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+LEET=str.maketrans({"1":"i","3":"e","0":"o","@":"a","$":"s","5":"s","7":"t","!":"i"})
+JP=r"[ぁ-んァ-ン一-龯]"
 
 def norm(t):
-    t = ZERO.sub("", t or "").lower().translate(LEET)
-    return re.sub(r"[\s\W_]+", "", t, flags=re.UNICODE)
+    t=ZERO.sub("",t or "").lower().translate(LEET)
+    return re.sub(r"[\s\W_]+","",t,flags=re.UNICODE)
 
-def _hits(t, words):
-    n = norm(t); out = []
+def _hits(t,words):
+    n=norm(t); out=[]
     for w in words:
-        if re.search(JP, w):
-            if re.search(r"(?<!" + JP + r")" + re.escape(w) + r"(?!" + JP + r")", n): out.append(w)
+        if re.search(JP,w):
+            if re.search(r"(?<!"+JP+r")"+re.escape(w)+r"(?!"+JP+r")",n): out.append(w)
         elif w in n: out.append(w)
     return out
 
 def _strip_lua(code):
-    code = re.sub(r"--\[(=*)\[.*?\]\1\]", " ", code, flags=re.S)
-    code = re.sub(r"--[^\n]*", " ", code)
-    code = re.sub(r"\[(=*)\[.*?\]\1\]", " ", code, flags=re.S)
-    code = re.sub(r'"(?:\\.|[^"\\])*"', '""', code, flags=re.S)
-    code = re.sub(r"'(?:\\.|[^'\\])*'", "''", code, flags=re.S)
+    code=re.sub(r"--\[(=*)\[.*?\]\1\]"," ",code,flags=re.S)
+    code=re.sub(r"--[^\n]*"," ",code)
+    code=re.sub(r"\[(=*)\[.*?\]\1\]"," ",code,flags=re.S)
+    code=re.sub(r'"(?:\\.|[^"\\])*"','""',code,flags=re.S)
+    code=re.sub(r"'(?:\\.|[^'\\])*'","''",code,flags=re.S)
     return code
 
-LUA_KW = re.compile(r"\b(local|function|end|if|then|else|elseif|for|while|do|repeat|until|return|break|and|or|not|nil|true|false|in)\b")
+LUA_KW=re.compile(r"\b(local|function|end|if|then|else|elseif|for|while|do|repeat|until|return|break|and|or|not|nil|true|false|in)\b")
 
 def lua_coherence(code):
     if not code or not code.strip(): return False
-    t = _strip_lua(code)
-    for a, b in [("(", ")"), ("{", "}"), ("[", "]")]:
-        if t.count(a) != t.count(b): return False
-    if not re.search(r"[A-Za-z]", t): return False
-    kw = len(LUA_KW.findall(t)); ident = len(re.findall(r"[A-Za-z_][A-Za-z0-9_]*", t))
-    if kw >= 2 and ident >= 3: return True
-    if ident >= 2 and re.search(r"[A-Za-z_][A-Za-z0-9_]*\s*\(", t): return True
+    t=_strip_lua(code)
+    for a,b in [("(",")"),("{","}"),("[","]")]:
+        if t.count(a)!=t.count(b): return False
+    if not re.search(r"[A-Za-z]",t): return False
+    kw=len(LUA_KW.findall(t)); ident=len(re.findall(r"[A-Za-z_][A-Za-z0-9_]*",t))
+    if kw>=2 and ident>=3: return True
+    if ident>=2 and re.search(r"[A-Za-z_][A-Za-z0-9_]*\s*\(",t): return True
     return False
 
-def moderate(title, name, code):
-    text = (title or "") + " " + (name or "")
-    if _hits(text, HATE) + _hits(code or "", HATE): return True, "hate", "block"
-    ins = _hits(text, INSULT)
-    if len(ins) >= 2: return True, "insult", "block"
-    if ins: return True, "insult", "reject"
-    sc = 0
-    if re.search(RUN, title or ""): sc += 2
-    if re.search(RUN, name or ""): sc += 2
-    if len(title or "") > 12:
-        toks = re.findall(r"\S+", title)
-        if toks and Counter(toks).most_common(1)[0][1] >= max(4, len(toks) * 0.6): sc += 2
+def moderate(title,name,code):
+    text=(title or "")+" "+(name or "")
+    if _hits(text,HATE)+_hits(code or "",HATE): return True,"hate","block"
+    ins=_hits(text,INSULT)
+    if len(ins)>=2: return True,"insult","block"
+    if ins: return True,"insult","reject"
+    sc=0
+    if re.search(RUN,title or ""): sc+=2
+    if re.search(RUN,name or ""): sc+=2
+    if len(title or "")>12:
+        toks=re.findall(r"\S+",title)
+        if toks and Counter(toks).most_common(1)[0][1]>=max(4,len(toks)*0.6): sc+=2
     if code:
         if lua_coherence(code):
-            if re.search(r"(.)\1{199,}", code): sc += 2
+            if re.search(r"(.)\1{199,}",code): sc+=2
         else:
-            if re.search(RUNLONG, code): sc += 2
-            if len(code) > 40 and not re.search(r"[A-Za-z]", code): sc += 2
-            lines = [l.strip() for l in code.splitlines() if len(l.strip()) >= 8 and re.search(r"[a-zA-Zぁ-んァ-ン一-龯]", l)]
-            if len(lines) >= 6 and Counter(lines).most_common(1)[0][1] >= max(5, len(lines) * 0.7): sc += 2
-    if sc >= 3: return True, "spam", "block"
-    if sc >= 2: return True, "spam", "reject"
-    return False, "", ""
+            if re.search(RUNLONG,code): sc+=2
+            if len(code)>40 and not re.search(r"[A-Za-z]",code): sc+=2
+            lines=[l.strip() for l in code.splitlines() if len(l.strip())>=8 and re.search(r"[a-zA-Zぁ-んァ-ン一-龯]",l)]
+            if len(lines)>=6 and Counter(lines).most_common(1)[0][1]>=max(5,len(lines)*0.7): sc+=2
+    if sc>=3: return True,"spam","block"
+    if sc>=2: return True,"spam","reject"
+    return False,"",""
 
 def parse_ua(ua):
-    ua = ua or ""
-    dev, osn, model, browser = "PC", "Unknown", "", "Unknown"
-    if any(x in ua for x in ("Roblox", "WinInet", "Hydra", "Delta", "Codex", "Wave", "Fluxus")): dev = "Executor"
+    ua=ua or ""
+    dev,osn,model,browser="PC","Unknown","","Unknown"
+    if any(x in ua for x in ("Roblox","WinInet","Hydra","Delta","Codex","Wave","Fluxus")): dev="Executor"
     if "Android" in ua:
-        osn, dev = "Android", "Mobile"
-        m = re.search(r"Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))", ua)
-        if m: model = m.group(1).strip()
-    elif "iPhone" in ua: osn, dev, model = "iOS", "Mobile", "iPhone"
-    elif "iPad" in ua: osn, dev, model = "iOS", "Tablet", "iPad"
-    elif "Windows" in ua: osn = "Windows"
-    elif "Mac OS" in ua: osn = "macOS"
-    elif "Linux" in ua: osn = "Linux"
-    for b in ("Edg", "Chrome", "Firefox", "Safari"):
-        if b in ua:
-            browser = "Edge" if b == "Edg" else b
-            break
-    if dev == "Executor": browser = "Roblox/Executor"
-    return {"device": dev, "os": osn, "model": model, "browser": browser}
+        osn,dev="Android","Mobile"
+        m=re.search(r"Android[^;]*;\s*([^;)]+?)(?:\s+Build|\))",ua)
+        if m: model=m.group(1).strip()
+    elif "iPhone" in ua: osn,dev,model="iOS","Mobile","iPhone"
+    elif "iPad" in ua: osn,dev,model="iOS","Tablet","iPad"
+    elif "Windows" in ua: osn="Windows"
+    elif "Mac OS" in ua: osn="macOS"
+    elif "Linux" in ua: osn="Linux"
+    for b in ("Edg","Chrome","Firefox","Safari"):
+        if b in ua: browser="Edge" if b=="Edg" else b; break
+    if dev=="Executor": browser="Roblox/Executor"
+    return {"device":dev,"os":osn,"model":model,"browser":browser}
 
 def geo(ip):
     if ip in GEO_CACHE: return GEO_CACHE[ip]
-    if not ip or ip.startswith(("127.", "10.", "192.168.", "172.")) or ip == "::1":
-        GEO_CACHE[ip] = {"country": "Local"}; return GEO_CACHE[ip]
+    if not ip or ip.startswith(("127.","10.","192.168.","172.")) or ip=="::1":
+        GEO_CACHE[ip]={"country":"Local"}; return GEO_CACHE[ip]
     try:
-        r = urllib.request.Request("http://ip-api.com/json/%s?fields=status,country,regionName,city,isp" % ip, headers={"User-Agent": "Mozilla/5.0"})
-        with urllib.request.urlopen(r, timeout=5) as x:
-            d = json.loads(x.read().decode())
-        GEO_CACHE[ip] = d if d.get("status") == "success" else {"country": "?"}
-    except Exception:
-        GEO_CACHE[ip] = {"country": "?"}
+        r=urllib.request.Request("http://ip-api.com/json/%s?fields=status,country,regionName,city,isp"%ip,headers={"User-Agent":"Mozilla/5.0"})
+        with urllib.request.urlopen(r,timeout=5) as x: d=json.loads(x.read().decode())
+        GEO_CACHE[ip]=d if d.get("status")=="success" else {"country":"?"}
+    except Exception: GEO_CACHE[ip]={"country":"?"}
     return GEO_CACHE[ip]
 
-def touch(uid, ip, ua):
+def touch(uid,ip,ua):
     with L:
-        prev = SESSIONS.get(uid, {})
-        info = parse_ua(ua)
-        info.update({"ip": ip, "ua": ua, "t": time.time()})
-        if prev.get("ua") == ua and prev.get("ip") == ip:
-            prev["t"] = time.time(); SESSIONS[uid] = prev
+        prev=SESSIONS.get(uid,{})
+        info=parse_ua(ua); info.update({"ip":ip,"ua":ua,"t":time.time()})
+        if prev.get("ua")==ua and prev.get("ip")==ip:
+            prev["t"]=time.time(); SESSIONS[uid]=prev
         else:
-            for k in ("place","job","gameid","locale","character","executor","viewport","touch","keyboard","info_t"):
-                if k in prev: info[k] = prev[k]
-            SESSIONS[uid] = info
+            for k in ("place","job","gameid","locale","character","executor","viewport","touch","keyboard","info_t","first"):
+                if k in prev: info[k]=prev[k]
+            info.setdefault("first",prev.get("first",time.time()))
+            ips=prev.get("ips",[])
+            if ip and ip not in ips: ips=(ips+[ip])[-6:]
+            info["ips"]=ips
+            SESSIONS[uid]=info
 
-def is_owner(uid):
-    return OWNER_ID is not None and uid == OWNER_ID
+def is_owner(uid): return OWNER_ID is not None and uid==OWNER_ID
 
-def _admin_ok(ak):
-    if ADMIN_KEY and ak == ADMIN_KEY: return True
+def _admin_ok(ak,otok=""):
     if OWNER_ID is None or not ak: return False
-    with L:
-        v = KEYS.get(ak)
-        if v and v.get("id") == OWNER_ID: return True
-        return BYID.get(OWNER_ID) == ak
+    with L: v=KEYS.get(ak)
+    ok = bool(v and v.get("id")==OWNER_ID) or BYID.get(OWNER_ID)==ak
+    if not ok: return False
+    return otok_ok(otok)
 
-def _client_ip(h, fallback):
-    for k in ("CF-Connecting-IP", "True-Client-IP", "X-Real-IP", "X-Forwarded-For"):
-        v = h.get(k)
+def _client_ip(h,fallback):
+    for k in ("CF-Connecting-IP","True-Client-IP","X-Real-IP","X-Forwarded-For"):
+        v=h.get(k)
         if v:
-            ip = v.split(",")[0].strip()
+            ip=v.split(",")[0].strip()
             if ip: return ip
     return fallback
 
-def ip_blocked(ip, uid, route=""):
+def ip_blocked(ip,uid,route=""):
     if uid is not None and is_owner(uid): return False
-    if route in ONBOARD_ROUTES: return False
-    with L:
-        e = IPBANS.get(ip)
-    if not isinstance(e, dict): return False
-    if float(e.get("until") or 0) <= time.time(): return False
-    target = int(e.get("uid") or 0)
+    if route in ONBOARD: return False
+    with L: e=IPBANS.get(ip)
+    if not isinstance(e,dict): return False
+    if float(e.get("until") or 0)<=time.time(): return False
+    target=int(e.get("uid") or 0)
     if not target or uid is None: return False
-    return target == uid
+    return target==uid
 
 def _pub_locked(uid):
     if is_owner(uid): return False
-    return PUBBLOCK.get(uid, 0) > time.time()
+    return PUBBLOCK.get(uid,0)>time.time()
 
 def pubblocked(uid):
-    with L:
-        return _pub_locked(uid)
+    with L: return _pub_locked(uid)
 
-def pub_block(uid, reason):
+def pub_block(uid,reason):
     if is_owner(uid): return
     with L:
-        prev = PUBBLOCK.get(uid, 0)
-        PUBBLOCK[uid] = time.time() + (7 if prev > time.time() else 1) * 86400
+        prev=PUBBLOCK.get(uid,0)
+        PUBBLOCK[uid]=time.time()+(7 if prev>time.time() else 1)*86400
         save()
 
-def _req_json(url, payload=None, timeout=HTTP_TIMEOUT):
-    data = json.dumps(payload).encode() if payload is not None else None
-    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
-    if payload is not None: headers["Content-Type"] = "application/json"
-    r = urllib.request.Request(url, data=data, headers=headers)
-    with urllib.request.urlopen(r, timeout=timeout) as x:
-        return json.loads(x.read().decode())
-
-def jreq(url, payload=None):
-    return _req_json(url, payload)
+def _req_json(url,payload=None,timeout=5):
+    data=json.dumps(payload).encode() if payload is not None else None
+    h={"User-Agent":"Mozilla/5.0","Accept":"application/json"}
+    if payload is not None: h["Content-Type"]="application/json"
+    r=urllib.request.Request(url,data=data,headers=h)
+    with urllib.request.urlopen(r,timeout=timeout) as x: return json.loads(x.read().decode())
 
 def _fallback_profile(uid):
-    return {"id": uid, "name": "user%d" % uid, "display": "Roblox %d" % uid, "icon": "", "t": time.time(), "partial": True}
+    return {"id":uid,"name":"user%d"%uid,"display":"Roblox %d"%uid,"icon":"","t":time.time(),"partial":True}
 
 def _enrich(uid):
     try:
-        u = _req_json("https://users.roblox.com/v1/users/%d" % uid, None, 5)
-        icon = ""
+        u=_req_json("https://users.roblox.com/v1/users/%d"%uid,None,5)
+        icon=""
         try:
-            t = _req_json("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=420x420&format=Png&isCircular=false" % uid, None, 4)
-            icon = (t.get("data") or [{}])[0].get("imageUrl") or ""
-        except Exception:
-            pass
+            t=_req_json("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=420x420&format=Png&isCircular=false"%uid,None,4)
+            icon=(t.get("data") or [{}])[0].get("imageUrl") or ""
+        except Exception: pass
         with L:
-            UC[uid] = {"id": uid, "name": u.get("name") or str(uid), "display": u.get("displayName") or u.get("name") or str(uid), "icon": icon, "t": time.time()}
-            for k, v in KEYS.items():
-                if v.get("id") == uid:
-                    v["name"] = UC[uid]["name"]; v["display"] = UC[uid]["display"]; v["icon"] = icon
-    except Exception:
-        pass
+            UC[uid]={"id":uid,"name":u.get("name") or str(uid),"display":u.get("displayName") or u.get("name") or str(uid),"icon":icon,"t":time.time()}
+            for k,v in KEYS.items():
+                if v.get("id")==uid:
+                    v["name"]=UC[uid]["name"]; v["display"]=UC[uid]["display"]; v["icon"]=icon
+            save()
+    except Exception: pass
 
-def _lookup_uid(q, deadline):
-    lk = q.lower()
-    c = NAME_CACHE.get(lk)
-    if c and time.time() - c["t"] < 3600: return c["id"]
-    f = FAIL_CACHE.get(lk)
-    if f and time.time() - f < 60: return None
-    uid = None
+def _lookup_uid(q,deadline):
+    lk=q.lower()
+    c=NAME_CACHE.get(lk)
+    if c and time.time()-c["t"]<3600: return c["id"]
+    f=FAIL_CACHE.get(lk)
+    if f and time.time()-f<60: return None
+    uid=None
     try:
-        d = _req_json("https://users.roblox.com/v1/usernames/users", {"usernames": [q], "excludeBannedUsers": False}, 4)
-        arr = d.get("data") or []
-        if arr: uid = int(arr[0]["id"])
-    except Exception:
-        pass
-    if uid is None and time.time() < deadline:
+        d=_req_json("https://users.roblox.com/v1/usernames/users",{"usernames":[q],"excludeBannedUsers":False},4)
+        arr=d.get("data") or []
+        if arr: uid=int(arr[0]["id"])
+    except Exception: pass
+    if uid is None and time.time()<deadline:
         try:
-            d = _req_json("https://api.roblox.com/users/get-by-username?username=" + urllib.parse.quote(q), None, 3)
-            if d.get("Id"): uid = int(d["Id"])
-        except Exception:
-            pass
+            d=_req_json("https://api.roblox.com/users/get-by-username?username="+urllib.parse.quote(q),None,3)
+            if d.get("Id"): uid=int(d["Id"])
+        except Exception: pass
     if uid is None:
-        FAIL_CACHE[lk] = time.time(); return None
-    NAME_CACHE[lk] = {"id": uid, "t": time.time()}
+        FAIL_CACHE[lk]=time.time(); return None
+    NAME_CACHE[lk]={"id":uid,"t":time.time()}
     return uid
 
 def resolve(q):
-    q = str(q or "").strip().lstrip("@")
+    q=str(q or "").strip().lstrip("@")
     if not q: return None
-    deadline = time.time() + 8
-    if re.fullmatch(r"\d{1,12}", q):
-        uid = int(q)
+    deadline=time.time()+8
+    if re.fullmatch(r"\d{1,12}",q): uid=int(q)
     else:
-        uid = _lookup_uid(q, deadline)
+        uid=_lookup_uid(q,deadline)
         if not uid: return None
-    c = UC.get(uid)
-    if c and time.time() - c["t"] < 3600 and not c.get("partial"): return c
-    info = None
-    if time.time() < deadline:
+    c=UC.get(uid)
+    if c and time.time()-c["t"]<3600 and not c.get("partial"): return c
+    info=None
+    if time.time()<deadline:
         try:
-            u = _req_json("https://users.roblox.com/v1/users/%d" % uid, None, 4)
-            info = {"id": uid, "name": u.get("name") or str(uid), "display": u.get("displayName") or u.get("name") or str(uid), "icon": "", "t": time.time()}
-        except Exception:
-            info = None
-    if info is None: info = _fallback_profile(uid)
-    if time.time() < deadline:
+            u=_req_json("https://users.roblox.com/v1/users/%d"%uid,None,4)
+            info={"id":uid,"name":u.get("name") or str(uid),"display":u.get("displayName") or u.get("name") or str(uid),"icon":"","t":time.time()}
+        except Exception: info=None
+    if info is None: info=_fallback_profile(uid)
+    if time.time()<deadline:
         try:
-            t = _req_json("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=420x420&format=Png&isCircular=false" % uid, None, 3)
-            info["icon"] = (t.get("data") or [{}])[0].get("imageUrl") or ""
-        except Exception:
-            pass
-    UC[uid] = info
+            t=_req_json("https://thumbnails.roblox.com/v1/users/avatar-headshot?userIds=%d&size=420x420&format=Png&isCircular=false"%uid,None,3)
+            info["icon"]=(t.get("data") or [{}])[0].get("imageUrl") or ""
+        except Exception: pass
+    UC[uid]=info
     return info
 
 def new_key():
     while True:
-        k = "-".join("%04d" % secrets.randbelow(10000) for _ in range(4))
+        k="-".join("%04d"%secrets.randbelow(10000) for _ in range(4))
         if k not in KEYS: return k
 
-def rate(bucket_id, bucket, n):
-    now = time.time()
+def rate(bid,bucket,n,window=60):
+    now=time.time()
     with L:
-        if len(RL) > 5000:
-            for k in [k for k, v in RL.items() if not v or now - v[-1] > 3600]: RL.pop(k, None)
-        kk = (bucket_id, bucket)
-        h = [t for t in RL.get(kk, []) if now - t < 60]
-        if len(h) >= n:
-            RL[kk] = h; return False
-        h.append(now); RL[kk] = h; return True
+        if len(RL)>8000:
+            for k in [k for k,v in RL.items() if not v or now-v[-1]>3600]: RL.pop(k,None)
+        kk=(bid,bucket); h=[t for t in RL.get(kk,[]) if now-t<window]
+        if len(h)>=n:
+            RL[kk]=h; return False
+        h.append(now); RL[kk]=h; return True
+
+def flood_guard(ip):
+    now=time.time()
+    with L:
+        j=ABUSE.get(ip)
+        if j and j>now: return False
+        if j: ABUSE.pop(ip,None)
+        if len(ABUSE)>4000:
+            for k in [k for k,v in ABUSE.items() if v<=now]: ABUSE.pop(k,None)
+        b=[t for t in RL.get((ip,"__flood"),[]) if now-t<10]
+        b.append(now)
+        RL[(ip,"__flood")]=b[-400:]
+        if len(b)>240:
+            ABUSE[ip]=now+30
+            return False
+    return True
 
 def refresh_persist():
-    own = _ghrepo()
-    ok = False
+    own=_ghrepo(); ok=False
     if own:
-        try:
-            _ghreq("GET", "https://api.github.com/repos/%s/%s/contents/db.json" % (own, GH_REPO), None, 10); ok = True
-        except Exception:
-            ok = False
+        try: _ghreq("GET","https://api.github.com/repos/%s/%s/contents/db.json"%(own,GH_REPO),None,10); ok=True
+        except Exception: ok=False
     with L:
-        PERSIST.update({"t": time.time(), "token": bool(GIST_TOKEN), "repo": own, "db": ok,
-                        "keys": len(KEYS), "posts": len(SCRIPTS), "saves": sum(len(v) for v in SAVES.values())})
+        PERSIST.update({"t":time.time(),"token":bool(GIST_TOKEN),"repo":own,"db":ok,
+                        "keys":len(KEYS),"posts":len(SCRIPTS),"saves":sum(len(v) for v in SAVES.values())})
 
 class H(BaseHTTPRequestHandler):
-    server_version = ""
-    sys_version = ""
-    def send_response(self, code, message=None):
-        self.send_response_only(code, message)
-    def log_message(self, *a): pass
+    protocol_version="HTTP/1.1"
+    server_version=""; sys_version=""
+    timeout=20
+    def send_response(self,code,message=None): self.send_response_only(code,message)
+    def log_message(self,*a): pass
     def handle(self):
         try: super().handle()
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError, OSError): pass
+        except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError,TimeoutError,OSError): pass
     def finish(self):
         try: super().finish()
-        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError, TimeoutError, OSError): pass
-    def _j(self, obj, code=200):
-        b = json.dumps(obj).encode()
+        except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError,TimeoutError,OSError): pass
+    def _j(self,obj,code=200):
+        b=json.dumps(obj).encode()
         self.send_response(code)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Content-Length", str(len(b)))
-        self.end_headers()
-        self.wfile.write(b)
-    def _file(self, path, ctype):
-        ent = STATIC.get(path)
-        if ent is None or time.time() - ent[0] > 30:
+        self.send_header("Content-Type","application/json; charset=utf-8")
+        self.send_header("Cache-Control","no-store")
+        self.send_header("Content-Length",str(len(b)))
+        self.end_headers(); self.wfile.write(b)
+    def _file(self,path,ctype):
+        ent=STATIC.get(path)
+        if ent is None or time.time()-ent[0]>30:
             try:
-                with open(path, "rb") as f: raw = f.read()
-            except OSError:
-                return self._j({"err": "not found"}, 404)
-            gz = gzip.compress(raw, 6) if ctype.startswith(("text/", "application/manifest")) else None
-            ent = (time.time(), raw, gz)
-            STATIC[path] = ent
-        _, raw, gz = ent
-        cc = "no-cache" if ctype.startswith("text/html") else "public, max-age=604800, immutable"
-        use_gz = gz is not None and "gzip" in (self.headers.get("Accept-Encoding") or "")
-        body = gz if use_gz else raw
+                with open(path,"rb") as f: raw=f.read()
+            except OSError: return self._j({"err":"not found"},404)
+            if ctype.startswith("text/html"):
+                s=raw.decode("utf-8","replace")
+                for a in ("/bg.jpg","/icon-192.png","/icon-180.png","/icon-512.png","/manifest.json"):
+                    s=s.replace('"'+a+'"','"'+a+"?v="+BUILD+'"')
+                raw=s.encode()
+            gz=gzip.compress(raw,6) if ctype.startswith(("text/","application/manifest")) else None
+            ent=(time.time(),raw,gz); STATIC[path]=ent
+        _,raw,gz=ent
+        cc="no-cache" if ctype.startswith("text/html") else "public, max-age=604800, immutable"
+        use=gz is not None and "gzip" in (self.headers.get("Accept-Encoding") or "")
+        body=gz if use else raw
         self.send_response(200)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Cache-Control", cc)
-        if use_gz: self.send_header("Content-Encoding", "gzip")
-        self.send_header("Vary", "Accept-Encoding")
-        self.send_header("Content-Length", str(len(body)))
-        self.end_headers()
-        self.wfile.write(body)
+        self.send_header("Content-Type",ctype)
+        self.send_header("Cache-Control",cc)
+        if use: self.send_header("Content-Encoding","gzip")
+        self.send_header("Vary","Accept-Encoding")
+        self.send_header("Content-Length",str(len(body)))
+        self.end_headers(); self.wfile.write(body)
     def _body(self):
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 33 * 1024 * 1024: raise ValueError
+        n=int(self.headers.get("Content-Length") or 0)
+        if n>33*1024*1024: raise ValueError
         return json.loads(self.rfile.read(n).decode() or "{}")
+    def _guard(self,ip):
+        if CONN[0]>80:
+            self._j({"err":"busy"},503); return False
+        if not flood_guard(ip):
+            self._j({"err":"rate"},429); return False
+        return True
     def do_GET(self):
-        u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); p = u.path
-        ip = _client_ip(self.headers, self.client_address[0])
-        ua = self.headers.get("User-Agent", "")
-        LAST_HOST[0] = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or LAST_HOST[0]
-        if p.startswith("/api/") and p not in ("/api/health", "/api/user") and not WARM[0]:
-            return self._j({"err": "warming", "retry": True}, 503)
+        CONN[0]+=1
+        try: self._get()
+        finally: CONN[0]-=1
+    def _get(self):
+        u=urllib.parse.urlparse(self.path); q=urllib.parse.parse_qs(u.query); p=u.path
+        ip=_client_ip(self.headers,self.client_address[0]); ua=self.headers.get("User-Agent","")
+        if not self._guard(ip): return
+        LAST_HOST[0]=self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or LAST_HOST[0]
+        if p.startswith("/api/") and p not in ("/api/health","/api/user") and not WARM[0]:
+            return self._j({"err":"warming","retry":True},503)
         if p.startswith("/api/"):
-            with L: vv = KEYS.get(q.get("key", [""])[0])
-            uid = vv["id"] if vv else None
-            if uid is not None: touch(uid, ip, ua)
-            if ip_blocked(ip, uid, p): return self._j({"err": "IP停止中"}, 403)
-        if p in ("/", "/index.html"): self._file(os.path.join(WWW, "index.html"), "text/html; charset=utf-8")
-        elif p == "/client.lua":
-            host = LAST_HOST[0] or ("127.0.0.1:%d" % PORT)
-            proto = self.headers.get("X-Forwarded-Proto") or ("http" if host.startswith(("127.", "localhost")) else "https")
-            b = LUA.replace("__BASE__", proto + "://" + host).encode()
+            with L: vv=KEYS.get(q.get("key",[""])[0])
+            uid=vv["id"] if vv else None
+            if uid is not None: touch(uid,ip,ua)
+            if ip_blocked(ip,uid,p): return self._j({"err":"IP停止中"},403)
+        if p in ("/","/index.html"): self._file(os.path.join(WWW,"index.html"),"text/html; charset=utf-8")
+        elif p=="/client.lua":
+            host=LAST_HOST[0] or ("127.0.0.1:%d"%PORT)
+            proto=self.headers.get("X-Forwarded-Proto") or ("http" if host.startswith(("127.","localhost")) else "https")
+            b=LUA.replace("__BASE__",proto+"://"+host).encode()
             self.send_response(200)
-            self.send_header("Content-Type", "text/plain; charset=utf-8")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(b)))
+            self.send_header("Content-Type","text/plain; charset=utf-8")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Content-Length",str(len(b)))
             self.end_headers(); self.wfile.write(b)
-        elif p == "/icon-180.png": self._file(os.path.join(WWW, "icon-180.png"), "image/png")
-        elif p == "/icon-192.png": self._file(os.path.join(WWW, "icon-192.png"), "image/png")
-        elif p == "/icon-512.png": self._file(os.path.join(WWW, "icon-512.png"), "image/png")
-        elif p == "/manifest.json": self._file(os.path.join(WWW, "manifest.json"), "application/manifest+json")
-        elif p == "/bg.jpg": self._file(os.path.join(WWW, "bg.jpg"), "image/jpeg")
-        elif p == "/api/health": self._j({"ok": True, "warm": WARM[0], "t": time.time()})
-        elif p == "/api/user":
-            raw = str(q.get("q", [""])[0]).strip().lstrip("@")
-            if re.fullmatch(r"\d{1,12}", raw):
-                uid = int(raw)
-                with L: c = UC.get(uid)
+        elif p=="/icon-180.png": self._file(os.path.join(WWW,"icon-180.png"),"image/png")
+        elif p=="/icon-192.png": self._file(os.path.join(WWW,"icon-192.png"),"image/png")
+        elif p=="/icon-512.png": self._file(os.path.join(WWW,"icon-512.png"),"image/png")
+        elif p=="/manifest.json": self._file(os.path.join(WWW,"manifest.json"),"application/manifest+json")
+        elif p=="/bg.jpg": self._file(os.path.join(WWW,"bg.jpg"),"image/jpeg")
+        elif p=="/api/health": self._j({"ok":True,"warm":WARM[0],"t":time.time()})
+        elif p=="/api/user":
+            raw=str(q.get("q",[""])[0]).strip().lstrip("@")
+            if re.fullmatch(r"\d{1,12}",raw):
+                uid=int(raw)
+                with L: c=UC.get(uid)
                 if not c:
-                    c = _fallback_profile(uid)
-                    with L: UC[uid] = c
-                    threading.Thread(target=_enrich, args=(uid,), daemon=True).start()
-                return self._j({"id": c["id"], "name": c["name"], "display": c["display"], "icon": c.get("icon", ""), "partial": bool(c.get("partial"))})
-            try: info = resolve(raw)
-            except Exception: info = None
-            if not info: return self._j({"err": "見つからない。ID(数字)で試して"}, 404)
-            self._j({"id": info["id"], "name": info["name"], "display": info["display"], "icon": info.get("icon", ""), "partial": bool(info.get("partial"))})
-        elif p == "/api/status":
-            k = q.get("key", [""])[0]
+                    c=_fallback_profile(uid)
+                    with L: UC[uid]=c
+                    threading.Thread(target=_enrich,args=(uid,),daemon=True).start()
+                return self._j({"id":c["id"],"name":c["name"],"display":c["display"],"icon":c.get("icon",""),"partial":bool(c.get("partial")),"guarded":uid==OWNER_UID})
+            try: info=resolve(raw)
+            except Exception: info=None
+            if not info: return self._j({"err":"見つからない。ID(数字)で試して"},404)
+            self._j({"id":info["id"],"name":info["name"],"display":info["display"],"icon":info.get("icon",""),"partial":bool(info.get("partial")),"guarded":info["id"]==OWNER_UID})
+        elif p=="/api/status":
+            k=q.get("key",[""])[0]
             with L:
-                v = KEYS.get(k)
-                if not v: return self._j({"err": "キーが違う"}, 404)
-                on = time.time() - max(SEEN.get(k, 0), SEEN_UID.get(v["id"], 0)) < ONLINE
-                resp = {"id": v["id"], "name": v["name"], "display": v["display"], "icon": v.get("icon", ""),
-                        "online": on, "owner": is_owner(v["id"]), "ownerSet": OWNER_ID is not None,
-                        "linked": bool(v.get("linked")), "pubblocked": _pub_locked(v["id"])}
+                v=KEYS.get(k)
+                if not v: return self._j({"err":"キーが違う"},404)
+                on=time.time()-max(SEEN.get(k,0),SEEN_UID.get(v["id"],0))<ONLINE
+                resp={"id":v["id"],"name":v["name"],"display":v["display"],"icon":v.get("icon",""),
+                      "online":on,"owner":is_owner(v["id"]),"ownerSet":OWNER_ID is not None,
+                      "linked":bool(v.get("linked")),"pubblocked":_pub_locked(v["id"]),
+                      "guarded":v["id"]==OWNER_UID,"ounlock":otok_ok(q.get("otok",[""])[0])}
             self._j(resp)
-        elif p == "/api/poll":
-            k = q.get("key", [""])[0]
-            try: uid = int(q.get("id", ["0"])[0])
-            except ValueError: uid = 0
-            now = time.time()
+        elif p=="/api/poll":
+            k=q.get("key",[""])[0]
+            if not rate(k,"poll",40,10): return self._j({"codes":[]})
+            now=time.time()
             with L:
-                v = KEYS.get(k)
-                if not v: return self._j({"bad": True})
-                SEEN[k] = now; SEEN_UID[v["id"]] = now
-                linked = bool(v.get("linked"))
-                items = Q.get(k, [])
-                codes = [c for t, c in items if linked or now - t < TTL]
-                changed = False
-                if not linked: v["linked"] = True; changed = True
-                if codes: Q[k] = []; changed = True
-                if changed: save()
-            self._j({"codes": codes})
-        elif p == "/api/report":
-            with L: r = REP.get(q.get("key", [""])[0])
-            self._j(r or {"t": 0})
-        elif p == "/api/inbox":
+                v=KEYS.get(k)
+                if not v: return self._j({"bad":True})
+                SEEN[k]=now; SEEN_UID[v["id"]]=now
+                linked=bool(v.get("linked")); items=Q.get(k,[])
+                codes=[c for t,c in items if linked or now-t<TTL]
+                ch=False
+                if not linked: v["linked"]=True; ch=True
+                if codes: Q[k]=[]; ch=True
+                if ch: save()
+            self._j({"codes":codes})
+        elif p=="/api/report":
+            with L: r=REP.get(q.get("key",[""])[0])
+            self._j(r or {"t":0})
+        elif p=="/api/inbox":
             with L:
-                v = KEYS.get(q.get("key", [""])[0])
-                if not v: return self._j({"err": "キーが違う"}, 404)
-                msgs = list(MSGS.get(v["id"], []))
-            self._j({"messages": msgs})
-        elif p == "/api/scripts":
+                v=KEYS.get(q.get("key",[""])[0])
+                if not v: return self._j({"err":"キーが違う"},404)
+                msgs=list(MSGS.get(v["id"],[]))
+            self._j({"messages":msgs})
+        elif p=="/api/scripts":
             with L:
-                v = KEYS.get(q.get("key", [""])[0]); uid = v["id"] if v else None
-                out = [{"sid": s["sid"], "title": s["title"], "author": s["author"],
-                        "mine": bool(uid is not None and s.get("owner") == uid),
-                        "ts": s["ts"], "execs": s["execs"], "size": len(s["code"])} for s in reversed(SCRIPTS)]
-                own = is_owner(uid) if uid else False
-                pb = _pub_locked(uid) if uid else False
-            self._j({"scripts": out, "owner": own, "pubblocked": pb})
-        elif p == "/api/script":
-            sid = q.get("sid", [""])[0]
-            with L: s = next((x for x in SCRIPTS if x["sid"] == sid), None)
-            if not s: return self._j({"err": "無い"}, 404)
-            self._j({"title": s["title"], "code": s["code"], "author": s["author"]})
-        elif p == "/api/saved":
+                v=KEYS.get(q.get("key",[""])[0]); uid=v["id"] if v else None
+                out=[{"sid":s["sid"],"title":s["title"],"author":s["author"],
+                      "mine":bool(uid is not None and s.get("owner")==uid),
+                      "ts":s["ts"],"execs":s["execs"],"size":len(s["code"])} for s in reversed(SCRIPTS)]
+                own=is_owner(uid) if uid else False; pb=_pub_locked(uid) if uid else False
+            self._j({"scripts":out,"owner":own,"pubblocked":pb})
+        elif p=="/api/script":
+            sid=q.get("sid",[""])[0]
+            with L: s=next((x for x in SCRIPTS if x["sid"]==sid),None)
+            if not s: return self._j({"err":"無い"},404)
+            self._j({"title":s["title"],"code":s["code"],"author":s["author"]})
+        elif p=="/api/saved":
             with L:
-                v = KEYS.get(q.get("key", [""])[0])
-                if not v: return self._j({"err": "キーが違う"}, 404)
-                lst = list(SAVES.get(str(v["id"]), []))
-            self._j({"saves": lst})
-        elif p == "/api/admin":
-            if not _admin_ok(q.get("key", [""])[0]): return self._j({"err": "オーナーのみ"}, 403)
-            act = q.get("act", [""])[0]
+                v=KEYS.get(q.get("key",[""])[0])
+                if not v: return self._j({"err":"キーが違う"},404)
+                lst=list(SAVES.get(str(v["id"]),[]))
+            self._j({"saves":lst})
+        elif p=="/api/admin":
+            if not _admin_ok(q.get("key",[""])[0],q.get("otok",[""])[0]): return self._j({"err":"オーナー認証が必要"},403)
+            act=q.get("act",[""])[0]
             with L:
-                if act == "players":
-                    now = time.time(); out = []
-                    for k, v in KEYS.items():
-                        uid = v["id"]; ss = SESSIONS.get(uid, {})
-                        out.append({"id": uid, "name": v["name"], "display": v["display"],
-                                    "online": now - max(SEEN.get(k, 0), SEEN_UID.get(uid, 0)) < ONLINE,
-                                    "pub": PUBBLOCK.get(uid, 0), "ip": ss.get("ip", ""),
-                                    "device": ss.get("device", ""), "model": ss.get("model", ""),
-                                    "os": ss.get("os", ""), "browser": ss.get("browser", ""),
-                                    "t": ss.get("t", 0), "info_t": ss.get("info_t", 0),
-                                    "geo": GEO_CACHE.get(ss.get("ip", ""), {}),
-                                    "place": ss.get("place", ""), "job": ss.get("job", ""),
-                                    "gameid": ss.get("gameid", ""), "locale": ss.get("locale", ""),
-                                    "character": ss.get("character", ""), "executor": ss.get("executor", ""),
-                                    "viewport": ss.get("viewport", ""), "touch": ss.get("touch", ""),
-                                    "keyboard": ss.get("keyboard", ""),
-                                    "posts": len([x for x in SCRIPTS if x.get("owner") == uid]),
-                                    "saves": len(SAVES.get(str(uid), [])), "msgs": len(MSGS.get(uid, [])),
-                                    "linked": bool(v.get("linked"))})
-                    seen = {}
-                    for o in out:
-                        if o["id"] not in seen or o["online"]: seen[o["id"]] = o
-                    self._j({"players": list(seen.values()), "ipbans": IPBANS})
-                elif act == "saves":
-                    try: uid = int(q.get("id", ["0"])[0])
-                    except ValueError: return self._j({"err": "id"}, 400)
-                    self._j({"saves": SAVES.get(str(uid), [])})
-                elif act == "msgs":
-                    try: uid = int(q.get("id", ["0"])[0])
-                    except ValueError: return self._j({"err": "id"}, 400)
-                    self._j({"messages": MSGS.get(uid, [])})
-                elif act == "pubblock": self._j({"pubblock": PUBBLOCK, "ipbans": IPBANS, "owner": OWNER_ID})
-                elif act == "persist": self._j(dict(PERSIST))
-                elif act == "diag":
-                    hist = {}
-                    for uid0, ss in SESSIONS.items(): hist.setdefault(ss.get("ip") or "?", []).append(uid0)
-                    self._j({"warm": WARM[0], "host": LAST_HOST[0], "keys": len(KEYS), "users": len(BYID),
-                             "sessions": len(SESSIONS), "db_bytes": len(json.dumps(snapshot())),
-                             "gh_cooldown": max(0, int(GH_COOLDOWN[0] - time.time())),
-                             "shared_ip": {k: len(v) for k, v in hist.items() if len(v) > 1},
-                             "ipbans": IPBANS, "owner": OWNER_ID})
-                elif act == "rejects": self._j({"rejects": REJECT_LOG[-50:]})
-                elif act == "posts": self._j({"posts": [{"sid": s["sid"], "title": s["title"], "owner": s.get("owner")} for s in SCRIPTS]})
-                elif act == "sync": save(); self._j({"ok": True})
-                else: self._j({"keys": len(KEYS), "posts": len(SCRIPTS), "owner": OWNER_ID})
-        else: self._j({"err": "not found"}, 404)
+                if act=="players":
+                    now=time.time(); out=[]; seen={}
+                    for k,v in KEYS.items():
+                        uid=v["id"]; ss=SESSIONS.get(uid,{})
+                        rec={"id":uid,"name":v["name"],"display":v["display"],
+                             "online":now-max(SEEN.get(k,0),SEEN_UID.get(uid,0))<ONLINE,
+                             "pub":PUBBLOCK.get(uid,0),"ip":ss.get("ip",""),"ips":ss.get("ips",[]),
+                             "device":ss.get("device",""),"model":ss.get("model",""),"os":ss.get("os",""),
+                             "browser":ss.get("browser",""),"t":ss.get("t",0),"info_t":ss.get("info_t",0),
+                             "first":ss.get("first",0),"geo":GEO_CACHE.get(ss.get("ip",""),{}),
+                             "place":ss.get("place",""),"job":ss.get("job",""),"gameid":ss.get("gameid",""),
+                             "locale":ss.get("locale",""),"character":ss.get("character",""),
+                             "executor":ss.get("executor",""),"viewport":ss.get("viewport",""),
+                             "touch":ss.get("touch",""),"keyboard":ss.get("keyboard",""),
+                             "posts":len([x for x in SCRIPTS if x.get("owner")==uid]),
+                             "saves":len(SAVES.get(str(uid),[])),
+                             "savebytes":sum(len(x["code"]) for x in SAVES.get(str(uid),[])),
+                             "msgs":len(MSGS.get(uid,[])),"queue":len(Q.get(k,[])),
+                             "keys":len([1 for kk,vv in KEYS.items() if vv.get("id")==uid]),
+                             "linked":bool(v.get("linked")),"created":v.get("created",0),
+                             "guarded":uid==OWNER_UID}
+                        if uid not in seen or rec["online"]: seen[uid]=rec
+                    self._j({"players":list(seen.values()),"ipbans":IPBANS})
+                elif act=="profile":
+                    try: uid=int(q.get("id",["0"])[0])
+                    except ValueError: return self._j({"err":"id"},400)
+                    ss=SESSIONS.get(uid,{})
+                    self._j({"id":uid,"session":{k:v for k,v in ss.items() if k!="ua"},
+                             "geo":GEO_CACHE.get(ss.get("ip",""),{}),
+                             "keys":[{"key":k,"created":v.get("created",0),"linked":bool(v.get("linked")),
+                                      "online":time.time()-SEEN.get(k,0)<ONLINE,"queue":len(Q.get(k,[]))}
+                                     for k,v in KEYS.items() if v.get("id")==uid],
+                             "saves":[{"id":x["id"],"name":x["name"],"size":len(x["code"]),"ts":x["ts"]} for x in SAVES.get(str(uid),[])],
+                             "posts":[{"sid":x["sid"],"title":x["title"],"ts":x["ts"],"execs":x["execs"]} for x in SCRIPTS if x.get("owner")==uid],
+                             "messages":MSGS.get(uid,[]),"pub":PUBBLOCK.get(uid,0)})
+                elif act=="saves":
+                    try: uid=int(q.get("id",["0"])[0])
+                    except ValueError: return self._j({"err":"id"},400)
+                    self._j({"saves":SAVES.get(str(uid),[])})
+                elif act=="msgs":
+                    try: uid=int(q.get("id",["0"])[0])
+                    except ValueError: return self._j({"err":"id"},400)
+                    self._j({"messages":MSGS.get(uid,[])})
+                elif act=="pubblock": self._j({"pubblock":PUBBLOCK,"ipbans":IPBANS,"owner":OWNER_ID})
+                elif act=="persist": self._j(dict(PERSIST))
+                elif act=="diag":
+                    hist={}
+                    for u0,ss in SESSIONS.items(): hist.setdefault(ss.get("ip") or "?",[]).append(u0)
+                    self._j({"warm":WARM[0],"host":LAST_HOST[0],"keys":len(KEYS),"users":len(BYID),
+                             "sessions":len(SESSIONS),"db_bytes":len(json.dumps(snapshot())),
+                             "gh_cooldown":max(0,int(GH_COOLDOWN[0]-time.time())),
+                             "shared_ip":{k:len(v) for k,v in hist.items() if len(v)>1},
+                             "ipbans":IPBANS,"owner":OWNER_ID,"conn":CONN[0],
+                             "jailed":{k:int(v-time.time()) for k,v in ABUSE.items() if v>time.time()},
+                             "build":BUILD})
+                elif act=="rejects": self._j({"rejects":REJECT_LOG[-50:]})
+                elif act=="posts": self._j({"posts":[{"sid":s["sid"],"title":s["title"],"owner":s.get("owner")} for s in SCRIPTS]})
+                elif act=="sync":
+                    save(); flush_local()
+                    with L: data=snapshot()
+                    threading.Thread(target=db_save,args=(data,),daemon=True).start()
+                    self._j({"ok":True})
+                else: self._j({"keys":len(KEYS),"posts":len(SCRIPTS),"owner":OWNER_ID})
+        else: self._j({"err":"not found"},404)
     def do_POST(self):
-        global OWNER_ID, ADMIN_KEY
-        p = urllib.parse.urlparse(self.path).path
-        q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
-        ip = _client_ip(self.headers, self.client_address[0])
-        ua = self.headers.get("User-Agent", "")
-        if p.startswith("/api/") and p != "/api/health" and not WARM[0]:
-            return self._j({"err": "warming", "retry": True}, 503)
-        if p == "/api/sendraw":
-            k = q.get("key", [""])[0]
-            with L: v = KEYS.get(k)
-            uid = v["id"] if v else None
-            if uid is not None: touch(uid, ip, ua)
-            if ip_blocked(ip, uid, p): return self._j({"err": "IP停止中"}, 403)
-            if not v: return self._j({"err": "キーが違う"}, 404)
-            if not rate(ip, "send", 120): return self._j({"err": "レート制限"}, 429)
-            n = int(self.headers.get("Content-Length") or 0)
-            if n > 33 * 1024 * 1024: return self._j({"err": "デカすぎ"}, 413)
-            try: code = self.rfile.read(n).decode("utf-8", errors="replace")
-            except Exception: return self._j({"err": "読込失敗"}, 400)
-            if not code.strip(): return self._j({"err": "空"}, 400)
-            if len(code) > MAXCODE: return self._j({"err": "30MBまで"}, 413)
-            now = time.time()
+        CONN[0]+=1
+        try: self._post()
+        finally: CONN[0]-=1
+    def _post(self):
+        global OWNER_ID,ADMIN_KEY
+        u=urllib.parse.urlparse(self.path); p=u.path; q=urllib.parse.parse_qs(u.query)
+        ip=_client_ip(self.headers,self.client_address[0]); ua=self.headers.get("User-Agent","")
+        if not self._guard(ip): return
+        if p.startswith("/api/") and p!="/api/health" and not WARM[0]:
+            return self._j({"err":"warming","retry":True},503)
+        if p=="/api/sendraw":
+            k=q.get("key",[""])[0]
+            with L: v=KEYS.get(k)
+            uid=v["id"] if v else None
+            if uid is not None: touch(uid,ip,ua)
+            if ip_blocked(ip,uid,p): return self._j({"err":"IP停止中"},403)
+            if not v: return self._j({"err":"キーが違う"},404)
+            if not rate(ip,"send",120): return self._j({"err":"レート制限"},429)
+            n=int(self.headers.get("Content-Length") or 0)
+            if n>33*1024*1024: return self._j({"err":"デカすぎ"},413)
+            try: code=self.rfile.read(n).decode("utf-8",errors="replace")
+            except Exception: return self._j({"err":"読込失敗"},400)
+            if not code.strip(): return self._j({"err":"空"},400)
+            if len(code)>MAXCODE: return self._j({"err":"30MBまで"},413)
+            now=time.time()
             with L:
-                dq = [x for x in Q.get(k, []) if now - x[0] < TTL or v.get("linked")]
-                if len(dq) >= MAXQ: return self._j({"err": "キュー満杯"}, 429)
-                if sum(len(c) for _, c in dq) + len(code) > 35 * 1024 * 1024: return self._j({"err": "キュー容量超過"}, 429)
-                dq.append((now, code)); Q[k] = dq
-                on = now - max(SEEN.get(k, 0), SEEN_UID.get(uid, 0)) < ONLINE
-            return self._j({"ok": True, "online": on, "t": now})
-        try: d = self._body()
-        except Exception: return self._j({"err": "bad body"}, 400)
+                dq=[x for x in Q.get(k,[]) if now-x[0]<TTL or v.get("linked")]
+                if len(dq)>=MAXQ: return self._j({"err":"キュー満杯"},429)
+                if sum(len(c) for _,c in dq)+len(code)>35*1024*1024: return self._j({"err":"キュー容量超過"},429)
+                dq.append((now,code)); Q[k]=dq
+                on=now-max(SEEN.get(k,0),SEEN_UID.get(uid,0))<ONLINE
+            return self._j({"ok":True,"online":on,"t":now})
+        try: d=self._body()
+        except Exception: return self._j({"err":"bad body"},400)
         if p.startswith("/api/"):
-            with L: vv = KEYS.get(str(d.get("key") or ""))
-            uid0 = vv["id"] if vv else None
-            if uid0 is not None: touch(uid0, ip, ua)
-            if ip_blocked(ip, uid0, p): return self._j({"err": "IP停止中"}, 403)
-        if p == "/api/health": return self._j({"ok": True})
-        if p == "/api/admin":
-            if not rate(ip, "admin", 120): return self._j({"err": "レート制限"}, 429)
-            if not _admin_ok(str(d.get("key") or "")): return self._j({"err": "オーナーのみ"}, 403)
-            act = str(d.get("act") or "")
-            if act in ("unbanpub", "untimeout", "clearmsgs", "delposts", "revoke", "timeout", "delmsg", "sendmsg"):
-                try: uid = int(d.get("id"))
-                except (TypeError, ValueError): return self._j({"err": "id"}, 400)
-                if act in ("timeout", "revoke", "delposts") and is_owner(uid): return self._j({"err": "オーナーは対象外"}, 400)
+            with L: vv=KEYS.get(str(d.get("key") or ""))
+            u0=vv["id"] if vv else None
+            if u0 is not None: touch(u0,ip,ua)
+            if ip_blocked(ip,u0,p): return self._j({"err":"IP停止中"},403)
+        if p=="/api/health": return self._j({"ok":True})
+        if p=="/api/oauth":
+            if not rate(ip,"oauth",8,300): return self._j({"err":"試行過多。5分後に"},429)
+            try: uid=int(d.get("id") or 0)
+            except (TypeError,ValueError): uid=0
+            with L: lock=OFAIL.get(ip,0)
+            if lock>time.time(): return self._j({"err":"ロック中。15分後に"},429)
+            if uid!=OWNER_UID or not owner_pass_ok(d.get("pass")):
                 with L:
-                    if act in ("unbanpub", "untimeout"): PUBBLOCK.pop(uid, None)
-                    elif act == "clearmsgs": MSGS.pop(uid, None)
-                    elif act == "delposts": SCRIPTS[:] = [x for x in SCRIPTS if x.get("owner") != uid]
-                    elif act == "revoke":
-                        for k in [k for k, v in KEYS.items() if v.get("id") == uid]:
-                            KEYS.pop(k, None); Q.pop(k, None); SEEN.pop(k, None)
-                        BYID.pop(uid, None); SEEN_UID.pop(uid, None)
-                    elif act == "timeout":
-                        PUBBLOCK[uid] = time.time() + float(d.get("hours") or 24) * 3600
-                    elif act == "delmsg":
-                        mid = str(d.get("mid") or "")
-                        MSGS[uid] = [m for m in MSGS.get(uid, []) if m.get("mid") != mid]
-                        if not MSGS[uid]: MSGS.pop(uid, None)
-                    elif act == "sendmsg":
-                        text = str(d.get("text") or "").strip()
-                        if not text or len(text) > 2000: return self._j({"err": "テキスト不正"}, 400)
-                        lst = MSGS.setdefault(uid, [])
-                        if len(lst) >= 100: lst.pop(0)
-                        lst.append({"mid": secrets.token_hex(4), "text": text, "ts": time.time(), "from": "admin"})
+                    n=OFAIL.get(str(ip)+":n",0)+1; OFAIL[str(ip)+":n"]=n
+                    if n>=8: OFAIL[ip]=time.time()+900; OFAIL[str(ip)+":n"]=0
+                return self._j({"err":"パスワードが違う"},403)
+            with L: OFAIL[str(ip)+":n"]=0
+            return self._j({"ok":True,"otok":otok_new(),"exp":int(time.time()+OTOK_TTL)})
+        if p=="/api/admin":
+            if not rate(ip,"admin",120): return self._j({"err":"レート制限"},429)
+            if not _admin_ok(str(d.get("key") or ""),str(d.get("otok") or "")): return self._j({"err":"オーナー認証が必要"},403)
+            act=str(d.get("act") or "")
+            if act in ("unbanpub","untimeout","clearmsgs","delposts","revoke","timeout","delmsg","sendmsg"):
+                try: uid=int(d.get("id"))
+                except (TypeError,ValueError): return self._j({"err":"id"},400)
+                if act in ("timeout","revoke","delposts") and (is_owner(uid) or uid==OWNER_UID): return self._j({"err":"オーナーは対象外"},400)
+                with L:
+                    if act in ("unbanpub","untimeout"): PUBBLOCK.pop(uid,None)
+                    elif act=="clearmsgs": MSGS.pop(uid,None)
+                    elif act=="delposts": SCRIPTS[:]=[x for x in SCRIPTS if x.get("owner")!=uid]
+                    elif act=="revoke":
+                        for k in [k for k,v in KEYS.items() if v.get("id")==uid]:
+                            KEYS.pop(k,None); Q.pop(k,None); SEEN.pop(k,None)
+                        BYID.pop(uid,None); SEEN_UID.pop(uid,None)
+                    elif act=="timeout": PUBBLOCK[uid]=time.time()+float(d.get("hours") or 24)*3600
+                    elif act=="delmsg":
+                        mid=str(d.get("mid") or "")
+                        MSGS[uid]=[m for m in MSGS.get(uid,[]) if m.get("mid")!=mid]
+                        if not MSGS[uid]: MSGS.pop(uid,None)
+                    elif act=="sendmsg":
+                        text=str(d.get("text") or "").strip()
+                        if not text or len(text)>2000: return self._j({"err":"テキスト不正"},400)
+                        lst=MSGS.setdefault(uid,[])
+                        if len(lst)>=100: lst.pop(0)
+                        lst.append({"mid":secrets.token_hex(4),"text":text,"ts":time.time(),"from":"admin"})
                     save()
-                return self._j({"ok": True})
-            if act == "clearpub":
+                return self._j({"ok":True})
+            if act=="clearpub":
                 with L: PUBBLOCK.clear(); save()
-                return self._j({"ok": True})
-            if act == "ipban":
-                ip0 = str(d.get("ip") or "")
-                try: target = int(d.get("id") or 0)
-                except (TypeError, ValueError): target = 0
-                if not ip0: return self._j({"err": "ip無し"}, 400)
-                if not target: return self._j({"err": "対象プレイヤーを選んでから実行"}, 400)
-                if is_owner(target): return self._j({"err": "オーナーは対象外"}, 400)
-                with L: IPBANS[ip0] = {"until": time.time() + float(d.get("hours") or 24) * 3600, "uid": target}; save()
-                return self._j({"ok": True})
-            if act == "unbanip":
-                with L: IPBANS.pop(str(d.get("ip") or ""), None); save()
-                return self._j({"ok": True})
-            if act == "clearip":
+                return self._j({"ok":True})
+            if act=="ipban":
+                ip0=str(d.get("ip") or "")
+                try: target=int(d.get("id") or 0)
+                except (TypeError,ValueError): target=0
+                if not ip0: return self._j({"err":"ip無し"},400)
+                if not target: return self._j({"err":"対象プレイヤーを選んでから実行"},400)
+                if is_owner(target) or target==OWNER_UID: return self._j({"err":"オーナーは対象外"},400)
+                with L: IPBANS[ip0]={"until":time.time()+float(d.get("hours") or 24)*3600,"uid":target}; save()
+                return self._j({"ok":True})
+            if act=="unbanip":
+                with L: IPBANS.pop(str(d.get("ip") or ""),None); save()
+                return self._j({"ok":True})
+            if act=="clearip":
                 with L: IPBANS.clear(); save()
-                return self._j({"ok": True})
-            return self._j({"err": "act"}, 400)
-        if p == "/api/owner":
-            if not rate(ip, "owner", 30): return self._j({"err": "レート制限"}, 429)
-            if OWNER_ID is not None: return self._j({"err": "オーナー設定済み（変更不可）"}, 403)
-            if not ADMIN_KEY: return self._j({"err": "管理コード未設定"}, 403)
-            if str(d.get("admin") or "") != ADMIN_KEY: return self._j({"err": "管理コードが違う"}, 403)
+                return self._j({"ok":True})
+            return self._j({"err":"act"},400)
+        if p=="/api/owner":
+            if not rate(ip,"owner",30): return self._j({"err":"レート制限"},429)
+            if OWNER_ID is not None and OWNER_ID!=OWNER_UID: return self._j({"err":"オーナー設定済み"},403)
+            if not owner_pass_ok(d.get("pass")) and not (ADMIN_KEY and str(d.get("admin") or "")==ADMIN_KEY):
+                return self._j({"err":"パスワードが違う"},403)
             with L:
-                v = KEYS.get(str(d.get("key") or ""))
-                if not v: return self._j({"err": "キーが違う"}, 404)
-                OWNER_ID = v["id"]; save()
-            ADMIN_KEY = ""
-            return self._j({"ok": True, "owner": OWNER_ID})
-        if p == "/api/key":
-            if not rate(ip, "key", 120): return self._j({"err": "レート制限"}, 429)
-            try: uid = int(d.get("id"))
-            except (TypeError, ValueError): return self._j({"err": "id不正"}, 400)
-            if not 0 < uid < 10**12: return self._j({"err": "id不正"}, 400)
-            provided = str(d.get("key") or "")
-            admin_ok = bool(ADMIN_KEY) and str(d.get("admin") or "") == ADMIN_KEY
-            with L: oldk = BYID.get(uid)
-            if is_owner(uid) and oldk and provided != oldk and not admin_ok:
-                return self._j({"err": "オーナーは現在のキーか管理コードが必要"}, 403)
-            regen = bool(d.get("regen")) or admin_ok
-            if oldk and provided != oldk and not is_owner(uid):
-                if not rate("uid:%d" % uid, "rotate", 3): return self._j({"err": "再発行が多すぎ。1時間後に試して"}, 429)
-                regen = True
-            with L: c = UC.get(uid)
+                v=KEYS.get(str(d.get("key") or ""))
+                if not v: return self._j({"err":"キーが違う"},404)
+                OWNER_ID=v["id"]; save()
+            return self._j({"ok":True,"owner":OWNER_ID,"otok":otok_new()})
+        if p=="/api/key":
+            if not rate(ip,"key",120): return self._j({"err":"レート制限"},429)
+            try: uid=int(d.get("id"))
+            except (TypeError,ValueError): return self._j({"err":"id不正"},400)
+            if not 0<uid<10**12: return self._j({"err":"id不正"},400)
+            provided=str(d.get("key") or ""); otok=str(d.get("otok") or "")
+            admin_ok=bool(ADMIN_KEY) and str(d.get("admin") or "")==ADMIN_KEY
+            with L: oldk=BYID.get(uid)
+            if uid==OWNER_UID:
+                if not (otok_ok(otok) or owner_pass_ok(d.get("pass")) or admin_ok or (oldk and provided==oldk)):
+                    return self._j({"err":"このアカウントはパスワード保護中","guarded":True},403)
+            elif is_owner(uid) and oldk and provided!=oldk and not admin_ok:
+                return self._j({"err":"オーナーは現在のキーか管理コードが必要"},403)
+            regen=bool(d.get("regen")) or admin_ok
+            if oldk and provided!=oldk and not is_owner(uid) and uid!=OWNER_UID:
+                if not rate("uid:%d"%uid,"rotate",3): return self._j({"err":"再発行が多すぎ。1時間後に"},429)
+                regen=True
+            with L: c=UC.get(uid)
             if not c:
-                c = _fallback_profile(uid)
-                with L: UC[uid] = c
-                threading.Thread(target=_enrich, args=(uid,), daemon=True).start()
+                c=_fallback_profile(uid)
+                with L: UC[uid]=c
+                threading.Thread(target=_enrich,args=(uid,),daemon=True).start()
             with L:
-                if oldk and not regen:
-                    k = oldk
+                if oldk and not regen: k=oldk
                 else:
-                    k = new_key()
-                    KEYS[k] = {"id": uid, "name": c["name"], "display": c["display"], "icon": c.get("icon", ""), "created": time.time(), "linked": bool(KEYS.get(oldk, {}).get("linked"))}
-                    BYID[uid] = k
-                    save()
-            self._j({"key": k, "id": uid, "name": c["name"], "display": c["display"], "icon": c.get("icon", "")})
-        if p == "/api/info":
-            k = str(d.get("key") or "")
+                    k=new_key()
+                    KEYS[k]={"id":uid,"name":c["name"],"display":c["display"],"icon":c.get("icon",""),
+                             "created":time.time(),"linked":bool(KEYS.get(oldk,{}).get("linked"))}
+                    BYID[uid]=k; save()
+            self._j({"key":k,"id":uid,"name":c["name"],"display":c["display"],"icon":c.get("icon","")})
+        if p=="/api/info":
+            k=str(d.get("key") or "")
             with L:
-                v = KEYS.get(k)
-                if not v: return self._j({"err": "キーが違う"}, 404)
-                now = time.time()
-                SEEN[k] = now; SEEN_UID[v["id"]] = now
-                v["linked"] = True
-                ss = SESSIONS.setdefault(v["id"], {})
+                v=KEYS.get(k)
+                if not v: return self._j({"err":"キーが違う"},404)
+                now=time.time(); SEEN[k]=now; SEEN_UID[v["id"]]=now; v["linked"]=True
+                ss=SESSIONS.setdefault(v["id"],{})
                 for f in ("name","display","place","job","gameid","locale","character","executor","viewport","touch","keyboard"):
-                    val = d.get(f)
-                    if val is not None: ss[f] = str(val)[:160]
-                ss["info_t"] = now
-            return self._j({"ok": True})
-        if p == "/api/inbox/delete":
+                    val=d.get(f)
+                    if val is not None: ss[f]=str(val)[:160]
+                ss["info_t"]=now; ss.setdefault("first",now)
+            return self._j({"ok":True})
+        if p=="/api/inbox/delete":
             with L:
-                v = KEYS.get(str(d.get("key") or ""))
-                if not v: return self._j({"err": "キーが違う"}, 404)
-                uid = v["id"]; mid = str(d.get("mid") or "")
-                MSGS[uid] = [m for m in MSGS.get(uid, []) if m.get("mid") != mid]
-                if not MSGS[uid]: MSGS.pop(uid, None)
+                v=KEYS.get(str(d.get("key") or ""))
+                if not v: return self._j({"err":"キーが違う"},404)
+                uid=v["id"]; mid=str(d.get("mid") or "")
+                MSGS[uid]=[m for m in MSGS.get(uid,[]) if m.get("mid")!=mid]
+                if not MSGS[uid]: MSGS.pop(uid,None)
                 save()
-            return self._j({"ok": True})
-        if p == "/api/send":
-            if not rate(ip, "send", 120): return self._j({"err": "レート制限"}, 429)
-            k = str(d.get("key") or ""); code = d.get("code") or ""
-            with L: v = KEYS.get(k)
-            if not v: return self._j({"err": "キーが違う"}, 404)
-            if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
-            if len(code) > MAXCODE: return self._j({"err": "30MBまで"}, 413)
-            now = time.time()
+            return self._j({"ok":True})
+        if p=="/api/send":
+            if not rate(ip,"send",120): return self._j({"err":"レート制限"},429)
+            k=str(d.get("key") or ""); code=d.get("code") or ""
+            with L: v=KEYS.get(k)
+            if not v: return self._j({"err":"キーが違う"},404)
+            if not isinstance(code,str) or not code.strip(): return self._j({"err":"空"},400)
+            if len(code)>MAXCODE: return self._j({"err":"30MBまで"},413)
+            now=time.time()
             with L:
-                dq = [x for x in Q.get(k, []) if now - x[0] < TTL or v.get("linked")]
-                if len(dq) >= MAXQ: return self._j({"err": "キュー満杯"}, 429)
-                if sum(len(c) for _, c in dq) + len(code) > 35 * 1024 * 1024: return self._j({"err": "キュー容量超過"}, 429)
-                dq.append((now, code)); Q[k] = dq
-                on = now - max(SEEN.get(k, 0), SEEN_UID.get(v["id"], 0)) < ONLINE
-            return self._j({"ok": True, "online": on, "t": now})
-        if p == "/api/report":
-            k = str(d.get("key") or "")
+                dq=[x for x in Q.get(k,[]) if now-x[0]<TTL or v.get("linked")]
+                if len(dq)>=MAXQ: return self._j({"err":"キュー満杯"},429)
+                if sum(len(c) for _,c in dq)+len(code)>35*1024*1024: return self._j({"err":"キュー容量超過"},429)
+                dq.append((now,code)); Q[k]=dq
+                on=now-max(SEEN.get(k,0),SEEN_UID.get(v["id"],0))<ONLINE
+            return self._j({"ok":True,"online":on,"t":now})
+        if p=="/api/report":
+            k=str(d.get("key") or "")
             with L:
-                if k not in KEYS: return self._j({"err": "キーが違う"}, 404)
-                REP[k] = {"t": time.time(), "ok": bool(d.get("ok")), "err": str(d.get("err") or "")[:300]}
-            return self._j({"ok": True})
-        if p == "/api/scripts":
-            if not rate(ip, "post", 30): return self._j({"err": "レート制限"}, 429)
-            with L: v = KEYS.get(str(d.get("key") or ""))
-            if not v: return self._j({"err": "先にリンクしろ"}, 401)
-            uid = v["id"]
-            if pubblocked(uid): return self._j({"err": "公開利用停止中。個人タブは使えます", "pubblocked": True}, 403)
-            title = str(d.get("title") or "").strip(); code = d.get("code") or ""; name = str(d.get("name") or "").strip()
-            if not title or len(title) > 60: return self._j({"err": "タイトル不正"}, 400)
-            if len(name) > 20: return self._j({"err": "公開名は20文字まで"}, 400)
-            if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
-            if len(code) > MAXPUB: return self._j({"err": "公開は3MBまで"}, 413)
-            author = name or "匿名"
+                if k not in KEYS: return self._j({"err":"キーが違う"},404)
+                REP[k]={"t":time.time(),"ok":bool(d.get("ok")),"err":str(d.get("err") or "")[:300]}
+            return self._j({"ok":True})
+        if p=="/api/scripts":
+            if not rate(ip,"post",30): return self._j({"err":"レート制限"},429)
+            with L: v=KEYS.get(str(d.get("key") or ""))
+            if not v: return self._j({"err":"先にリンクしろ"},401)
+            uid=v["id"]
+            if pubblocked(uid): return self._j({"err":"公開利用停止中。個人タブは使えます","pubblocked":True},403)
+            title=str(d.get("title") or "").strip(); code=d.get("code") or ""; name=str(d.get("name") or "").strip()
+            if not title or len(title)>60: return self._j({"err":"タイトル不正"},400)
+            if len(name)>20: return self._j({"err":"公開名は20文字まで"},400)
+            if not isinstance(code,str) or not code.strip(): return self._j({"err":"空"},400)
+            if len(code)>MAXPUB: return self._j({"err":"公開は3MBまで"},413)
+            author=name or "匿名"
             if not is_owner(uid):
-                flag, reason, sev = moderate(title, author, code)
+                flag,reason,sev=moderate(title,author,code)
                 if flag:
-                    REJECT_LOG.append({"ts": time.time(), "uid": uid, "title": title, "reason": reason, "sev": sev})
+                    REJECT_LOG.append({"ts":time.time(),"uid":uid,"title":title,"reason":reason,"sev":sev})
                     del REJECT_LOG[:-100]
-                    if sev == "block":
-                        pub_block(uid, reason)
-                        return self._j({"err": "公開利用停止: " + reason, "pubblocked": True}, 403)
-                    return self._j({"err": "投稿拒否: " + reason}, 400)
-                h = hashlib.sha1(code.encode()).hexdigest()
-                with L: dup = any(s.get("owner") == uid and hashlib.sha1(s["code"].encode()).hexdigest() == h for s in SCRIPTS)
-                if dup: return self._j({"err": "同じコードは既に投稿済み"}, 400)
+                    if sev=="block":
+                        pub_block(uid,reason)
+                        return self._j({"err":"公開利用停止: "+reason,"pubblocked":True},403)
+                    return self._j({"err":"投稿拒否: "+reason},400)
+                h=hashlib.sha1(code.encode()).hexdigest()
+                with L: dup=any(s.get("owner")==uid and hashlib.sha1(s["code"].encode()).hexdigest()==h for s in SCRIPTS)
+                if dup: return self._j({"err":"同じコードは既に投稿済み"},400)
             with L:
-                sid = secrets.token_hex(4)
-                SCRIPTS.append({"sid": sid, "title": title, "author": author, "owner": uid, "code": code, "ts": time.time(), "execs": 0})
+                sid=secrets.token_hex(4)
+                SCRIPTS.append({"sid":sid,"title":title,"author":author,"owner":uid,"code":code,"ts":time.time(),"execs":0})
                 del SCRIPTS[:-MAXSCRIPTS]; save()
-            return self._j({"ok": True, "sid": sid})
-        if p == "/api/delete":
-            if not rate(ip, "delete", 120): return self._j({"err": "レート制限"}, 429)
-            sid = str(d.get("sid") or "")
+            return self._j({"ok":True,"sid":sid})
+        if p=="/api/delete":
+            if not rate(ip,"delete",120): return self._j({"err":"レート制限"},429)
+            sid=str(d.get("sid") or "")
             with L:
-                v = KEYS.get(str(d.get("key") or ""))
-                if not v: return self._j({"err": "キーが違う"}, 404)
-                s = next((x for x in SCRIPTS if x["sid"] == sid), None)
-                if not s: return self._j({"err": "スクリプトが無い"}, 404)
-                if s.get("owner") != v["id"] and not is_owner(v["id"]): return self._j({"err": "自分のじゃない"}, 403)
+                v=KEYS.get(str(d.get("key") or ""))
+                if not v: return self._j({"err":"キーが違う"},404)
+                s=next((x for x in SCRIPTS if x["sid"]==sid),None)
+                if not s: return self._j({"err":"スクリプトが無い"},404)
+                mine=s.get("owner")==v["id"]
+                if not mine:
+                    if not (is_owner(v["id"]) and otok_ok(str(d.get("otok") or ""))): return self._j({"err":"オーナー認証が必要"},403)
                 SCRIPTS.remove(s); save()
-            return self._j({"ok": True})
-        if p == "/api/edit":
-            with L: v = KEYS.get(str(d.get("key") or ""))
-            if not v or not is_owner(v["id"]): return self._j({"err": "オーナーのみ"}, 403)
-            sid = str(d.get("sid") or "")
-            with L: s = next((x for x in SCRIPTS if x["sid"] == sid), None)
-            if not s: return self._j({"err": "無い"}, 404)
-            title = str(d.get("title") or s["title"]).strip(); author = str(d.get("author") or s["author"]).strip(); code = d.get("code")
-            if not title or len(title) > 60: return self._j({"err": "タイトル不正"}, 400)
-            if len(author) > 20: return self._j({"err": "公開名不正"}, 400)
+            return self._j({"ok":True})
+        if p=="/api/edit":
+            with L: v=KEYS.get(str(d.get("key") or ""))
+            if not v or not is_owner(v["id"]) or not otok_ok(str(d.get("otok") or "")): return self._j({"err":"オーナー認証が必要"},403)
+            sid=str(d.get("sid") or "")
+            with L: s=next((x for x in SCRIPTS if x["sid"]==sid),None)
+            if not s: return self._j({"err":"無い"},404)
+            title=str(d.get("title") or s["title"]).strip(); author=str(d.get("author") or s["author"]).strip(); code=d.get("code")
+            if not title or len(title)>60: return self._j({"err":"タイトル不正"},400)
+            if len(author)>20: return self._j({"err":"公開名不正"},400)
             if code is not None:
-                if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
-                if len(code) > MAXPUB: return self._j({"err": "公開は3MBまで"}, 413)
-                s["code"] = code
-            s["title"] = title; s["author"] = author
+                if not isinstance(code,str) or not code.strip(): return self._j({"err":"空"},400)
+                if len(code)>MAXPUB: return self._j({"err":"公開は3MBまで"},413)
+                s["code"]=code
+            s["title"]=title; s["author"]=author
             with L: save()
-            return self._j({"ok": True})
-        if p == "/api/exec":
-            if not rate(ip, "send", 120): return self._j({"err": "レート制限"}, 429)
-            sid = str(d.get("sid") or ""); k = str(d.get("key") or "")
-            now = time.time()
+            return self._j({"ok":True})
+        if p=="/api/exec":
+            if not rate(ip,"send",120): return self._j({"err":"レート制限"},429)
+            sid=str(d.get("sid") or ""); k=str(d.get("key") or "")
+            now=time.time()
             with L:
-                v = KEYS.get(k)
-                if not v: return self._j({"err": "キーが違う"}, 404)
-                if _pub_locked(v["id"]): return self._j({"err": "公開利用停止中", "pubblocked": True}, 403)
-                s = next((x for x in SCRIPTS if x["sid"] == sid), None)
-                if not s: return self._j({"err": "スクリプトが無い"}, 404)
-                dq = [x for x in Q.get(k, []) if now - x[0] < TTL or v.get("linked")]
-                if len(dq) >= MAXQ: return self._j({"err": "キュー満杯"}, 429)
-                dq.append((now, s["code"])); Q[k] = dq; s["execs"] += 1; save()
-                on = now - max(SEEN.get(k, 0), SEEN_UID.get(v["id"], 0)) < ONLINE
-            return self._j({"ok": True, "online": on, "t": now})
-        if p in ("/api/saved", "/api/saved/update", "/api/saved/delete"):
-            if not rate(ip, "save", 180): return self._j({"err": "レート制限"}, 429)
-            with L: v = KEYS.get(str(d.get("key") or ""))
-            if not v: return self._j({"err": "キーが違う"}, 404)
-            uk = str(v["id"])
-            if p == "/api/saved":
-                name = str(d.get("name") or "").strip(); code = d.get("code") or ""
-                if not name or len(name) > 40: return self._j({"err": "セーブ名不正"}, 400)
-                if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
-                if len(code) > MAXSAVE: return self._j({"err": "セーブは3MBまで"}, 413)
+                v=KEYS.get(k)
+                if not v: return self._j({"err":"キーが違う"},404)
+                if _pub_locked(v["id"]): return self._j({"err":"公開利用停止中","pubblocked":True},403)
+                s=next((x for x in SCRIPTS if x["sid"]==sid),None)
+                if not s: return self._j({"err":"スクリプトが無い"},404)
+                dq=[x for x in Q.get(k,[]) if now-x[0]<TTL or v.get("linked")]
+                if len(dq)>=MAXQ: return self._j({"err":"キュー満杯"},429)
+                dq.append((now,s["code"])); Q[k]=dq; s["execs"]+=1; save()
+                on=now-max(SEEN.get(k,0),SEEN_UID.get(v["id"],0))<ONLINE
+            return self._j({"ok":True,"online":on,"t":now})
+        if p in ("/api/saved","/api/saved/update","/api/saved/delete"):
+            if not rate(ip,"save",180): return self._j({"err":"レート制限"},429)
+            with L: v=KEYS.get(str(d.get("key") or ""))
+            if not v: return self._j({"err":"キーが違う"},404)
+            uk=str(v["id"])
+            if p=="/api/saved":
+                name=str(d.get("name") or "").strip(); code=d.get("code") or ""
+                if not name or len(name)>40: return self._j({"err":"セーブ名不正"},400)
+                if not isinstance(code,str) or not code.strip(): return self._j({"err":"空"},400)
+                if len(code)>MAXSAVE: return self._j({"err":"セーブは3MBまで"},413)
                 with L:
-                    lst = SAVES.setdefault(uk, [])
-                    if len(lst) >= MAXSAVES: return self._j({"err": "セーブ上限"}, 429)
-                    eid = secrets.token_hex(4)
-                    lst.append({"id": eid, "name": name, "code": code, "ts": time.time()}); save()
-                return self._j({"ok": True, "id": eid})
-            if p == "/api/saved/update":
-                eid = str(d.get("id") or ""); name = str(d.get("name") or "").strip(); code = d.get("code") or ""
-                if len(name) > 40: return self._j({"err": "セーブ名不正"}, 400)
-                if not isinstance(code, str) or not code.strip(): return self._j({"err": "空"}, 400)
-                if len(code) > MAXSAVE: return self._j({"err": "セーブは3MBまで"}, 413)
+                    lst=SAVES.setdefault(uk,[])
+                    if len(lst)>=MAXSAVES: return self._j({"err":"セーブ上限"},429)
+                    eid=secrets.token_hex(4)
+                    lst.append({"id":eid,"name":name,"code":code,"ts":time.time()}); save()
+                return self._j({"ok":True,"id":eid})
+            if p=="/api/saved/update":
+                eid=str(d.get("id") or ""); name=str(d.get("name") or "").strip(); code=d.get("code") or ""
+                if len(name)>40: return self._j({"err":"セーブ名不正"},400)
+                if not isinstance(code,str) or not code.strip(): return self._j({"err":"空"},400)
+                if len(code)>MAXSAVE: return self._j({"err":"セーブは3MBまで"},413)
                 with L:
-                    e = next((x for x in SAVES.get(uk, []) if x["id"] == eid), None)
-                    if not e: return self._j({"err": "無い"}, 404)
-                    if name: e["name"] = name
-                    e["code"] = code; e["ts"] = time.time(); save()
-                return self._j({"ok": True})
-            eid = str(d.get("id") or "")
+                    e=next((x for x in SAVES.get(uk,[]) if x["id"]==eid),None)
+                    if not e: return self._j({"err":"無い"},404)
+                    if name: e["name"]=name
+                    e["code"]=code; e["ts"]=time.time(); save()
+                return self._j({"ok":True})
+            eid=str(d.get("id") or "")
             with L:
-                lst = SAVES.get(uk, [])
-                e = next((x for x in lst if x["id"] == eid), None)
-                if not e: return self._j({"err": "無い"}, 404)
+                lst=SAVES.get(uk,[])
+                e=next((x for x in lst if x["id"]==eid),None)
+                if not e: return self._j({"err":"無い"},404)
                 lst.remove(e); save()
-            return self._j({"ok": True})
-        return self._j({"err": "not found"}, 404)
+            return self._j({"ok":True})
+        return self._j({"err":"not found"},404)
 
 def watchdog():
     global OWNER_ID
-    last = 0; lastflush = 0; lastping = 0; lastgh = 0; lastpersist = 0
-    ext = os.environ.get("RENDER_EXTERNAL_URL", "")
+    last=0; lastflush=0; lastping=0; lastgh=0; lastpersist=0
+    ext=os.environ.get("RENDER_EXTERNAL_URL","")
     if ext:
-        LAST_HOST[0] = ext.split("://")[-1].rstrip("/")
-        try:
-            urllib.request.urlopen(urllib.request.Request(ext.rstrip("/") + "/api/health", headers={"User-Agent": "Mozilla/5.0"}), timeout=10).read()
-        except Exception:
-            pass
+        LAST_HOST[0]=ext.split("://")[-1].rstrip("/")
+        try: urllib.request.urlopen(urllib.request.Request(ext.rstrip("/")+"/api/health",headers={"User-Agent":"Mozilla/5.0"}),timeout=10).read()
+        except Exception: pass
     while True:
         time.sleep(2)
         try:
-            now = time.time()
-            if LAST_HOST[0] and now - lastping > 600:
-                lastping = now
-                h0 = LAST_HOST[0]
-                u0 = ("http://" if h0.startswith(("127.", "localhost")) else "https://") + h0 + "/api/health"
-                try:
-                    urllib.request.urlopen(urllib.request.Request(u0, headers={"User-Agent": "Mozilla/5.0"}), timeout=10).read()
-                except Exception:
-                    pass
-            if DIRTY[0] and now - lastflush > 5:
-                DIRTY[0] = False; lastflush = now
-                flush_local()
-            if now - lastgh > 60:
-                lastgh = now
-                with L: data = snapshot()
+            now=time.time()
+            if LAST_HOST[0] and now-lastping>600:
+                lastping=now; h0=LAST_HOST[0]
+                u0=("http://" if h0.startswith(("127.","localhost")) else "https://")+h0+"/api/health"
+                try: urllib.request.urlopen(urllib.request.Request(u0,headers={"User-Agent":"Mozilla/5.0"}),timeout=10).read()
+                except Exception: pass
+            if DIRTY[0] and now-lastflush>5:
+                DIRTY[0]=False; lastflush=now; flush_local()
+            if now-lastgh>60:
+                lastgh=now
+                with L: data=snapshot()
                 db_save(data)
-            if now - last > 30:
-                last = now
+            if now-last>30:
+                last=now
                 if NEED_RESTORE[0]:
-                    NEED_RESTORE[0] = False
-                    g = db_load()
+                    NEED_RESTORE[0]=False
+                    g=db_load()
                     if g:
                         with L:
-                            for k, v in (g.get("keys") or {}).items(): KEYS.setdefault(k, v)
+                            for k,v in (g.get("keys") or {}).items(): KEYS.setdefault(k,v)
                             _rebuild_byid()
-                            for u, lst in (g.get("saves") or {}).items(): SAVES.setdefault(str(u), lst)
-                            for k, v in (g.get("msgs") or {}).items():
-                                if str(k).isdigit(): MSGS.setdefault(int(k), v)
-                            for k, v in (g.get("pubblock") or {}).items():
-                                if str(k).isdigit(): PUBBLOCK.setdefault(int(k), float(v))
-                            have = {s.get("sid") for s in SCRIPTS}
+                            for u,lst in (g.get("saves") or {}).items(): SAVES.setdefault(str(u),lst)
+                            for k,v in (g.get("msgs") or {}).items():
+                                if str(k).isdigit(): MSGS.setdefault(int(k),v)
+                            for k,v in (g.get("pubblock") or {}).items():
+                                if str(k).isdigit(): PUBBLOCK.setdefault(int(k),float(v))
+                            for k,v in (g.get("sessions") or {}).items():
+                                if str(k).isdigit(): SESSIONS.setdefault(int(k),v)
+                            for k,v in (g.get("seen_uid") or {}).items():
+                                if str(k).isdigit(): SEEN_UID.setdefault(int(k),float(v))
+                            have={s.get("sid") for s in SCRIPTS}
                             for s in (g.get("scripts") or []):
                                 if s.get("sid") not in have: SCRIPTS.append(s); have.add(s.get("sid"))
-                            if OWNER_ID is None: OWNER_ID = g.get("owner")
+                            if OWNER_ID is None: OWNER_ID=g.get("owner") or OWNER_UID
                             save()
-                WARM[0] = True
+                WARM[0]=True
                 with L:
                     for k in list(IPBANS.keys()):
-                        e = IPBANS[k]
-                        if not isinstance(e, dict) or not int(e.get("uid") or 0) or float(e.get("until") or 0) <= now:
-                            IPBANS.pop(k, None)
-                    ips = list({ss.get("ip") for ss in SESSIONS.values() if ss.get("ip") and ss["ip"] not in GEO_CACHE})
+                        e=IPBANS[k]
+                        if not isinstance(e,dict) or not int(e.get("uid") or 0) or float(e.get("until") or 0)<=now: IPBANS.pop(k,None)
+                    for k in [k for k,v in OWNER_TOKENS.items() if v<=now]: OWNER_TOKENS.pop(k,None)
+                    ips=list({ss.get("ip") for ss in SESSIONS.values() if ss.get("ip") and ss["ip"] not in GEO_CACHE})
                 for ip0 in ips[:20]: geo(ip0)
-                if now - lastpersist > 120:
-                    lastpersist = now
-                    refresh_persist()
+                if now-lastpersist>120:
+                    lastpersist=now; refresh_persist()
                 with L:
-                    bad = []
+                    bad=[]
                     for s in SCRIPTS:
                         if is_owner(s.get("owner")): continue
-                        f0, r0, sv0 = moderate(s["title"], s["author"], s["code"])
-                        if f0: bad.append((s, sv0))
-                    for s, sv in bad:
-                        SCRIPTS.remove(s)
-                        o = s.get("owner")
-                        if o and sv == "block" and not is_owner(o):
-                            prev = PUBBLOCK.get(o, 0)
-                            PUBBLOCK[o] = now + (7 if prev > now else 1) * 86400
-                    groups = defaultdict(list)
+                        f0,r0,sv0=moderate(s["title"],s["author"],s["code"])
+                        if f0: bad.append((s,sv0))
+                    for s,sv in bad:
+                        SCRIPTS.remove(s); o=s.get("owner")
+                        if o and sv=="block" and not is_owner(o):
+                            prev=PUBBLOCK.get(o,0); PUBBLOCK[o]=now+(7 if prev>now else 1)*86400
+                    groups=defaultdict(list)
                     for s in SCRIPTS:
                         if is_owner(s.get("owner")): continue
                         groups[hashlib.sha1(s["code"].encode()).hexdigest()].append(s)
-                    for h, ss in groups.items():
-                        if len({x.get("owner") for x in ss}) >= 3:
+                    for h,ss in groups.items():
+                        if len({x.get("owner") for x in ss})>=3:
                             for x in ss:
-                                SCRIPTS.remove(x)
-                                o = x.get("owner")
-                                if o and not is_owner(o): PUBBLOCK[o] = now + 86400
-                            bad = bad or ss
+                                SCRIPTS.remove(x); o=x.get("owner")
+                                if o and not is_owner(o): PUBBLOCK[o]=now+86400
+                            bad=bad or ss
                     if bad: save()
         except Exception:
-            WARM[0] = True
+            WARM[0]=True
 
 def main():
     try: load()
-    except Exception: WARM[0] = True
-    threading.Thread(target=watchdog, daemon=True).start()
-    ThreadingHTTPServer(("0.0.0.0", PORT), H).serve_forever()
+    except Exception: WARM[0]=True
+    threading.Thread(target=watchdog,daemon=True).start()
+    srv=ThreadingHTTPServer(("0.0.0.0",PORT),H)
+    srv.daemon_threads=True
+    srv.request_queue_size=128
+    srv.serve_forever()
 
-if __name__ == "__main__":
+if __name__=="__main__":
     main()
