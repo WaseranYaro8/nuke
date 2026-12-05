@@ -35,53 +35,42 @@ GH_SHA = None
 GH_REPO = "nuke-db"
 
 LUA = r"""
-local B="__BASE__"
-local g=getgenv and getgenv() or _ENV
-local k=g.NukeKey
-if type(k)~="string" or k=="" then return end
-local H=game:GetService("HttpService")
-local L=game:GetService("Players").LocalPlayer
-local R=syn and syn.request or http and http.request or http_request or request or arceusx and arceusx.request or fluxus and fluxus.request
-local function J(x)
-    local ok,d=pcall(H.JSONDecode,H,x)
-    if ok then return d end
-end
-local function GET(p)
-    local u=B..p
-    if R then
-        local ok,r=pcall(R,{Url=u,Method="GET",Headers={["ngrok-skip-browser-warning"]="true",["serveo-skip-browser-warning"]="true"}})
-        if ok and r then
-            local sc=r.StatusCode or r.status_code
-            if sc==200 then return J(r.Body) end
-            if sc==403 or sc==404 then return {bad=true} end
-        end
-    end
-    local ok,r=pcall(game.HttpGet,game,u)
-    if ok and type(r)=="string" then return J(r) end
-end
-local function POST(p,t)
-    local b=H:JSONEncode(t)
-    if R then
-        pcall(R,{Url=B..p,Method="POST",Headers={["Content-Type"]="application/json",["ngrok-skip-browser-warning"]="true",["serveo-skip-browser-warning"]="true"},Body:b})
-    else
-        pcall(function() H:PostAsync(B..p,b,Enum.HttpContentType.ApplicationJson) end)
+local BASE = "__BASE__"
+local key = (getgenv and getgenv().NukeKey) or NukeKey
+if type(key) ~= "string" or key == "" then return end
+local Players = game:GetService("Players")
+local Http = game:GetService("HttpService")
+local lp = Players.LocalPlayer
+local req = (syn and syn.request) or (http and http.request) or http_request or request or (fluxus and fluxus.request)
+if not req then return end
+local function get(p)
+    local ok, r = pcall(req, {Url = BASE .. p, Method = "GET", Headers = {["ngrok-skip-browser-warning"] = "true", ["serveo-skip-browser-warning"] = "true"}})
+    if not ok or not r then return end
+    local sc = r.StatusCode or r.status_code
+    if sc == 403 or sc == 404 then return {bad = true} end
+    if sc == 200 then
+        local ok2, d = pcall(Http.JSONDecode, Http, r.Body)
+        if ok2 then return d end
     end
 end
-local q=queue_on_teleport or (syn and syn.queue_on_teleport)
-if q then
-    pcall(q,'getgenv().NukeKey="'..k..'" loadstring(game:HttpGet("'..B..'/client.lua"))()')
+local function post(p, t)
+    pcall(req, {Url = BASE .. p, Method = "POST", Headers = {["Content-Type"] = "application/json", ["ngrok-skip-browser-warning"] = "true", ["serveo-skip-browser-warning"] = "true"}, Body = Http:JSONEncode(t)})
+end
+local qot = queue_on_teleport or (syn and syn.queue_on_teleport)
+if qot then
+    pcall(qot, ('getgenv().NukeKey = "%s" loadstring(game:HttpGet("%s/client.lua"))()'):format(key, BASE))
 end
 task.spawn(function()
     while true do
-        local d=GET("/api/poll?key="..H:UrlEncode(k).."&id="..L.UserId)
+        local d = get("/api/poll?key=" .. Http:UrlEncode(key) .. "&id=" .. lp.UserId)
         if d and d.bad then return end
-        if d and type(d.codes)=="table" then
-            for _,c in ipairs(d.codes) do
+        if d and type(d.codes) == "table" then
+            for _, code in ipairs(d.codes) do
                 task.spawn(function()
-                    local f=loadstring(c)
-                    local ok=false
-                    if f then ok=pcall(f) end
-                    POST("/api/report",{key=k,ok=ok})
+                    local f, cerr = loadstring(code)
+                    local ok, rerr
+                    if f then ok, rerr = pcall(f) else ok = false end
+                    post("/api/report", {key = key, ok = ok, err = ok and "" or tostring(rerr or cerr or "")})
                 end)
             end
         end
