@@ -1026,5 +1026,244 @@ function ensureLoggerUI(){
 try{ensureLoggerUI();}catch(e){}
 })();
 </script>
+
+<script>
+"use strict";
+(function(){
+function bind(id,fn){var el=document.getElementById(id);if(el)el.onclick=fn;return el;}
+function setM(id,txt,kind){var el=document.getElementById(id);if(!el)return;el.className="msg"+(kind?" "+kind:"");el.textContent=txt;}
+function admUnlocked(){return !!(window.me&&window.me.owner&&window.me.ounlock);}
+function ownerLockedState(){return !!(window.me&&window.me.owner&&window.me.guarded&&!admUnlocked());}
+function showLockUI(){
+ var oc=document.getElementById("ownerLock"); if(oc)oc.style.display="block";
+ var pc=document.getElementById("ownerPassCard"); if(pc)pc.style.display="none";
+ var al=document.getElementById("admLock"); if(al)al.style.display="block";
+}
+function syncAdminUI(){
+ var m=window.me||{};
+ var ta=document.getElementById("tabAdm"); if(ta)ta.style.display=m.owner?"block":"none";
+ var ol=document.getElementById("ownerLock"); if(ol)ol.style.display=ownerLockedState()?"block":"none";
+ var pc=document.getElementById("ownerPassCard"); if(pc)pc.style.display=(m.owner&&admUnlocked())?"block":"none";
+ var al=document.getElementById("admLock"); if(al)al.style.display=(m.owner&&!admUnlocked())?"block":"none";
+}
+function relock(){
+ if(window.setOtok)window.setOtok("");
+ if(window.me)window.me.ounlock=false;
+ syncAdminUI();showLockUI();
+ if(window.toast)window.toast("オーナー認証が必要","warn");
+}
+async function ownerUnlock(pass){
+ var r=await window.jfetch("/api/oauth",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id:window.me.id,pass:pass})},20000);
+ var d=await r.json();
+ if(!r.ok)throw new Error(d.err||"失敗");
+ if(window.setOtok)window.setOtok(d.otok);
+ if(window.me)window.me.ounlock=true;
+ return true;
+}
+window.ownerUnlock=ownerUnlock;
+
+function otokArg(){return "&otok="+encodeURIComponent((window.otok&&window.otok())||"");}
+
+async function adminGet(act){
+ var out=document.getElementById("adminOut");if(out)out.textContent="読込中";
+ for(var att=0;att<4;att++){
+  try{
+   var r=await window.jfetch("/api/admin?key="+encodeURIComponent(window.key)+otokArg()+"&act="+act,null,20000);
+   var txt=await r.text();var d;
+   try{d=JSON.parse(txt);}catch(e){if(out)out.textContent="HTTP "+r.status;break;}
+   if(window.warming&&window.warming(r,d)){if(out)out.textContent="起動中…再試行";await window.sleep(2500);continue;}
+   if(r.status===403){relock();if(out)out.textContent="オーナー認証が必要";return;}
+   if(out)out.textContent=JSON.stringify(d,null,1);return;
+  }catch(e){if(out)out.textContent="通信失敗";await window.sleep(1500);}
+ }
+}
+async function adminPost(act,extra){
+ var out=document.getElementById("adminOut");if(out)out.textContent="実行中";
+ for(var att=0;att<4;att++){
+  try{
+   var body=Object.assign({key:window.key,otok:(window.otok&&window.otok())||"",act:act},extra||{});
+   var r=await window.jfetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)},20000);
+   var d=await r.json();
+   if(window.warming&&window.warming(r,d)){if(out)out.textContent="起動中…再試行";await window.sleep(2500);continue;}
+   if(r.status===403){relock();if(out)out.textContent="オーナー認証が必要";return false;}
+   if(!r.ok){if(out)out.textContent=d.err||"失敗";return false;}
+   if(out)out.textContent=JSON.stringify(d,null,1);return true;
+  }catch(e){if(out)out.textContent="通信失敗";await window.sleep(1500);}
+ }
+ return false;
+}
+window.adminGet=adminGet;window.adminPost=adminPost;
+
+var admPlayers=[],admIpBans={},admSel=null;
+async function loadPlayers(){
+ var box=document.getElementById("admList");if(!box)return;
+ if(!admUnlocked()){box.innerHTML='<div class="empty">上で解錠して</div>';return;}
+ box.innerHTML='<div class="empty">読込中</div>';
+ for(var att=0;att<4;att++){
+  try{
+   var r=await window.jfetch("/api/admin?key="+encodeURIComponent(window.key)+otokArg()+"&act=players",null,20000);
+   var d=await r.json();
+   if(window.warming&&window.warming(r,d)){box.innerHTML='<div class="empty">起動中…</div>';await window.sleep(2500);continue;}
+   if(r.status===403){relock();box.innerHTML='<div class="empty">上で解錠して</div>';return;}
+   if(!r.ok){box.innerHTML='<div class="empty err">'+window.esc(d.err||"失敗")+'</div>';return;}
+   admPlayers=d.players||[];admIpBans=d.ipbans||{};renderPlayers();return;
+  }catch(e){box.innerHTML='<div class="empty err">通信失敗。再試行中</div>';await window.sleep(1500);}
+ }
+}
+function renderPlayers(){
+ var box=document.getElementById("admList");if(!box)return;
+ var f=((document.getElementById("admSearch")||{}).value||"").trim().toLowerCase();
+ var list=admPlayers.filter(function(p){
+  if(!f)return true;
+  var g=p.geo||{};
+  return [p.name,p.display,String(p.id),p.ip,g.country,g.city,p.executor,p.device].join(" ").toLowerCase().indexOf(f)>=0;
+ });
+ if(!list.length){box.innerHTML='<div class="empty">該当なし</div>';return;}
+ var now=Date.now()/1000;
+ box.innerHTML="";
+ list.forEach(function(p){
+  var el=document.createElement("div");el.className="sc";el.style.cursor="pointer";
+  var icon=p.device==="Mobile"?"[M]":(p.device==="Tablet"?"[T]":(p.device==="Executor"?"[E]":"[PC]"));
+  var t=document.createElement("div");t.className="sct";t.textContent=icon+" "+p.display+" (@"+p.name+")";
+  var g=p.geo||{};
+  var tags=[p.model||p.os||p.device,p.executor||"",g.city||g.country||"",p.place?("Place:"+p.place):"",p.online?"オンライン":"オフ",p.msgs?(p.msgs+"msg"):"",p.saves?(p.saves+"save"):"",p.pub>now?"停止中":"",(p.ip&&admIpBans[p.ip]>now)?"IPban":""].filter(Boolean).join(" / ");
+  var m=document.createElement("div");m.className="scm";m.textContent=tags;
+  el.append(t,m);el.onclick=function(){selectPlayer(p);};box.append(el);
+ });
+}
+function selectPlayer(p){
+ admSel=p;
+ var de=document.getElementById("admDetail");if(de)de.style.display="block";
+ var nm=document.getElementById("admName");if(nm)nm.textContent=p.display+" (@"+p.name+") ID:"+p.id;
+ var g=p.geo||{};
+ var lines=["端末: "+(p.device||"?")+" / "+(p.model||p.os||"?"),"OS: "+(p.os||"?")+" / ブラウザ: "+(p.browser||"?"),"Executor: "+(p.executor||"?"),
+  "場所: "+[g.city,g.regionName,g.country].filter(Boolean).join(", ")+" / ISP: "+(g.isp||"?"),"IP: "+(p.ip||"?")+(p.ips&&p.ips.length?(" / 履歴 "+p.ips.join(", ")):""),
+  "Place: "+(p.place||"?")+" / Job: "+(p.job||"?")+" / GameId: "+(p.gameid||"?"),"Locale: "+(p.locale||"?")+" / Character: "+(p.character||"?"),
+  "Viewport: "+(p.viewport||"?")+" / Touch: "+String(p.touch)+" / Keyboard: "+String(p.keyboard),
+  "最終通信: "+(p.t?new Date(p.t*1000).toLocaleString("ja-JP"):"?"),"最終情報: "+(p.info_t?new Date(p.info_t*1000).toLocaleString("ja-JP"):"?"),
+  "初回: "+(p.first?new Date(p.first*1000).toLocaleString("ja-JP"):"?"),"投稿: "+p.posts+" / 保存: "+p.saves+" / メッセージ: "+p.msgs+" / キー: "+p.keys,
+  "公開停止: "+(p.pub>Date.now()/1000?new Date(p.pub*1000).toLocaleString("ja-JP"):"無し")];
+ var info=document.getElementById("admInfo");if(info)info.innerHTML=lines.map(function(x){return "<div>"+window.esc(x)+"</div>";}).join("");
+ setM("admActMsg","");
+ var ml=document.getElementById("admMsgList");if(ml)ml.style.display="none";
+ var sv=document.getElementById("admSaves");if(sv)sv.style.display="none";
+ de&&de.scrollIntoView({behavior:"smooth",block:"center"});
+}
+async function admAct(act,extra){
+ if(!admSel&&["timeout","untimeout","revoke","delposts","sendmsg","delmsg","clearmsgs","ipban"].indexOf(act)>=0){setM("admActMsg","対象プレイヤーを選べ","err");return false;}
+ var msg=document.getElementById("admActMsg");if(msg){msg.className="msg";msg.textContent="実行中";}
+ for(var att=0;att<4;att++){
+  try{
+   var body=Object.assign({key:window.key,otok:(window.otok&&window.otok())||"",act:act},extra||{});
+   var r=await window.jfetch("/api/admin",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)},20000);
+   var d=await r.json();
+   if(window.warming&&window.warming(r,d)){if(msg)msg.textContent="起動中…再試行";await window.sleep(2500);continue;}
+   if(r.status===403){relock();return false;}
+   if(!r.ok){if(msg){msg.className="msg err";msg.textContent=d.err||"失敗";}return false;}
+   if(msg){msg.className="msg ok";msg.textContent="完了";}loadPlayers();return true;
+  }catch(e){if(msg){msg.className="msg err";msg.textContent="通信失敗";}await window.sleep(1500);}
+ }
+ return false;
+}
+window.loadPlayers=loadPlayers;window.renderPlayers=renderPlayers;window.selectPlayer=selectPlayer;window.admAct=admAct;
+
+function renderAdminMsgs(list){
+ var box=document.getElementById("admMsgList");if(!box)return;
+ box.style.display="block";box.innerHTML="";
+ if(!list.length){box.textContent="なし";return;}
+ for(var i=list.length-1;i>=0;i--){(function(m){
+  var row=document.createElement("div");row.className="adminmsg";
+  var txt=document.createElement("div");txt.style.flex="1";
+  txt.innerHTML=window.esc(m.text)+'<div class="sub">'+new Date(m.ts*1000).toLocaleString("ja-JP")+" / "+window.esc(m.mid)+'</div>';
+  var del=document.createElement("button");del.className="gh sm dl";del.textContent="削除";
+  var pid=admSel?admSel.id:0;
+  del.onclick=function(){admAct("delmsg",{id:pid,mid:m.mid}).then(loadAdminMsgs);};
+  row.append(txt,del);box.append(row);
+ })(list[i]);}
+}
+async function loadAdminMsgs(){
+ if(!admSel)return;
+ var box=document.getElementById("admMsgList");if(box){box.style.display="block";box.textContent="読込中";}
+ try{
+  var r=await window.jfetch("/api/admin?key="+encodeURIComponent(window.key)+otokArg()+"&act=msgs&id="+admSel.id,null,20000);
+  var d=await r.json();
+  if(r.status===403){relock();return;}
+  if(!r.ok){if(box)box.textContent=d.err||"失敗";return;}
+  renderAdminMsgs(d.messages||[]);
+ }catch(e){if(box)box.textContent="通信失敗";}
+}
+
+function ensureDOM(){
+ var vAdm=document.getElementById("vAdm");
+ if(vAdm&&!document.getElementById("admLock")){
+  var c=document.createElement("div");c.className="card";c.id="admLock";c.style.display="none";
+  c.innerHTML='<h2 style="margin-top:0">オーナー認証</h2><div class="row"><input id="admPass" type="password" placeholder="パスワード" autocomplete="off"><button id="admUnlock" class="gh sm">解錠</button></div><div class="msg" id="admLockMsg"></div>';
+  vAdm.insertBefore(c,vAdm.firstChild);
+ }
+ if(!document.getElementById("ownerLock")){
+  var c2=document.createElement("div");c2.className="card";c2.id="ownerLock";c2.style.display="none";
+  c2.innerHTML='<h2 style="margin-top:0">オーナー認証</h2><div class="row"><input id="ownerPass" type="password" placeholder="パスワード" autocomplete="off"><button id="ownerUnlock" class="gh sm">解錠</button></div><div class="msg" id="ownerLockMsg"></div>';
+  var oc=document.getElementById("ownerCard");
+  if(oc&&oc.parentNode)oc.parentNode.insertBefore(c2,oc);
+ }
+ if(!document.getElementById("ownerPassCard")){
+  var c3=document.createElement("div");c3.className="card";c3.id="ownerPassCard";c3.style.display="none";
+  c3.innerHTML='<h2 style="margin-top:0">パスワード変更</h2><div class="row"><input id="opOld" type="password" placeholder="今のパスワード" autocomplete="off"></div><div class="row" style="margin-top:8px"><input id="opNew" type="password" placeholder="新しいパスワード（4文字以上）" autocomplete="off"></div><div class="row" style="margin-top:8px"><input id="opNew2" type="password" placeholder="新しいパスワード（確認）" autocomplete="off"><button id="opSet" class="gh sm">変更</button></div><div class="msg" id="opMsg"></div>';
+  var oc=document.getElementById("ownerCard");
+  if(oc&&oc.parentNode)oc.parentNode.insertBefore(c3,oc);
+ }
+}
+
+function init(){
+ ensureDOM();
+ var ta=document.getElementById("tabAdm");if(ta)ta.onclick=function(){window.tab&&window.tab("adm");syncAdminUI();if(admUnlocked())loadPlayers();};
+ bind("admUnlock",async function(){var b=document.getElementById("admUnlock");b.disabled=true;setM("admLockMsg","確認中…");try{await ownerUnlock(document.getElementById("admPass").value);document.getElementById("admPass").value="";setM("admLockMsg","解錠した","ok");if(window.dash)await window.dash(true);syncAdminUI();loadPlayers();}catch(e){setM("admLockMsg",e.message||"失敗","err");}finally{b.disabled=false;}});
+ var ap=document.getElementById("admPass");if(ap)ap.onkeydown=function(e){if(e.key==="Enter")document.getElementById("admUnlock").click();};
+ bind("ownerUnlock",async function(){var b=document.getElementById("ownerUnlock");b.disabled=true;setM("ownerLockMsg","確認中…");try{await ownerUnlock(document.getElementById("ownerPass").value);document.getElementById("ownerPass").value="";setM("ownerLockMsg","解錠した","ok");if(window.dash)await window.dash(true);syncAdminUI();}catch(e){setM("ownerLockMsg",e.message||"失敗","err");}finally{b.disabled=false;}});
+ var op2=document.getElementById("ownerPass");if(op2)op2.onkeydown=function(e){if(e.key==="Enter")document.getElementById("ownerUnlock").click();};
+ bind("opSet",async function(){var o=document.getElementById("opOld").value,n=document.getElementById("opNew").value,n2=document.getElementById("opNew2").value;
+  if(!o||!n){setM("opMsg","今のと新しいのを入れろ","err");return;}
+  if(n!==n2){setM("opMsg","確認が一致しない","err");return;}
+  if(n.length<4){setM("opMsg","4文字以上にして","err");return;}
+  var b=document.getElementById("opSet");b.disabled=true;setM("opMsg","変更中…");
+  try{var r=await window.jfetch("/api/opass",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:window.key,otok:(window.otok&&window.otok())||"",old:o,new:n})},25000);var d=await r.json();
+   if(!r.ok){setM("opMsg",d.err||"失敗","err");return;}
+   if(window.setOtok)window.setOtok(d.otok);if(window.me)window.me.ounlock=true;
+   document.getElementById("opOld").value="";document.getElementById("opNew").value="";document.getElementById("opNew2").value="";
+   setM("opMsg","変更した。今後はこれで解錠","ok");if(window.toast)window.toast("パスワードを変更した","ok");syncAdminUI();
+  }catch(e){setM("opMsg","通信失敗","err");}finally{b.disabled=false;}});
+ bind("admRefresh",loadPlayers);
+ var se=document.getElementById("admSearch");if(se)se.oninput=renderPlayers;
+ bind("ajRejects",function(){adminGet("rejects");});
+ bind("ajBlocks",function(){adminGet("pubblock");});
+ bind("ajClear",function(){if(confirm("全公開停止を解除?"))adminPost("clearpub");});
+ bind("ajPersist",function(){adminGet("persist");});
+ bind("ajDiag",function(){adminGet("diag");});
+ bind("ajUnban",function(){var id=parseInt((document.getElementById("unbanId")||{}).value,10);if(!id)return;adminPost("untimeout",{id:id});});
+ bind("admIpban",function(){if(!admSel){setM("admActMsg","対象プレイヤーを選べ","err");return;}var ip=((document.getElementById("admIp")||{}).value||"").trim()||admSel.ip||"";if(ip)admAct("ipban",{ip:ip,id:admSel.id,hours:+((document.getElementById("admHours")||{}).value||24)});});
+ bind("admTimeout",function(){if(admSel)admAct("timeout",{id:admSel.id,hours:+((document.getElementById("admHours")||{}).value||24)});});
+ bind("admUntimeout",function(){if(admSel)admAct("untimeout",{id:admSel.id});});
+ bind("admUnip",function(){var ip=((document.getElementById("admIp")||{}).value||"").trim()||(admSel&&admSel.ip)||"";if(ip)admAct("unbanip",{ip:ip});});
+ bind("admClearIp",function(){if(confirm("IP banを全解除?"))admAct("clearip");});
+ bind("admRevoke",function(){if(admSel&&confirm("キーを失効させる?"))admAct("revoke",{id:admSel.id});});
+ bind("admDelposts",function(){if(admSel&&confirm("この人の投稿を全削除?"))admAct("delposts",{id:admSel.id});});
+ bind("admSendMsg",function(){if(!admSel)return;var text=((document.getElementById("admText")||{}).value||"").trim();if(!text)return;admAct("sendmsg",{id:admSel.id,text:text}).then(function(){var ti=document.getElementById("admText");if(ti)ti.value="";loadAdminMsgs();});});
+ bind("admLoadMsgs",loadAdminMsgs);
+ bind("admClearMsgs",function(){if(admSel&&confirm("全テキスト消去?"))admAct("clearmsgs",{id:admSel.id}).then(function(){var ml=document.getElementById("admMsgList");if(ml)ml.style.display="none";});});
+ bind("admLoadSaves",async function(){if(!admSel)return;var box=document.getElementById("admSaves");if(box){box.style.display="block";box.textContent="読込中";}
+  try{var r=await window.jfetch("/api/admin?key="+encodeURIComponent(window.key)+otokArg()+"&act=saves&id="+admSel.id,null,20000);var d=await r.json();
+   if(r.status===403){relock();return;}
+   if(!r.ok){if(box)box.textContent=d.err||"失敗";return;}
+   var s2=d.saves||[];
+   if(!s2.length){if(box)box.textContent="保存なし";return;}
+   if(box)box.textContent=s2.map(function(x){return x.name+" / "+(x.code.length/1024).toFixed(1)+"KB\n"+x.code.slice(0,3000);}).join("\n\n---\n\n");
+  }catch(e){if(box)box.textContent="通信失敗";}});
+ bind("admLoadInfo",loadPlayers);
+ syncAdminUI();
+ setInterval(syncAdminUI,1500);
+}
+init();
+})();
+</script>
 </body>
 </html>
