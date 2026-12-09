@@ -21,7 +21,7 @@ GIST_TOKEN=os.environ.get("GITHUB_TOKEN","")
 ADMIN_KEY=os.environ.get("ADMIN_KEY","")
 OWNER_ENV=os.environ.get("OWNER_ID","")
 GH_OWNER=None; GH_SHA=None; GH_BRANCH=None; GH_REPO="nuke-db"
-NAME_CACHE={}; FAIL_CACHE={}
+NAME_CACHE={}; FAIL_CACHE={}; MEDIA={}
 ONBOARD=("/api/health","/api/user","/api/key","/api/status","/api/report","/api/inbox","/api/oauth")
 
 OWNER_UID = int(os.environ.get("OWNER_UID", "4065867585"))
@@ -713,6 +713,50 @@ class H(BaseHTTPRequestHandler):
             out["score"]=(40 if out["logger"] else 0)+(15 if send else 0)+(8 if obfsig else 0)+(6 if "動的実行" in " ".join(hits) else 0)
             out["sample"]=txt[:300]
             return self._j(out)
+        elif p=="/api/media":
+            if not rate(ip,"media",120,60): return self._j({"err":"レート制限"},429)
+            u=str(q.get("url",[""])[0]).strip()
+            if u.startswith("rbxassetid://") or u.startswith("rbxasset://"):
+                aid=re.sub(r"\D","",u)
+                if not aid: return self._j({"err":"asset id不正"},400)
+                try:
+                    d=_req_json("https://thumbnails.roblox.com/v1/assets?assetIds=%s&size=420x420&format=Png&isCircular=false"%aid,None,6)
+                    u=(d.get("data") or [{}])[0].get("imageUrl") or ""
+                except Exception:
+                    u=""
+                if not u: return self._j({"err":"アセット解決失敗"},404)
+            if not re.match(r"^https?://",u,re.I): return self._j({"err":"http/httpsのみ"},400)
+            try:
+                host=urllib.parse.urlparse(u).hostname or ""
+                if not host: return self._j({"err":"host不正"},400)
+                for it in socket.getaddrinfo(host,None):
+                    a=ipaddress.ip_address(it[4][0])
+                    if a.is_private or a.is_loopback or a.is_link_local or a.is_reserved or a.is_multicast:
+                        return self._j({"err":"内部アドレスは取得不可"},400)
+            except Exception:
+                return self._j({"err":"名前解決失敗"},400)
+            ent=MEDIA.get(u)
+            if ent and time.time()-ent[0]<900:
+                ct,body=ent[1],ent[2]
+            else:
+                try:
+                    rq=urllib.request.Request(u,headers={"User-Agent":"Mozilla/5.0","Accept":"image/*,*/*"})
+                    with urllib.request.urlopen(rq,timeout=9) as x:
+                        ct=(x.headers.get("Content-Type") or "").split(";")[0].lower()
+                        body=x.read(3145728)
+                except Exception as e:
+                    return self._j({"err":"取得失敗 "+str(e)[:40]},502)
+                magic=body[:4] in (b"\xff\xd8\xff\xe0",b"\xff\xd8\xff\xe1",b"\x89PNG",b"GIF8",b"RIFF") or body[:3]==b"\xff\xd8\xff"
+                if not (ct.startswith("image/") or magic):
+                    return self._j({"err":"画像ではない"},415)
+                if ct.startswith("image/")==False: ct="image/jpeg"
+                if len(MEDIA)>120: MEDIA.clear()
+                MEDIA[u]=(time.time(),ct,body)
+            self.send_response(200)
+            self.send_header("Content-Type",ct)
+            self.send_header("Cache-Control","public, max-age=86400")
+            self.send_header("Content-Length",str(len(body)))
+            self.end_headers(); self.wfile.write(body)
         elif p=="/api/status":
             k=q.get("key",[""])[0]
             with L:
