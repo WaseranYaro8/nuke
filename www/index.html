@@ -864,7 +864,33 @@ function detectObfuscation(text){
  if(score>100)score=100;
  var label="なし";if(score>=65)label="非常に高";else if(score>=40)label="高";else if(score>=20)label="中";
  var likely=Boolean(sig>0||sSig>=2||score>=25);
- return {stats:stats,score:score,label:label,likely:likely,decodedText:decoded.join("\n"),decodedSamples:samples,counts:{stringChar:strict.stringChar,numArray:strict.numArray,base64:strict.base64,hex:strict.hex,escape:strict.escape,bitOps:bitOps,vmIndex:vmIndex,oneLetter:oneLetter,pcall:pcall,loadstring:loadstring,sig:sig}};
+ var urlPool=[],upSeen={};
+ function addU(x){x=String(x||"");if(!x||upSeen[x])return;upSeen[x]=1;if(urlPool.length<4000)urlPool.push(x);}
+ (function(){
+  var lit=/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g,mm,cc=0;
+  while((mm=lit.exec(text))&&cc<40000){cc++;addU(decodeEscapes(mm[0].slice(1,-1)));}
+  var pair=/[A-Za-z_][A-Za-z0-9_]*\s*\(\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')\s*,\s*("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')\s*\)/g,pp,pc2=0;
+  while((pp=pair.exec(text))&&pc2<8000){pc2++;
+   var a=decodeEscapes(pp[1].slice(1,-1)),b=decodeEscapes(pp[2].slice(1,-1));
+   if(!a.length||!b.length||a.length>4096)continue;
+   var o="";for(var q=0;q<a.length;q++)o+=String.fromCharCode(a.charCodeAt(q)^b.charCodeAt(q%b.length));
+   addU(o);
+  }
+  var sc=/string\.char\s*\(([^)]*)\)/gi,sm,sc2=0;
+  while((sm=sc.exec(text))&&sc2<8000){sc2++;var ar=sm[1].split(","),nn=[],okk=true;
+   for(var q2=0;q2<ar.length&&q2<5000;q2++){var v=Number(ar[q2].trim());if(!Number.isFinite(v)||v<0||v>0x10FFFF){okk=false;break;}nn.push(v);}
+   if(okk&&nn.length){var s3=decodeNums(nn);if(s3)addU(s3);}
+  }
+  var b6=/[A-Za-z0-9+\/]{40,}={0,2}/g,bm,bc2=0;
+  while((bm=b6.exec(text))&&bc2<3000){bc2++;try{var t2=bm[0];while(t2.length%4)t2+="=";var bin=atob(t2);if(bin)addU(bin);}catch(e){}}
+  var na=/(?:\d+\s*,\s*){6,}\d+/g,nm2,nc2=0;
+  while((nm2=na.exec(text))&&nc2<2000){nc2++;var ps=nm2[0].split(","),nn2=[],ok2=true;
+   for(var q3=0;q3<ps.length&&q3<5000;q3++){var v2=Number(ps[q3].trim());if(!Number.isFinite(v2)||v2<0||v2>0x10FFFF){ok2=false;break;}nn2.push(v2);}
+   if(ok2&&nn2.length){var s4=decodeNums(nn2);if(s4)addU(s4);}
+  }
+ })();
+
+ return {stats:stats,score:score,label:label,likely:likely,decodedText:decoded.join("\n"),urlPool:urlPool.join("\n"),decodedSamples:samples,counts:{stringChar:strict.stringChar,numArray:strict.numArray,base64:strict.base64,hex:strict.hex,escape:strict.escape,bitOps:bitOps,vmIndex:vmIndex,oneLetter:oneLetter,pcall:pcall,loadstring:loadstring,sig:sig}};
 }
 function detectNetwork(text){
  text=String(text||"");var targets=[],m;
@@ -885,7 +911,7 @@ function analyzeLua(code){
  var raw=String(code||"");var MAX=3000000;var truncated=raw.length>MAX;var scan=truncated?raw.slice(0,MAX):raw;
  var st=stripLuaComments(scan);var active=st.active||"",comments=st.comments||"";
  var obf=detectObfuscation(active);
- var allText=active+"\n"+(obf.decodedText||"");
+ var allText=active+"\n"+(obf.decodedText||"")+"\n"+(obf.urlPool||"");
  var net=detectNetwork(active),local=detectLocal(active),input=detectInput(active);
  var allUrls=uniq(extractUrls(allText)),commentUrls=uniq(extractUrls(comments));
  var webhookUrls=[],telegramUrls=[],exfilUrls=[],inviteUrls=[],genericUrls=[];
@@ -897,7 +923,8 @@ function analyzeLua(code){
  function pushEv(key,label,count,examples,impact,importance){count=Number(count||0);if(count<=0)return;evidence.push({key:key,label:label,count:count,examples:(examples||[]).slice(0,3).map(function(x){return trunc(x,120);}),impact:impact,importance:Number(importance||0)});}
  var webhookAll=uniq(webhookUrls.concat(telegramUrls));
  pushEv("webhook","Webhook/API endpoint",webhookAll.length,webhookAll,"logger_strong",100);
- var strongRecord=net.postApi>0||local.write>0||local.capture>0||local.clipGet>0||input.ui>0;
+ var assetOnly=(/writefile\s*\(\s*["'][^"']+["']\s*,\s*(?:game\s*:\s*HttpGet|game\s*\.\s*HttpGet|HttpGet|GetAsync)/i.test(active))&&net.postApi===0&&local.read===0&&local.clipGet===0&&local.capture===0;
+ var strongRecord=net.postApi>0||(local.write>0&&!assetOnly)||local.capture>0||local.clipGet>0||input.ui>0;
  if(exfilUrls.length&&strongRecord)pushEv("exfil_post","外部保存/送信先URL",exfilUrls.length,exfilUrls,"logger_strong",95);
  else if(exfilUrls.length)pushEv("exfil_url","外部保存URL（送信未確認）",exfilUrls.length,exfilUrls,"logger_weak",60);
  var postEx=postTargets.slice();if(postEx.length<3&&net.postApi>0)postEx.push("PostAsync / HttpPost / request POST");
@@ -916,6 +943,43 @@ function analyzeLua(code){
  pushEv("url","通常URL",genericUrls.length,genericUrls,"not_logger",10);
  pushEv("comment","コメント内URL",commentUrls.length,commentUrls,"not_logger",5);
  if(obf.likely)pushEv("obf","難読化/VM手がかり",1,["score "+obf.score+"/100","string.char "+obf.counts.stringChar,"Base64 "+obf.counts.base64,"hex "+obf.counts.hex],"context",50);
+ (function(){
+  var assetRe=/writefile\s*\(\s*["'][^"']+["']\s*,\s*(?:game\s*:\s*HttpGet|game\s*\.\s*HttpGet|HttpGet|GetAsync)/i;
+  var assetUse=/getcustomasset|getsynasset|\.Image\s*=|SoundId\s*=/i;
+  var isAsset=assetRe.test(active)||(assetUse.test(active)&&/writefile/i.test(active)&&net.getApi>0&&net.postApi===0);
+  var sensitive=(net.postApi>0||local.read>0||local.clipGet>0||local.capture>0||input.ui>0);
+  for(var i2=0;i2<evidence.length;i2++){
+   var e=evidence[i2];
+   if(e.key==="file_write"){
+    if(sensitive){e.impact="logger_strong";e.label="ファイル書き込み（取得/送信と併用）";e.importance=90;}
+    else if(isAsset){e.impact="not_logger";e.label="アセット保存（画像/音声のキャッシュ）";e.importance=25;}
+    else{e.impact="logger_weak";e.label="ファイル書き込み（内容不明）";e.importance=55;}
+   }
+   if(e.key==="file_read_exfil"&&!sensitive){e.impact="logger_weak";e.label="ファイル読み取り";e.importance=55;}
+  }
+  var sigRaw=(raw.match(/luraph|lph|moonveil|moonsec|ironbrew|prometheus|obfuscator|bytecode|vm_|getfenv/gi)||[]).length;
+  var b64blob=(scan.match(/[A-Za-z0-9+\/]{200,}={0,2}/g)||[]).length;
+  var escN=(scan.match(/\\\d{1,3}/g)||[]).length;
+  var disp=(scan.match(/\belseif\b/g)||[]).length;
+  var vmN=(scan.match(/\[[0-9]+\]/g)||[]).length;
+  var bitN=(scan.match(/\b(?:bit32|bxor|band|bor|bnot|lshift|rshift|arshift)\b/gi)||[]).length;
+  var s2=0;
+  if(sigRaw>0)s2+=30;
+  if(b64blob>0)s2+=25;
+  if(bitN>=2)s2+=15;
+  if(vmN>=60)s2+=15;
+  if(escN>=20)s2+=10;
+  if(disp>=40)s2+=10;
+  if(obf.stats.entropy>4.6&&raw.length>3000)s2+=10;
+  if(obf.stats.maxLine>2000)s2+=5;
+  if(s2>100)s2=100;
+  if(s2>obf.score)obf.score=s2;
+  obf.likely=obf.likely||s2>=25;
+  obf.label=obf.score>=65?"非常に高":obf.score>=40?"高":obf.score>=20?"中":"なし";
+  var hasObf=false;
+  for(var j2=0;j2<evidence.length;j2++) if(evidence[j2].key==="obf") hasObf=true;
+  if(obf.likely&&!hasObf)evidence.push({key:"obf",label:"難読化/VM構造",count:1,examples:["score "+obf.score+"/100","base64塊 "+b64blob,"数値index "+vmN,"bit演算 "+bitN],impact:"context",importance:50});
+ })();
  evidence.sort(function(a,b){return b.importance-a.importance;});
  var strong=false,weak=false;
  for(i=0;i<evidence.length;i++){if(evidence[i].impact==="logger_strong")strong=true;else if(evidence[i].impact==="logger_weak")weak=true;}
@@ -944,7 +1008,8 @@ function loggerSelfTest(){
   {name:"Webhook送信",code:'game:GetService("HttpService"):PostAsync("https://discord.com/api/webhooks/1/abc","{}")',expect:"strong"},
   {name:"Discord招待のみ",code:'local u="https://discord.gg/abc" print(u)',expect:"none"},
   {name:"通常GET",code:'game:HttpGet("https://example.com/data")',expect:"none"},
-  {name:"ファイル書き込み",code:'writefile("log.txt","x")',expect:"strong"},
+  {name:"ファイル書き込み+読取",code:'writefile("log.txt",readfile("s.txt"))',expect:"strong"},
+  {name:"画像アセット保存",code:'writefile("f.jpg",game:HttpGet("https://i.postimg.cc/a/b.jpg")) local i=Instance.new("ImageLabel") i.Image=getcustomasset("f.jpg")',expect:"none"},
   {name:"コメント内Webhook",code:'-- https://discord.com/api/webhooks/1/abc\nprint("ok")',expect:"none"},
   {name:"string.char Webhook",code:'local u=string.char(104,116,116,112,115,58,47,47,100,105,115,99,111,114,100,46,99,111,109,47,97,112,105,47,119,101,98,104,111,111,107,115,47,49,47,97,98,99) print(u)',expect:"strong"}
  ];
@@ -1005,7 +1070,36 @@ function renderLogger(){
  listSec("通常URL",meta.genericUrls||[],"単なる文字列/参照");
  listSec("コメント内URL",meta.commentUrls||[],"実行されない。参考のみ");
  listSec("復号サンプル",meta.decodedSamples||[],"string.char / Base64 / 16進 / エスケープ復元");
+ var chkUrls=uniq((meta.webhookUrls||[]).concat(meta.telegramUrls||[],meta.postTargets||[],meta.exfilUrls||[],meta.getTargets||[],meta.genericUrls||[],meta.inviteUrls||[])).slice(0,12);
+ if(chkUrls.length){
+  html+='<div class="log-section-title">リンク検査</div><div class="log-cats">';
+  for(var qi=0;qi<chkUrls.length;qi++){
+   html+='<div class="log-cat"><div class="log-cat-head"><span style="word-break:break-all;flex:1">'+lesc(chkUrls[qi])+'</span><button class="gh sm" data-u="'+lesc(chkUrls[qi])+'" data-i="'+qi+'">検査</button></div><div class="log-cat-sample" id="uc'+qi+'"></div></div>';
+  }
+  html+='</div>';
+ }
  box.innerHTML=html;
+ (function(){
+  var bs=box.querySelectorAll("button[data-u]");
+  for(var bi=0;bi<bs.length;bi++){(function(btn){
+   btn.onclick=async function(){
+    var i=btn.getAttribute("data-i"),u=btn.getAttribute("data-u"),o=document.getElementById("uc"+i);
+    btn.disabled=true;if(o)o.textContent="検査中…";
+    try{
+     var r=await fetch("/api/inspect?url="+encodeURIComponent(u));var d=await r.json();
+     if(!r.ok){if(o)o.textContent=d.err||"失敗";return;}
+     var parts=[];
+     parts.push(d.kind||"?");
+     if(d.webhook_endpoint)parts.push("Webhookエンドポイント");
+     if(d.hits&&d.hits.length)parts.push(d.hits.join("/"));
+     if(d.nested&&d.nested.length)parts.push("内部URL "+d.nested.length+"件: "+d.nested.slice(0,3).join(" , "));
+     parts.push(d.logger?"ロガー: 强":"ロガー: なし");
+     if(o)o.textContent=parts.join(" / ");
+    }catch(e){if(o)o.textContent="通信失敗";}
+    finally{btn.disabled=false;}
+   };
+  })(bs[bi]);}
+ })();
  var full="【判定】\n";(meta.loggerLabel||"")+" "+(meta.possibility||"")+"\n"+(meta.reason||"")+"\n"+(meta.notLoggerLabel||"")+"\n";
  full+="\n【確実にロガーだと思うURL】\n"+(def.length?def.join("\n"):"なし")+"\n";
  full+="\n【根拠】\n";for(i=0;i<evidence.length;i++){full+=evidence[i].label+": "+evidence[i].count+"件 / "+impLabel(evidence[i].impact)+"\n  "+(evidence[i].examples||[]).join(" / ")+"\n";}

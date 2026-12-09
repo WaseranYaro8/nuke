@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, re, secrets, threading, time, urllib.parse, urllib.request, hashlib, base64, gzip, hmac
+import json, os, re, secrets, threading, time, urllib.parse, urllib.request, hashlib, base64, gzip, hmac, socket, ipaddress
 from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -638,6 +638,56 @@ class H(BaseHTTPRequestHandler):
             except Exception: info=None
             if not info: return self._j({"err":"見つからない。ID(数字)で試して"},404)
             self._j({"id":info["id"],"name":info["name"],"display":info["display"],"icon":info.get("icon",""),"partial":bool(info.get("partial")),"guarded":info["id"]==OWNER_UID})
+        elif p=="/api/inspect":
+            if not rate(ip,"inspect",20,60): return self._j({"err":"レート制限"},429)
+            target=str(q.get("url",[""])[0]).strip()
+            if not re.match(r"^https?://",target,re.I): return self._j({"err":"http/httpsのみ"},400)
+            try:
+                host=urllib.parse.urlparse(target).hostname or ""
+                if not host: return self._j({"err":"host不正"},400)
+                for it in socket.getaddrinfo(host,None):
+                    a=ipaddress.ip_address(it[4][0])
+                    if a.is_private or a.is_loopback or a.is_link_local or a.is_reserved or a.is_multicast:
+                        return self._j({"err":"内部アドレスは検査不可"},400)
+            except Exception:
+                return self._j({"err":"名前解決失敗"},400)
+            low=target.lower()
+            is_hook=bool(re.search(r"discord(?:app)?\.com/api/webhooks/|hooks\.slack\.com/services/|api\.telegram\.org/bot",low))
+            out={"url":target,"webhook_endpoint":is_hook}
+            try:
+                rq=urllib.request.Request(target,headers={"User-Agent":"Mozilla/5.0","Range":"bytes=0-524287"})
+                with urllib.request.urlopen(rq,timeout=8) as x:
+                    ct=(x.headers.get("Content-Type") or "").lower()
+                    raw=x.read(524288)
+                    out["status"]=x.status; out["ctype"]=ct; out["size"]=len(raw)
+            except Exception as e:
+                out["status"]=0; out["error"]=str(e)[:80]
+                return self._j(out)
+            if ct.startswith(("image/","audio/","video/","font/")) or raw[:4] in (b"\xff\xd8\xff\xe0",b"\xff\xd8\xff\xe1",b"\x89PNG",b"GIF8",b"RIFF",b"OggS",b"ID3\x03"):
+                out["kind"]="メディア"; out["logger"]=False
+                return self._j(out)
+            try: txt=raw.decode("utf-8","replace")
+            except Exception: txt=""
+            if not txt or "\x00" in txt[:2000]:
+                out["kind"]="バイナリ"; out["logger"]=False
+                return self._j(out)
+            out["kind"]="テキスト/スクリプト"
+            hits=[]
+            for pat,label in ((r"discord(?:app)?\.com/api/webhooks/","Webhook"),(r"hooks\.slack\.com/services/","Slack"),
+                              (r"api\.telegram\.org/bot","Telegram"),(r"\bPostAsync\s*\(|\bHttpPost\s*\(","外部送信"),
+                              (r"\brequest\s*\(\s*\{","HTTPリクエスト"),(r"\bwritefile\s*\(|\bappendfile\s*\(","ファイル書き込み"),
+                              (r"\breadfile\s*\(","ファイル読み取り"),(r"\bgetclipboard\s*\(","クリップボード取得"),
+                              (r"\bloadstring\s*\(","動的実行")):
+                if re.search(pat,txt,re.I): hits.append(label)
+            nested=[]
+            for mm in re.finditer(r"https?://[^\s\"'<>)\]]+",txt):
+                u=mm.group(0).rstrip("),.;")
+                if u not in nested and u!=target: nested.append(u)
+                if len(nested)>=20: break
+            out["hits"]=hits; out["nested"]=nested
+            out["logger"]=bool(is_hook or ("外部送信" in hits and ("Webhook" in hits or "ファイル読み取り" in hits or "クリップボード取得" in hits)))
+            out["sample"]=txt[:400]
+            return self._j(out)
         elif p=="/api/status":
             k=q.get("key",[""])[0]
             with L:
