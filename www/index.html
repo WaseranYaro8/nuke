@@ -1007,11 +1007,51 @@ function detectNetwork(text){
 }
 function detectLocal(text){return {write:(text.match(/\b(?:writefile|appendfile)\s*\(/gi)||[]).length,read:(text.match(/\breadfile\s*\(/gi)||[]).length,clipSet:(text.match(/\bsetclipboard\s*\(/gi)||[]).length,clipGet:(text.match(/\bgetclipboard\s*\(/gi)||[]).length,capture:(text.match(/\b(?:screenshot|capture|getscreenshot|capturegame)\s*\(/gi)||[]).length};}
 function detectInput(text){return {ui:(text.match(/\bUserInputService\s*\.\s*(?:InputBegan|InputChanged|KeyPressed|TouchTap|MouseButton|KeyboardKeyPressed|TouchStarted|TouchMoved|TouchEnded)/gi)||[]).length,virtual:(text.match(/\bVirtualUser\b/gi)||[]).length};}
+function mvPayload(text){
+ var s=String(text||"");
+ var m=s.match(/\bIa\s*'([A-Za-z0-9+\/=]{200,})'/)||s.match(/\bIa\s*"([A-Za-z0-9+\/=]{200,})"/)||s.match(/'([A-Za-z0-9+\/=]{400,})'/);
+ if(!m)return null;
+ var bin;try{bin=atob(m[1]);}catch(e){return null;}
+ var n=bin.length;if(n<32)return null;
+ var bytes=new Uint8Array(n);
+ for(var i=0;i<n;i++)bytes[i]=bin.charCodeAt(i);
+ var out=[],win="",p=0,guard=0;
+ while(p<n&&guard++<600000){
+  var flag=bytes[p++];
+  for(var b=0;b<8;b++){
+   var U=null;
+   if((flag&1)===0){
+    if(p+1<n){
+     var zc=(bytes[p]<<8)|bytes[p+1];p+=2;
+     var st=win.length-(zc>>>5),ln=(zc&31)+3;
+     if(st>=1&&st<=win.length)U=win.substr(st-1,ln);
+    }
+   }else{
+    if(p<n){U=String.fromCharCode(bytes[p]);p++;}
+   }
+   flag>>>=1;
+   if(U){out.push(U);win+=U;if(win.length>2048)win=win.slice(win.length-2048);}
+  }
+ }
+ var raw=out.join("");
+ if(raw.length<16)return null;
+ var strs=[],cur="";
+ for(var k=0;k<raw.length;k++){
+  var c=raw.charCodeAt(k);
+  if(c>=32&&c<=126)cur+=raw.charAt(k);
+  else{if(cur.length>=4)strs.push(cur);cur="";}
+ }
+ if(cur.length>=4)strs.push(cur);
+ var seen={},uniq=[];
+ for(var q=0;q<strs.length;q++){if(!seen[strs[q]]){seen[strs[q]]=1;uniq.push(strs[q]);}}
+ return {raw:raw,strings:uniq,size:raw.length};
+}
 function analyzeLua(code){
  var raw=String(code||"");var MAX=3000000;var truncated=raw.length>MAX;var scan=truncated?raw.slice(0,MAX):raw;
  var st=stripLuaComments(scan);var active=st.active||"",comments=st.comments||"";
  var obf=detectObfuscation(active);
- var allText=active+"\n"+(obf.decodedText||"")+"\n"+(obf.urlPool||"");
+ var mv=mvPayload(scan);
+ var allText=active+"\n"+(obf.decodedText||"")+"\n"+(obf.urlPool||"")+(mv?("\n"+mv.strings.join("\n")):"");
  var net=detectNetwork(active),local=detectLocal(active),input=detectInput(active);
  var allUrls=uniq(extractUrls(allText)),commentUrls=uniq(extractUrls(comments));
  var webhookUrls=[],telegramUrls=[],exfilUrls=[],inviteUrls=[],genericUrls=[];
@@ -1080,6 +1120,21 @@ function analyzeLua(code){
   for(var j2=0;j2<evidence.length;j2++) if(evidence[j2].key==="obf") hasObf=true;
   if(obf.likely&&!hasObf)evidence.push({key:"obf",label:"難読化/VM構造",count:1,examples:["score "+obf.score+"/100","base64塊 "+b64blob,"数値index "+vmN,"bit演算 "+bitN],impact:"context",importance:50});
  })();
+ if(mv&&mv.strings.length){
+  var pool=mv.strings.join("\n");
+  var names=["game","workspace","Instance","HttpGet","HttpPost","PostAsync","GetAsync","request","http_request","syn","writefile","readfile","appendfile","getclipboard","setclipboard","loadstring","getgenv","getfenv","Players","LocalPlayer","UserId","DisplayName","ReplicatedStorage","HttpService","JSONEncode","webhook","queue_on_teleport","TeleportService","CoreGui","ScreenGui","Sound","getcustomasset"];
+  var apis=[];
+  for(var pi=0;pi<names.length;pi++){
+   if(new RegExp("\\b"+names[pi]+"\\b").test(pool))apis.push(names[pi]);
+  }
+  var sendish=/HttpPost|PostAsync|http_request|webhook|\brequest\b/.test(apis.join(" "));
+  var localish=/readfile|getclipboard|UserId|DisplayName|LocalPlayer/.test(apis.join(" "));
+  pushEv("payload","ペイロード解読 "+mv.strings.length+"文字列",1,
+   ["復元 "+mv.size+"B","API: "+(apis.slice(0,10).join(" · ")||"なし")],
+   (sendish&&localish)?"logger_strong":(sendish?"logger_weak":"context"),
+   (sendish&&localish)?96:(sendish?70:60));
+  if(obf.score<70){obf.score=70;obf.label="非常に高";obf.likely=true;}
+ }
  evidence.sort(function(a,b){return b.importance-a.importance;});
  var strong=false,weak=false;
  for(i=0;i<evidence.length;i++){if(evidence[i].impact==="logger_strong")strong=true;else if(evidence[i].impact==="logger_weak")weak=true;}
