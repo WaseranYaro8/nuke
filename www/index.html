@@ -1086,14 +1086,69 @@ function renderLogger(){
  listSec("コメント内URL",meta.commentUrls||[],"実行されない。参考のみ");
  listSec("復号サンプル",meta.decodedSamples||[],"string.char / Base64 / 16進 / エスケープ復元");
  var chkUrls=uniq((meta.webhookUrls||[]).concat(meta.telegramUrls||[],meta.postTargets||[],meta.exfilUrls||[],meta.getTargets||[],meta.genericUrls||[],meta.inviteUrls||[])).slice(0,12);
- if(chkUrls.length){
-  html+='<div class="log-section-title">リンク検査</div><div class="log-cats">';
-  for(var qi=0;qi<chkUrls.length;qi++){
-   html+='<div class="log-cat"><div class="log-cat-head"><span style="word-break:break-all;flex:1">'+lesc(chkUrls[qi])+'</span><button class="gh sm" data-u="'+lesc(chkUrls[qi])+'" data-i="'+qi+'">検査</button></div><div class="log-cat-sample" id="uc'+qi+'"></div></div>';
-  }
-  html+='</div>';
- }
  box.innerHTML=html;
+
+ (function(){
+  var urls=(chkUrls||[]).slice(0,10);
+  var old=document.getElementById("logAutoInspect");
+  if(old&&old.parentNode)old.parentNode.removeChild(old);
+  if(!urls.length)return;
+  var wrap=document.createElement("div");
+  wrap.id="logAutoInspect";wrap.className="log-status log-neutral";
+  var hh='<div class="log-verdict">リンク検査（自動）</div><div class="log-reason" id="laiSum">検査中… 0/'+urls.length+'</div><div class="log-cats" style="margin-top:8px">';
+  for(var i=0;i<urls.length;i++){
+   hh+='<div class="log-cat"><div class="log-cat-head"><span style="word-break:break-all;flex:1">'+lesc(urls[i])+'</span><button class="gh sm" data-lai="'+i+'">再検査</button></div><div class="log-cat-sample" id="lai'+i+'">検査中…</div></div>';
+  }
+  hh+='</div>';
+  wrap.innerHTML=hh;
+  box.insertBefore(wrap,box.firstChild);
+  var done=0,bad=0;
+  function fmt(d){
+   if(d.err)return{t:d.err,bad:false};
+   var p=[];
+   p.push(d.kind||"?");
+   if(d.webhook_endpoint)p.push("Webhookエンドポイント");
+   if(d.hits&&d.hits.length)p.push(d.hits.join("/"));
+   if(d.nested&&d.nested.length)p.push("内部URL "+d.nested.length+"件"+(d.nested.length?" ("+d.nested.slice(0,2).join(" , ")+")":""));
+   if(d.size)p.push(d.size+"B");
+   p.push(d.logger?"ロガー: 強":"ロガー: なし");
+   return{t:p.join(" / "),bad:!!d.logger};
+  }
+  function one(i){
+   var o=document.getElementById("lai"+i);
+   return fetch("/api/inspect?url="+encodeURIComponent(urls[i])).then(function(r){
+    return r.json().then(function(d){return{ok:r.ok,d:d};});
+   }).then(function(res){
+    var f=res.ok?fmt(res.d):{t:(res.d&&res.d.err)||"失敗",bad:false};
+    if(o){o.textContent=f.t;o.className="log-cat-sample"+(f.bad?" log-imp-strong":"");}
+    if(f.bad)bad++;
+   }).catch(function(){
+    if(o)o.textContent="通信失敗";
+   }).then(function(){
+    done++;
+    var s=document.getElementById("laiSum");
+    if(s)s.textContent="検査済み "+done+"/"+urls.length+(bad?" / ロガー要素あり "+bad+"件":" / ロガー要素なし");
+    if(done===urls.length)wrap.className="log-status "+(bad?"log-error":"log-ok");
+   });
+  }
+  var idx=0;
+  function worker(){
+   if(idx>=urls.length)return Promise.resolve();
+   var i=idx++;
+   return one(i).then(worker);
+  }
+  for(var w=0;w<3&&w<urls.length;w++)worker();
+  var bs=wrap.querySelectorAll("button[data-lai]");
+  for(var b=0;b<bs.length;b++){(function(btn){
+   btn.onclick=function(){
+    var i=+btn.getAttribute("data-lai"),o=document.getElementById("lai"+i);
+    if(o)o.textContent="検査中…";
+    btn.disabled=true;
+    one(i).then(function(){btn.disabled=false;});
+   };
+  })(bs[b]);}
+ })();
+
  (function(){
   var bs=box.querySelectorAll("button[data-u]");
   for(var bi=0;bi<bs.length;bi++){(function(btn){
