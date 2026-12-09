@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, re, secrets, threading, time, urllib.parse, urllib.request, hashlib, base64, gzip, hmac, socket, ipaddress
+import json, os, re, secrets, threading, time, urllib.parse, urllib.request, hashlib, base64, gzip, hmac, socket, ipaddress, concurrent.futures
 from collections import Counter, defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -22,6 +22,7 @@ ADMIN_KEY=os.environ.get("ADMIN_KEY","")
 OWNER_ENV=os.environ.get("OWNER_ID","")
 GH_OWNER=None; GH_SHA=None; GH_BRANCH=None; GH_REPO="nuke-db"
 NAME_CACHE={}; FAIL_CACHE={}; MEDIA={}
+INSPECT_CACHE={}; INSPECT_SEM=threading.Semaphore(12)
 ONBOARD=("/api/health","/api/user","/api/key","/api/status","/api/report","/api/inbox","/api/oauth")
 
 OWNER_UID = int(os.environ.get("OWNER_UID", "4065867585"))
@@ -639,80 +640,15 @@ class H(BaseHTTPRequestHandler):
             if not info: return self._j({"err":"見つからない。ID(数字)で試して"},404)
             self._j({"id":info["id"],"name":info["name"],"display":info["display"],"icon":info.get("icon",""),"partial":bool(info.get("partial")),"guarded":info["id"]==OWNER_UID})
         elif p=="/api/inspect":
-            if not rate(ip,"inspect",240,60): return self._j({"err":"レート制限"},429)
-            target=str(q.get("url",[""])[0]).strip()
-            if not re.match(r"^https?://",target,re.I): return self._j({"err":"http/httpsのみ"},400)
-            try:
-                host=urllib.parse.urlparse(target).hostname or ""
-                if not host: return self._j({"err":"host不正"},400)
-                for it in socket.getaddrinfo(host,None):
-                    a=ipaddress.ip_address(it[4][0])
-                    if a.is_private or a.is_loopback or a.is_link_local or a.is_reserved or a.is_multicast:
-                        return self._j({"err":"内部アドレスは検査不可"},400)
-            except Exception:
-                return self._j({"err":"名前解決失敗"},400)
-            low=target.lower()
-            hook=bool(re.search(r"discord(?:app)?\.com/api/webhooks/|hooks\.slack\.com/services/|api\.telegram\.org/bot",low))
-            grab=bool(re.search(r"ipify|ip-api\.com|ipinfo\.io|icanhazip|checkip\.|myip|iplogger|grabify|2no\.co|webhook\.site",low))
-            out={"url":target,"webhook_endpoint":hook,"ip_grabber":grab}
-            t0=time.time()
-            try:
-                rq=urllib.request.Request(target,headers={"User-Agent":"Mozilla/5.0","Accept":"*/*","Range":"bytes=0-786431"})
-                with urllib.request.urlopen(rq,timeout=9) as x:
-                    ct=(x.headers.get("Content-Type") or "").lower()
-                    raw=x.read(786432)
-                    out["status"]=x.status; out["ctype"]=ct.split(";")[0]; out["size"]=len(raw)
-                    out["final"]=x.geturl()
-                    out["server"]=(x.headers.get("Server") or "")[:40]
-            except urllib.error.HTTPError as e:
-                out["status"]=e.code; out["error"]="HTTP "+str(e.code)
-                out["ms"]=int((time.time()-t0)*1000)
-                out["kind"]="到達不可"; out["logger"]=bool(hook or grab)
-                return self._j(out)
-            except Exception as e:
-                out["status"]=0; out["error"]=str(e)[:70]
-                out["ms"]=int((time.time()-t0)*1000)
-                out["kind"]="到達不可"; out["logger"]=bool(hook or grab)
-                return self._j(out)
-            out["ms"]=int((time.time()-t0)*1000)
-            if ct.startswith(("image/","audio/","video/","font/")) or raw[:4] in (b"\xff\xd8\xff\xe0",b"\xff\xd8\xff\xe1",b"\x89PNG",b"GIF8",b"RIFF",b"OggS") or raw[:3]==b"ID3":
-                out["kind"]="メディア"; out["logger"]=bool(hook or grab)
-                return self._j(out)
-            try: txt=raw.decode("utf-8","replace")
-            except Exception: txt=""
-            if not txt or "\x00" in txt[:2000]:
-                out["kind"]="バイナリ"; out["logger"]=bool(hook or grab)
-                return self._j(out)
-            out["kind"]="テキスト/スクリプト"
-            hits=[]
-            pats=((r"discord(?:app)?\.com/api/webhooks/","Webhook"),(r"hooks\.slack\.com/services/","Slack"),
-                  (r"api\.telegram\.org/bot","Telegram"),(r"\bPostAsync\s*\(|\bHttpPost\s*\(","外部送信"),
-                  (r"\brequest\s*\(\s*\{","HTTPリクエスト"),(r"\bwritefile\s*\(|\bappendfile\s*\(","ファイル書き込み"),
-                  (r"\breadfile\s*\(","ファイル読取"),(r"\bgetclipboard\s*\(","クリップボード"),
-                  (r"\bloadstring\s*\(","動的実行"),(r"\bqueue_on_teleport\b","テレポ再実行"),
-                  (r"ipify|ip-api\.com|ipinfo\.io|icanhazip","IP取得"),(r"\bgetgenv\b|\bgetfenv\b","環境アクセス"),
-                  (r"Players\.LocalPlayer","プレイヤー情報"),(r"\bHttpGet\s*\(|\bGetAsync\s*\(","外部取得"))
-            for pat,label in pats:
-                n=len(re.findall(pat,txt,re.I))
-                if n: hits.append(label+("×"+str(n) if n>1 else ""))
-            nested=[]
-            for mm in re.finditer(r"https?://[^\s\"'<>)\]]+",txt):
-                u=mm.group(0).rstrip("),.;")
-                if u not in nested and u!=target: nested.append(u)
-                if len(nested)>=40: break
-            obfsig=[]
-            for pat,label in ((r"luraph|moonveil|moonsec|ironbrew|obfuscator","難読化署名"),
-                              (r"bit32|bxor","bit演算"),(r"[A-Za-z0-9+/]{200,}={0,2}","base64塊"),
-                              (r"\\\d{1,3}","エスケープ"),(r"getfenv","getfenv")):
-                if re.search(pat,txt,re.I): obfsig.append(label)
-            out["hits"]=hits; out["nested"]=nested; out["obf"]=" · ".join(obfsig)
-            danger=("Webhook" in " ".join(hits)) or ("Slack" in " ".join(hits)) or ("Telegram" in " ".join(hits))
-            send="外部送信" in " ".join(hits)
-            local_src=any(k in " ".join(hits) for k in ("ファイル読取","クリップボード","IP取得","プレイヤー情報"))
-            out["logger"]=bool(hook or grab or danger or (send and local_src))
-            out["score"]=(40 if out["logger"] else 0)+(15 if send else 0)+(8 if obfsig else 0)+(6 if "動的実行" in " ".join(hits) else 0)
-            out["sample"]=txt[:300]
-            return self._j(out)
+            if not rate(ip,"inspect",400,60): return self._j({"err":"レート制限"},429)
+            u=str(q.get("url",[""])[0]).strip()
+            if not u: return self._j({"err":"url無し"},400)
+            try: depth=max(0,min(2,int(q.get("depth",["1"])[0])))
+            except ValueError: depth=1
+            counter=[0]
+            res=_ins_tree(u,depth,counter)
+            res["nodes"]=counter[0]
+            return self._j(res)
         elif p=="/api/media":
             if not rate(ip,"media",120,60): return self._j({"err":"レート制限"},429)
             u=str(q.get("url",[""])[0]).strip()
@@ -1264,6 +1200,98 @@ def restore_history(limit=60):
     threading.Thread(target=db_save, args=(data,), daemon=True).start()
     return {"ok": True, "scanned": scanned, "added": added,
             "totals": {"keys": len(KEYS), "users": len(BYID), "saves": sum(len(v) for v in SAVES.values()), "posts": len(SCRIPTS)}}
+
+def _ins_guard(u):
+    try:
+        host=urllib.parse.urlparse(u).hostname or ""
+        if not host: return False
+        for it in socket.getaddrinfo(host,None):
+            a=ipaddress.ip_address(it[4][0])
+            if a.is_private or a.is_loopback or a.is_link_local or a.is_reserved or a.is_multicast: return False
+        return True
+    except Exception:
+        return False
+
+INS_MEDIA=re.compile(r"\.(png|jpe?g|gif|webp|svg|ico|css|woff2?|ttf|mp4|webm|mp3|ogg|wav)(\?|$)",re.I)
+INS_PATS=((r"discord(?:app)?\.com/api/webhooks/","Webhook"),(r"hooks\.slack\.com/services/","Slack"),
+          (r"api\.telegram\.org/bot","Telegram"),(r"\bPostAsync\s*\(|\bHttpPost\s*\(","外部送信"),
+          (r"\brequest\s*\(\s*\{","HTTPリクエスト"),(r"\bwritefile\s*\(|\bappendfile\s*\(","ファイル書き込み"),
+          (r"\breadfile\s*\(","ファイル読取"),(r"\bgetclipboard\s*\(","クリップボード"),
+          (r"\bloadstring\s*\(","動的実行"),(r"\bqueue_on_teleport\b","テレポ再実行"),
+          (r"ipify|ip-api\.com|ipinfo\.io|icanhazip","IP取得"),(r"Players\.LocalPlayer","プレイヤー情報"),
+          (r"\bHttpGet\s*\(|\bGetAsync\s*\(","外部取得"))
+
+def _ins_fetch(u):
+    ent=INSPECT_CACHE.get(u)
+    if ent and time.time()-ent[0]<300: return dict(ent[1])
+    low=u.lower()
+    out={"url":u,
+         "webhook_endpoint":bool(re.search(r"discord(?:app)?\.com/api/webhooks/|hooks\.slack\.com/services/|api\.telegram\.org/bot",low)),
+         "ip_grabber":bool(re.search(r"ipify|ip-api\.com|ipinfo\.io|icanhazip|iplogger|grabify|webhook\.site|2no\.co",low))}
+    if not re.match(r"^https?://",u,re.I):
+        out.update(kind="非HTTP",role="blocked",status=0,logger=False)
+        INSPECT_CACHE[u]=(time.time(),out); return dict(out)
+    if not _ins_guard(u):
+        out.update(kind="内部/拒否",role="blocked",status=0,logger=False)
+        INSPECT_CACHE[u]=(time.time(),out); return dict(out)
+    t0=time.time(); raw=b""; ct=""
+    with INSPECT_SEM:
+        try:
+            rq=urllib.request.Request(u,headers={"User-Agent":"Mozilla/5.0","Accept":"*/*","Range":"bytes=0-524287"})
+            with urllib.request.urlopen(rq,timeout=6) as x:
+                ct=(x.headers.get("Content-Type") or "").split(";")[0].lower()
+                raw=x.read(524288)
+                out["status"]=x.status; out["final"]=x.geturl()
+        except urllib.error.HTTPError as e:
+            out.update(status=e.code,kind="到達不可",role="unreachable",error="HTTP %d"%e.code,
+                       ms=int((time.time()-t0)*1000),logger=bool(out["webhook_endpoint"] or out["ip_grabber"]))
+            INSPECT_CACHE[u]=(time.time(),out); return dict(out)
+        except Exception as e:
+            out.update(status=0,kind="到達不可",role="unreachable",error=str(e)[:50],
+                       ms=int((time.time()-t0)*1000),logger=bool(out["webhook_endpoint"] or out["ip_grabber"]))
+            INSPECT_CACHE[u]=(time.time(),out); return dict(out)
+    out["ms"]=int((time.time()-t0)*1000); out["ctype"]=ct; out["size"]=len(raw)
+    if ct.startswith(("image/","audio/","video/","font/")) or raw[:3] in (b"\xff\xd8\xff",b"GIF",b"ID3") or raw[:4] in (b"\x89PNG",b"RIFF",b"OggS"):
+        out.update(kind="メディア",role="media",logger=bool(out["webhook_endpoint"] or out["ip_grabber"]),hits=[],nested=[])
+        INSPECT_CACHE[u]=(time.time(),out); return dict(out)
+    txt=raw.decode("utf-8","replace")
+    if not txt or "\x00" in txt[:2000]:
+        out.update(kind="バイナリ",role="binary",logger=bool(out["webhook_endpoint"] or out["ip_grabber"]),hits=[],nested=[])
+        INSPECT_CACHE[u]=(time.time(),out); return dict(out)
+    hits=[]
+    for pat,label in INS_PATS:
+        n=len(re.findall(pat,txt,re.I))
+        if n: hits.append(label+("×"+str(n) if n>1 else ""))
+    nested=[]
+    for mm in re.finditer(r"https?://[^\s\"'<>)\]]+",txt):
+        v=mm.group(0).rstrip("),.;")
+        if v!=u and v not in nested: nested.append(v)
+        if len(nested)>=24: break
+    obf=[]
+    for pat,label in ((r"luraph|moonveil|moonsec|ironbrew|obfuscator","難読化署名"),(r"bit32|bxor","bit演算"),
+                      (r"[A-Za-z0-9+/]{200,}={0,2}","base64塊"),(r"getfenv","getfenv")):
+        if re.search(pat,txt,re.I): obf.append(label)
+    joined=" ".join(hits)
+    send=("外部送信" in joined) or ("HTTPリクエスト" in joined)
+    local_src=any(k in joined for k in ("ファイル読取","クリップボード","IP取得","プレイヤー情報"))
+    hooky=("Webhook" in joined) or ("Slack" in joined) or ("Telegram" in joined)
+    out["hits"]=hits; out["nested"]=nested; out["obf"]=" · ".join(obf)
+    out["logger"]=bool(out["webhook_endpoint"] or out["ip_grabber"] or hooky or (send and local_src))
+    out["kind"]="テキスト/スクリプト"
+    out["role"]="logger" if out["logger"] else ("webhook" if out["webhook_endpoint"] else ("tracker" if out["ip_grabber"] else ("script" if send or "動的実行" in joined else "text")))
+    out["score"]=(40 if out["logger"] else 0)+(15 if send else 0)+(8 if obf else 0)+(6 if "動的実行" in joined else 0)
+    if len(INSPECT_CACHE)>400: INSPECT_CACHE.clear()
+    INSPECT_CACHE[u]=(time.time(),out)
+    return dict(out)
+
+def _ins_tree(u,depth,counter):
+    r=_ins_fetch(u); counter[0]+=1
+    if depth>0 and r.get("nested") and counter[0]<16:
+        kids=[x for x in r["nested"] if not INS_MEDIA.search(x)][:4]
+        if kids:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=min(4,len(kids))) as ex:
+                r["children"]=list(ex.map(lambda k:_ins_tree(k,depth-1,counter),kids))
+    return r
 
 def watchdog():
     global OWNER_ID
