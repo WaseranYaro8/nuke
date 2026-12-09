@@ -1101,7 +1101,10 @@ function renderLogger(){
   }
   hh+='</div>';
   wrap.innerHTML=hh;
-  box.insertBefore(wrap,box.firstChild);
+  var topStatus=box.querySelector(".log-status");
+  if(topStatus&&topStatus.nextSibling)box.insertBefore(wrap,topStatus.nextSibling);
+  else if(topStatus)box.appendChild(wrap);
+  else box.insertBefore(wrap,box.firstChild);
   var done=0,bad=0;
   function fmt(d){
    if(d.err)return{t:d.err,bad:false};
