@@ -139,6 +139,21 @@ footer{padding:14px 16px calc(env(safe-area-inset-bottom) + 14px);border-top:1px
 @media(max-width:520px){.log-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .sc{content-visibility:auto;contain-intrinsic-size:auto 88px}
 .card{box-shadow:0 10px 24px rgba(0,0,0,.28)}
+
+.rp{border:1px solid var(--line);border-radius:12px;padding:12px;margin-top:10px;background:linear-gradient(180deg,rgba(10,12,16,.6),rgba(7,9,12,.45))}
+.rp-head{font-size:14px;font-weight:900;color:#f3f5f7;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.rp-tag{font-size:11px;font-weight:700;color:#9aa0a7;border:1px solid var(--line2);border-radius:999px;padding:2px 8px}
+.rp-stage{position:relative;width:100%;aspect-ratio:16/9;margin-top:10px;border-radius:10px;overflow:hidden;background:#0b0e13 url("/bg.jpg") center/cover no-repeat;border:1px solid var(--line)}
+.rp-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#8b9199;font-size:12px;background:rgba(6,8,12,.6)}
+.rp-sec{font-size:12px;color:#868d95;font-weight:800;margin:12px 0 6px;letter-spacing:.1em}
+.rp-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:12px;color:#b9bec4;padding:6px 8px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:rgba(0,0,0,.22)}
+.rp-row b{color:#eef1f4}
+.rp-log{border-color:rgba(255,107,107,.3);background:rgba(255,107,107,.07)}
+.rp-loud{color:#ffb4b4;font-weight:800}
+.rp-note{font-size:11px;color:#767d86;margin-top:6px}
+.rp-verdict{margin-top:10px;font-size:13px;font-weight:800;border-radius:8px;padding:8px 10px}
+.rp-ok{color:#9fd8b4;background:rgba(74,222,128,.08);border:1px solid rgba(74,222,128,.22)}
+.rp-bad{color:#ffc9c9;background:rgba(255,107,107,.1);border:1px solid rgba(255,107,107,.3)}
 </style>
 </head>
 <body>
@@ -1357,6 +1372,169 @@ function init(){
  setInterval(syncAdminUI,1500);
 }
 init();
+})();
+</script>
+
+<script>
+"use strict";
+/* RUN_PREVIEW_V1 — 静的起動シミュレーション（実行はしない） */
+(function(){
+function E(i){return document.getElementById(i);}
+function esc2(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];});}
+function strip(src){
+  var out=[],i=0,n=src.length;
+  while(i<n){
+    var c=src[i];
+    if(c==="-"&&src[i+1]==="-"){var j=src.indexOf("\n",i+2);i=(j<0?n:j);continue;}
+    if(c==='"'||c==="'"){var q=c;out.push(c);i++;while(i<n){var d=src[i];out.push(d);if(d==="\\"&&i+1<n){i++;out.push(src[i]);i++;continue;}if(d===q){i++;break;}i++;}continue;}
+    out.push(c);i++;
+  }
+  return out.join("");
+}
+function unq(s){s=String(s||"").trim();if((s[0]==='"'&&s.slice(-1)==='"')||(s[0]==="'"&&s.slice(-1)==="'"))return s.slice(1,-1);return s;}
+function udim(s){
+  var m=String(s||"").match(/UDim2\.new\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)/);
+  if(m)return{xs:+m[1],xo:+m[2],ys:+m[3],yo:+m[4]};
+  var f=String(s||"").match(/UDim2\.fromScale\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)/);
+  if(f)return{xs:+f[1],xo:0,ys:+f[2],yo:0};
+  return null;
+}
+function col(s){
+  var m=String(s||"").match(/Color3\.fromRGB\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)/);
+  if(m)return "rgb("+m[1]+","+m[2]+","+m[3]+")";
+  var n=String(s||"").match(/Color3\.new\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*\)/);
+  if(n)return "rgb("+Math.round(n[1]*255)+","+Math.round(n[2]*255)+","+Math.round(n[3]*255)+")";
+  return null;
+}
+function parse(code){
+  var src=strip(String(code||""));
+  var assets={},m;
+  var reA=/writefile\s*\(\s*["']([^"']+)["']\s*,\s*(?:game\s*:\s*HttpGet|game\s*\.\s*HttpGet|HttpGet|GetAsync)\s*\(\s*["']([^"']+)["']/gi;
+  while((m=reA.exec(src)))assets[m[1]]=m[2];
+  var nodes={},order=[];
+  var reN=/(?:local\s+)?([A-Za-z_]\w*)\s*=\s*Instance\.new\(\s*["'](\w+)["']\s*\)/g;
+  while((m=reN.exec(src))){nodes[m[1]]={name:m[1],cls:m[2],props:{},parent:null,play:false};order.push(m[1]);}
+  var reP=/([A-Za-z_]\w*)\.(\w+)\s*=\s*([^\n;]+)/g;
+  while((m=reP.exec(src))){
+    var v=m[1],p=m[2],val=m[3].trim();
+    if(!nodes[v])continue;
+    if(p==="Parent")nodes[v].parent=val; else nodes[v].props[p]=val;
+  }
+  var rePlay=/([A-Za-z_]\w*)\s*:\s*Play\s*\(/g;
+  while((m=rePlay.exec(src)))if(nodes[m[1]])nodes[m[1]].play=true;
+  var reAl=/local\s+([A-Za-z_]\w*)\s*=\s*([A-Za-z_]\w*)\s*(?=[\n;]|$)/gm;
+  while((m=reAl.exec(src)))if(nodes[m[2]]&&!nodes[m[1]])nodes[m[1]]=nodes[m[2]];
+  var reImg=/([A-Za-z_]\w*)\.Image\s*=\s*getcustomasset\(\s*["']([^"']+)["']\s*\)/g;
+  while((m=reImg.exec(src)))if(nodes[m[1]]&&assets[m[2]])nodes[m[1]].props.Image='"'+assets[m[2]]+'"';
+  return {nodes:nodes,order:order,assets:assets,src:src};
+}
+function timeline(code){
+  var src=strip(String(code||"")),acts=[],m;
+  function push(a,b,c){acts.push({t:a,d:b,log:!!c});}
+  var re1=/(?:game\s*:\s*HttpGet|game\s*\.\s*HttpGet|HttpGet|GetAsync)\s*\(\s*["']([^"']+)["']/gi;
+  while((m=re1.exec(src)))push("外部取得",m[1],false);
+  var re2=/writefile\s*\(\s*["']([^"']+)["']/gi;
+  while((m=re2.exec(src)))push("ファイル保存",m[1],false);
+  if(/getcustomasset|getsynasset/i.test(src))push("アセット読込","保存したファイルを画面素材として使用",false);
+  var re3=/Instance\.new\(\s*["'](ScreenGui|ImageLabel|TextLabel|TextButton|Frame)["']\s*\)/gi;
+  var seen={};
+  while((m=re3.exec(src))){if(!seen[m[1]]){seen[m[1]]=1;push("GUI作成",m[1],false);}}
+  var re4=/(?:HttpPost|PostAsync)\s*\(\s*["']?([^"'\s,)]*)/gi;
+  while((m=re4.exec(src)))push("外部送信",m[1]||"（可変）",true);
+  if(/discord(?:app)?\.com\/api\/webhooks\//i.test(src))push("Webhook送信","Discord Webhook",true);
+  if(/\breadfile\s*\(/i.test(src))push("ファイル読取","readfile",true);
+  if(/\bgetclipboard\s*\(/i.test(src))push("クリップボード取得","getclipboard",true);
+  if(/\bloadstring\s*\(/i.test(src))push("動的コード実行","loadstring",true);
+  if(/queue_on_teleport/i.test(src))push("テレポート後再実行","queue_on_teleport",true);
+  var re5=/([A-Za-z_]\w*)\s*:\s*Play\s*\(/g;
+  while((m=re5.exec(src)))push("音声再生",m[1],false);
+  if(/while\s+true\s+do|task\.spawn|RunService/i.test(src))push("常駐ループ","継続処理あり",false);
+  return acts;
+}
+function render(){
+  var host=E("runPreview");if(!host)return;
+  var code=(E("code")||{}).value||"";
+  host.style.display="block";
+  if(!code.trim()){host.innerHTML='<div class="rp-note">Luaが空</div>';return;}
+  var P=parse(code),acts=timeline(code);
+  var gui=[],sounds=[];
+  for(var i=0;i<P.order.length;i++){
+    var n=P.nodes[P.order[i]];if(!n)continue;
+    if(["Frame","ImageLabel","TextLabel","TextButton","ScrollingFrame"].indexOf(n.cls)>=0)gui.push(n);
+    if(n.cls==="Sound")sounds.push(n);
+  }
+  var obf=/bit32|getfenv|bxor/.test(code)&&code.length>3000&&!gui.length;
+  var html="";
+  html+='<div class="rp-head">起動シミュレーション<span class="rp-tag">実行していません / 静的再現</span></div>';
+  html+='<div class="rp-stage" id="rpStage">';
+  if(obf){
+    html+='<div class="rp-empty">難読化のため画面を静的再現できません</div>';
+  }else if(!gui.length){
+    html+='<div class="rp-empty">画面GUIの生成はありません</div>';
+  }else{
+    for(var g=0;g<gui.length;g++){
+      var nd=gui[g],pr=nd.props;
+      var sz=udim(pr.Size)||{xs:0,xo:200,ys:0,yo:100};
+      var ps=udim(pr.Position)||{xs:0,xo:0,ys:0,yo:0};
+      var bg=col(pr.BackgroundColor3)||"#1b1f26";
+      var tr=parseFloat(pr.BackgroundTransparency||"0");if(!isFinite(tr))tr=0;
+      var st="position:absolute;";
+      st+="left:calc("+(ps.xs*100)+"% + "+ps.xo+"px);top:calc("+(ps.ys*100)+"% + "+ps.yo+"px);";
+      st+="width:calc("+(sz.xs*100)+"% + "+sz.xo+"px);height:calc("+(sz.ys*100)+"% + "+sz.yo+"px);";
+      st+="background:"+bg+";opacity:"+(1-Math.min(1,Math.max(0,tr)))+";";
+      if(pr.BorderSizePixel)st+="border:"+unq(pr.BorderSizePixel)+"px solid #000;";
+      var inner="";
+      if(nd.cls==="ImageLabel"||nd.cls==="ImageButton"){
+        var img=unq(pr.Image||"");
+        if(/^https?:\/\//i.test(img))inner='<img src="'+esc2(img)+'" referrerpolicy="no-referrer" style="width:100%;height:100%;object-fit:fill;display:block" alt="">';
+        else if(img)inner='<div class="rp-empty">画像: '+esc2(img)+'</div>';
+        else inner='<div class="rp-empty">ImageLabel</div>';
+      }else if(nd.cls==="TextLabel"||nd.cls==="TextButton"){
+        var tc=col(pr.TextColor3)||"#fff";
+        inner='<div style="color:'+tc+';width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:13px;padding:4px;text-align:center">'+esc2(unq(pr.Text||nd.cls))+'</div>';
+      }
+      html+='<div style="'+st+'">'+inner+'</div>';
+    }
+  }
+  html+='</div>';
+  if(sounds.length){
+    html+='<div class="rp-sec">音声</div>';
+    for(var s=0;s<sounds.length;s++){
+      var sp=sounds[s].props;
+      var vol=parseFloat(sp.Volume||"0.5");if(!isFinite(vol))vol=0.5;
+      var loud=vol>2;
+      html+='<div class="rp-row"><span>'+esc2(unq(sp.SoundId||"?"))+'</span><span class="'+(loud?"rp-loud":"")+'">Volume '+vol+(loud?"（大音量）":"")+'</span><span>'+(String(sp.Looped)==="true"?"ループ":"1回")+'</span><span>'+(sounds[s].play?"再生される":"未再生")+'</span></div>';
+    }
+    html+='<div class="rp-note">音は鳴らしません。設定値の表示のみ。</div>';
+  }
+  html+='<div class="rp-sec">起動時の挙動</div>';
+  if(!acts.length)html+='<div class="rp-note">特になし</div>';
+  for(var a=0;a<acts.length;a++){
+    html+='<div class="rp-row'+(acts[a].log?" rp-log":"")+'"><b>'+esc2(acts[a].t)+'</b><span style="word-break:break-all">'+esc2(acts[a].d)+'</span>'+(acts[a].log?'<span class="rp-loud">ロガー要素</span>':'')+'</div>';
+  }
+  var logger=acts.some(function(x){return x.log;});
+  html+='<div class="rp-verdict '+(logger?"rp-bad":"rp-ok")+'">この起動内容: '+(logger?"外部送信/取得系の挙動あり":"外部へ情報を出す挙動なし")+'</div>';
+  host.innerHTML=html;
+}
+function ensure(){
+  var lb=E("loggerBtn");
+  if(lb&&!E("runPreviewBtn")){
+    var b=document.createElement("button");b.id="runPreviewBtn";b.className="gh";b.textContent="起動プレビュー";
+    lb.parentNode.insertBefore(b,lb.nextSibling);
+    b.onclick=render;
+  }
+  var box=E("loggerBox");
+  if(box&&!E("runPreview")){
+    var d=document.createElement("div");d.id="runPreview";d.className="rp";d.style.display="none";
+    box.parentNode.insertBefore(d,box.nextSibling);
+  }
+  if(lb&&!lb.__rpHooked){
+    var orig=lb.onclick;
+    lb.onclick=function(){if(orig)orig.apply(this,arguments);setTimeout(render,60);};
+    lb.__rpHooked=true;
+  }
+}
+ensure();setTimeout(ensure,800);
 })();
 </script>
 </body>
