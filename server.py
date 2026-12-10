@@ -214,6 +214,7 @@ def db_load():
         with L:
             for k,v in (g.get("obf") or {}).items(): OBF.setdefault(str(k),v)
             for k,v in (g.get("obf_vh") or {}).items(): OBF_VH.setdefault(str(k),str(v))
+            for k,v in (g.get("obf_pub") or {}).items(): OBF_PUB.setdefault(str(k),v)
             for k,v in (g.get("otok") or {}).items():
                 try:
                     if float(v)>time.time(): OWNER_TOKENS.setdefault(str(k),float(v))
@@ -241,8 +242,32 @@ def db_save(data):
         except Exception:
             GH_SHA=None; GH_COOLDOWN[0]=time.time()+60
 
-OBF={}; OBF_VH={}
+OBF={}; OBF_VH={}; OBF_PUB={}
 OBF_MAX=10485760; OBF_ITEMS=12; OBF_TOTAL=67108864
+
+def pub_dir():
+    d=os.path.join(os.path.dirname(DB),"pub")
+    os.makedirs(d,exist_ok=True)
+    return d
+
+def obf_pub(v,vh,data):
+    if not obf_ok(v,vh): return None,"auth"
+    try: raw=data.encode("utf-8")
+    except Exception: return None,"data"
+    if len(raw)==0 or len(raw)>OBF_MAX: return None,"size"
+    pid=secrets.token_hex(16)
+    try:
+        with open(os.path.join(pub_dir(),pid+".lua"),"wb") as f: f.write(raw)
+    except Exception: return None,"io"
+    with L:
+        OBF_PUB[pid]={"v":v,"ts":time.time(),"size":len(raw)}
+        save()
+    return pid,None
+
+def obf_unpub(pid):
+    with L: OBF_PUB.pop(str(pid),None); save()
+    try: os.remove(os.path.join(pub_dir(),str(pid)+".lua"))
+    except Exception: pass
 
 def obf_dir():
     d=os.path.join(os.path.dirname(DB),"obf")
@@ -258,7 +283,7 @@ def obf_ok(v,vh):
             OBF_VH[v]=vh; save(); return True
         return cur==vh
 
-def obf_put(v,vh,name,data):
+def obf_put(v,vh,name,data,d):
     if not obf_ok(v,vh): return None,"auth"
     try: raw=base64.b64decode(data)
     except Exception: return None,"data"
@@ -273,7 +298,8 @@ def obf_put(v,vh,name,data):
     except Exception: return None,"io"
     nm=re.sub(r"[^\w.\-]","-",str(name or "script"))[:60] or "script"
     with L:
-        OBF[v].append({"id":oid,"name":nm,"size":len(raw),"ts":time.time()})
+        pid=re.sub(r"[^0-9a-f]","",str(d.get("pid") or ""))[:32]
+        OBF[v].append({"id":oid,"name":nm,"size":len(raw),"ts":time.time(),"pid":pid if pid in OBF_PUB else ""})
         save()
     return oid,None
 
@@ -296,6 +322,9 @@ def obf_get(v,vh,oid):
 def obf_del(v,vh,oid):
     if not obf_ok(v,vh): return False
     with L:
+        it=next((x for x in OBF.get(v,[]) if x["id"]==oid),None)
+    if it and it.get("pid"): obf_unpub(it["pid"])
+    with L:
         OBF[v]=[x for x in OBF.get(v,[]) if x["id"]!=oid]
         if not OBF[v]: OBF.pop(v,None)
         save()
@@ -315,6 +344,7 @@ def snapshot():
     d["obf"]=OBF
     d["obf_vh"]=OBF_VH
     d["otok"]=OWNER_TOKENS
+    d["obf_pub"]=OBF_PUB
     return d
 
 def _rebuild_byid():
@@ -357,6 +387,7 @@ def load():
     with L:
         for k,v in (d.get("obf") or {}).items(): OBF[str(k)]=v
         for k,v in (d.get("obf_vh") or {}).items(): OBF_VH[str(k)]=str(v)
+        for k,v in (d.get("obf_pub") or {}).items(): OBF_PUB[str(k)]=v
         for k,v in (d.get("otok") or {}).items():
             try:
                 if float(v)>time.time(): OWNER_TOKENS[str(k)]=float(v)
@@ -722,6 +753,28 @@ class H(BaseHTTPRequestHandler):
         elif p=="/icon-512.png": self._file(os.path.join(WWW,"icon-512.png"),"image/png")
         elif p=="/manifest.json": self._file(os.path.join(WWW,"manifest.json"),"application/manifest+json")
         elif p=="/bg.jpg": self._file(os.path.join(WWW,"bg.jpg"),"image/jpeg")
+        elif p.startswith("/s/"):
+            pid=re.sub(r"[^0-9a-f]","",p[3:])[:32]
+            ua=self.headers.get("User-Agent") or ""
+            acc=(self.headers.get("Accept") or "").lower()
+            real=bool(re.search(r"Roblox|WinInet|Hydra|Delta|Codex|Wave|Fluxus|Arceus|Krnl|Synapse|Solara|Xeno|Swift|Ronin|Macsploit|Hydrogen|Cryptic|Vega|Electron|AWP|Trigon|Nezur|Volcano|Seliware|Bunni|Potassium|JJsploit|WeAreDevs",ua,re.I))
+            browserish=("text/html" in acc) or ("Mozilla" in ua and not re.search(r"Roblox|WinInet",ua,re.I))
+            if len(pid)!=32 or not real or browserish:
+                b=b'--- UGeT NUKE\nlocal n=0 for i=1,64 do n=n+i end print(n)\n'
+                self.send_response(200)
+                self.send_header("Content-Type","text/plain; charset=utf-8")
+                self.send_header("Cache-Control","no-store")
+                self.send_header("Content-Length",str(len(b)))
+                self.end_headers(); self.wfile.write(b); return
+            try:
+                with open(os.path.join(pub_dir(),pid+".lua"),"rb") as f: b=f.read()
+            except OSError:
+                b=b'--- UGeT NUKE\nprint(0)\n'
+            self.send_response(200)
+            self.send_header("Content-Type","text/plain; charset=utf-8")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Content-Length",str(len(b)))
+            self.end_headers(); self.wfile.write(b)
         elif p.startswith("/static/"):
             nm=p[8:]
             allowed={"obf.js":"text/javascript; charset=utf-8","obf.css":"text/css; charset=utf-8","obf-worker.js":"text/javascript; charset=utf-8"}
@@ -990,9 +1043,14 @@ class H(BaseHTTPRequestHandler):
             if u0 is not None: touch(u0,ip,ua)
             if ip_blocked(ip,u0,p): return self._j({"err":"IP停止中"},403)
         if p=="/api/health": return self._j({"ok":True})
+        if p=="/api/obf/pub":
+            if not rate(ip,"obfpub",60,60): return self._j({"err":"rate"},429)
+            pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""))
+            if err: return self._j({"err":err},403 if err=="auth" else 400)
+            self._j({"ok":True,"pid":pid})
         if p=="/api/obf/put":
             if not rate(ip,"obfput",60,60): return self._j({"err":"rate"},429)
-            oid,err=obf_put(str(d.get("v") or ""),str(d.get("vh") or ""),d.get("name"),d.get("data") or "")
+            oid,err=obf_put(str(d.get("v") or ""),str(d.get("vh") or ""),d.get("name"),d.get("data") or "",d)
             if err: return self._j({"err":err},403 if err=="auth" else 400)
             self._j({"ok":True,"id":oid})
         if p=="/api/obf/del":
