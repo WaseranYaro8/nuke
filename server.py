@@ -251,7 +251,7 @@ def pub_dir():
     os.makedirs(d,exist_ok=True)
     return d
 
-def obf_pub(v,vh,data):
+def obf_pub(v,vh,data,kh="",locked=False):
     if not obf_ok(v,vh): return None,"auth"
     try: raw=data.encode("utf-8")
     except Exception: return None,"data"
@@ -261,7 +261,7 @@ def obf_pub(v,vh,data):
         with open(os.path.join(pub_dir(),pid+".lua"),"wb") as f: f.write(raw)
     except Exception: return None,"io"
     with L:
-        OBF_PUB[pid]={"v":v,"ts":time.time(),"size":len(raw)}
+        OBF_PUB[pid]={"v":v,"ts":time.time(),"size":len(raw),"kh":re.sub(r"[^0-9a-f]","",str(kh or ""))[:64],"locked":bool(locked)}
         save()
     return pid,None
 
@@ -760,7 +760,12 @@ class H(BaseHTTPRequestHandler):
             acc=(self.headers.get("Accept") or "").lower()
             real=bool(re.search(r"Roblox|WinInet|Hydra|Delta|Codex|Wave|Fluxus|Arceus|Krnl|Synapse|Solara|Xeno|Swift|Ronin|Macsploit|Hydrogen|Cryptic|Vega|Electron|AWP|Trigon|Nezur|Volcano|Seliware|Bunni|Potassium|JJsploit|WeAreDevs",ua,re.I))
             browserish=("text/html" in acc) or ("Mozilla" in ua and not re.search(r"Roblox|WinInet",ua,re.I))
-            if len(pid)!=32 or not real or browserish:
+            supplied=self.headers.get("X-Nuke-Key") or q.get("k",[""])[0]
+            kh=hashlib.sha256(str(supplied).encode()).hexdigest() if supplied else ""
+            with L: meta=OBF_PUB.get(pid) or {}
+            keyok=bool(meta.get("kh")) and kh==meta.get("kh")
+            ranged=bool(self.headers.get("Range"))
+            if len(pid)!=32 or not real or browserish or ranged:
                 b=b'--- UGeT NUKE\nlocal n=0 for i=1,64 do n=n+i end print(n)\n'
                 self.send_response(200)
                 self.send_header("Content-Type","text/plain; charset=utf-8")
@@ -1059,7 +1064,7 @@ class H(BaseHTTPRequestHandler):
         if p=="/api/health": return self._j({"ok":True})
         if p=="/api/obf/pub":
             if not rate(ip,"obfpub",60,60): return self._j({"err":"rate"},429)
-            pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""))
+            pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""),str(d.get("kh") or ""),bool(d.get("locked")))
             if err: return self._j({"err":err},403 if err=="auth" else 400)
             self._j({"ok":True,"pid":pid})
         if p=="/api/obf/stat":
