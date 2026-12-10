@@ -65,6 +65,7 @@ function idgen(r){var A="abcdefghijklmnopqrstuvwxyz",B="ABCDEFGHIJKLMNOPQRSTUVWX
   if(!u[s]){u[s]=1;return s;}}return "z"+Math.floor(r()*1e6);};}
 function build(src,seed,effort){
  var raw=utf8(src);
+ if(!raw.length)throw new Error("入力が空です");
  if(raw.length>MAX)throw new Error("入力が10MBを超えています");
  var P=function(v){postMessage({t:"p",v:v});};
  P(1);
@@ -90,13 +91,14 @@ function build(src,seed,effort){
  var ord=[];for(i=0;i<chunks.length;i++)ord.push(phys.indexOf(chunks[i])+1);
  var chunkLit="{"+phys.map(function(x){return '"'+x+'"';}).join(",")+"}";
  var ordLit="{"+ord.join(",")+"}";
- var NE={};["table","loadstring","load","error","unpack","math","floor"].forEach(function(n){NE[n]=encName(n,K1,K2);});
+ var NE={};["table","error","unpack","math","floor"].forEach(function(n){NE[n]=encName(n,K1,K2);});
  var ALarr=encName(AL,K1,K2);
  var L=[];
  L.push("local "+V.A+"={...}");
  L.push("local "+V.N+"=select('#',...)");
  L.push("local "+V.E+"=(getfenv and getfenv()) or _ENV");
  L.push("local "+V.SC+","+V.SB+","+V.TC+"=string.char,string.byte,table.concat");
+ L.push("local "+V.L+"=loadstring or load");
  L.push("local "+V.XM+"={}");
  L.push("local function "+V.BX+"(a,b) local m="+V.XM+"[a] if not m then m={} "+V.XM+"[a]=m end local v=m[b] if v then return v end local x,y,rr,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then rr=rr+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=rr return rr end");
  L.push("local "+V.K1+"={"+K1.join(",")+"}");
@@ -108,7 +110,7 @@ function build(src,seed,effort){
  L.push("local "+V.V+"={}");
  L.push("local "+V.ST+"={}");
  L.push(V.ST+"["+kk[0]+"]=function() local e,ds="+V.E+","+V.DS+" local o="+V.V);
- L.push("o.T=e[ds("+NE["table"]+")] o.L=e[ds("+NE["loadstring"]+")] or e[ds("+NE["load"]+")]");
+ L.push("o.T=e[ds("+NE["table"]+")] o.L="+V.L);
  L.push("o.X=e[ds("+NE["error"]+")] o.M=e[ds("+NE["math"]+")] o.F=o.M[ds("+NE["floor"]+")]");
  L.push("o.U=o.T[ds("+NE["unpack"]+")] or e[ds("+NE["unpack"]+")]");
  L.push("return "+kk[1]+"+"+V.BX+"(0,0) end");
