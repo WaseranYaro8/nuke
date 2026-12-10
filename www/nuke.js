@@ -140,7 +140,7 @@ function publish(locked,name){
    return crypto.subtle.digest("SHA-256",new TextEncoder().encode(S.key)).then(function(h){
     return api("/api/obf/pub",{v:v.v,vh:v.vh,data:S.out,kh:hex(h),locked:locked});
    }).then(function(r){
-    if(!r||!r.pid)throw new Error("pub失敗: "+((r&&r.err)||"不明"));
+    if(!r||!r.pid)throw new Error("pub失敗: "+((r&&r.err==="auth")?"認証エラー(オーナー鍵または匿名ID)":(r&&r.err)||"不明"));
     var pid=r.pid,key=S.key;
     setKey(pid,{k:key,name:name,lk:locked});
     msg("保存中…(2/3 暗号化)");
@@ -212,7 +212,7 @@ function open(){
 
 function ensure(){
  var lb=D("loggerBtn");
- if(lb&&!D("nkBtn")){var b=document.createElement("button");b.id="nkBtn";b.className="gh";b.textContent="NUKE";lb.parentNode.insertBefore(b,lb.nextSibling);}
+ if(lb&&!D("nkBtn")){var b=document.createElement("button");b.id="nkBtn";b.className="gh";b.textContent="難読化ツール";lb.parentNode.insertBefore(b,lb.nextSibling);}
  var pb=D("nkBtn");if(pb)pb.onclick=open;
  var box=D("loggerBox");
  if(box&&!D("nkBox")){var d=document.createElement("div");d.id="nkBox";d.style.display="none";box.parentNode.insertBefore(d,box.nextSibling);}
