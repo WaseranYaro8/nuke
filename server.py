@@ -30,7 +30,7 @@ OWNER_SALT = bytes.fromhex("7c1f9a2e4b8d6053a1c2e7f09b3d5a68")
 OWNER_HASH = bytes.fromhex("97ea63f1006acd6211b1e76bdd7fffa6cd12dde4f016a0488c90663352cd1750")
 OWNER_PASS_ENV = os.environ.get("OWNER_PASS", "")
 OPASS = {}
-OTOK_TTL = 12*3600
+OTOK_TTL = 30*86400
 BUILD = str(int(time.time()))
 
 LUA = r"""
@@ -133,7 +133,11 @@ def otok_ok(t):
     if not t: return False
     with L:
         e = OWNER_TOKENS.get(str(t))
-    return bool(e and e > time.time())
+        if not e or e <= time.time(): return False
+        if e - time.time() < 7*86400:
+            OWNER_TOKENS[str(t)] = time.time() + OTOK_TTL
+            save()
+        return True
 
 def _ghreq(method, url, payload=None, timeout=15):
     data = json.dumps(payload).encode() if payload is not None else None
@@ -210,6 +214,10 @@ def db_load():
         with L:
             for k,v in (g.get("obf") or {}).items(): OBF.setdefault(str(k),v)
             for k,v in (g.get("obf_vh") or {}).items(): OBF_VH.setdefault(str(k),str(v))
+            for k,v in (g.get("otok") or {}).items():
+                try:
+                    if float(v)>time.time(): OWNER_TOKENS.setdefault(str(k),float(v))
+                except Exception: pass
     return g
 
 def db_save(data):
@@ -306,6 +314,7 @@ def snapshot():
     d=_snapshot_base()
     d["obf"]=OBF
     d["obf_vh"]=OBF_VH
+    d["otok"]=OWNER_TOKENS
     return d
 
 def _rebuild_byid():
@@ -348,6 +357,10 @@ def load():
     with L:
         for k,v in (d.get("obf") or {}).items(): OBF[str(k)]=v
         for k,v in (d.get("obf_vh") or {}).items(): OBF_VH[str(k)]=str(v)
+        for k,v in (d.get("otok") or {}).items():
+            try:
+                if float(v)>time.time(): OWNER_TOKENS[str(k)]=float(v)
+            except Exception: pass
 
 def save(): DIRTY[0]=True
 

@@ -354,6 +354,7 @@ var admSel=null,admPlayers=[],admIpBans={};
 var warmTries=0,missCount=0;
 var missCount=0;
 function otok(){return localStorage.getItem("nuke_otok")||"";}
+function authFail(d){var e=String((d&&d.err)||"");return /認証|オーナー|パスワード/.test(e);}
 function setOtok(v){if(v)localStorage.setItem("nuke_otok",v);else localStorage.removeItem("nuke_otok");}
 function ownerLocked(){return !!(me&&me.owner&&me.guarded&&!otok());}
 async function ownerUnlock(pass){
@@ -551,6 +552,7 @@ async function dash(force){
   fillCard("d",me);$("sav").src=me.icon||"";renderSide();setOn(me.online);
   if(me.linked&&!me.online)$("onst").textContent="常時リンク";
   $("ownerBadge").style.display=me.owner?"inline":"none";
+  $("ownerBadge").textContent=me.owner?(me.ounlock?"OWNER · 解錠済み":"OWNER · 要解錠"):"";
   $("ownerLock").style.display=ownerLocked()?"block":"none";
   $("ownerPassCard").style.display=(me.owner&&!ownerLocked())?"block":"none";
   $("tabAdm").style.display=(me.owner&&!ownerLocked())?"block":"none";
