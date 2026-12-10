@@ -251,8 +251,10 @@ def pub_dir():
     os.makedirs(d,exist_ok=True)
     return d
 
-def obf_pub(v,vh,data,kh="",locked=False):
+def obf_pub(v,vh,data,kh=""):
     if not obf_ok(v,vh): return None,"auth"
+    kh=re.sub(r"[^0-9a-f]","",str(kh or ""))[:64]
+    if len(kh)!=64: return None,"key"
     try: raw=data.encode("utf-8")
     except Exception: return None,"data"
     if len(raw)==0 or len(raw)>OBF_MAX: return None,"size"
@@ -261,7 +263,8 @@ def obf_pub(v,vh,data,kh="",locked=False):
         with open(os.path.join(pub_dir(),pid+".lua"),"wb") as f: f.write(raw)
     except Exception: return None,"io"
     with L:
-        OBF_PUB[pid]={"v":v,"ts":time.time(),"size":len(raw),"kh":re.sub(r"[^0-9a-f]","",str(kh or ""))[:64],"locked":bool(locked)}
+        OBF_PUB[pid]={"v":v,"ts":time.time(),"size":len(raw),"kh":kh,"on":True,
+                      "n":0,"hn":0,"hour":0,"last":0,"ua":"","ip":"","deny":0}
         save()
     return pid,None
 
@@ -760,35 +763,36 @@ class H(BaseHTTPRequestHandler):
             acc=(self.headers.get("Accept") or "").lower()
             real=bool(re.search(r"Roblox|WinInet|Hydra|Delta|Codex|Wave|Fluxus|Arceus|Krnl|Synapse|Solara|Xeno|Swift|Ronin|Macsploit|Hydrogen|Cryptic|Vega|Electron|AWP|Trigon|Nezur|Volcano|Seliware|Bunni|Potassium|JJsploit|WeAreDevs",ua,re.I))
             browserish=("text/html" in acc) or ("Mozilla" in ua and not re.search(r"Roblox|WinInet",ua,re.I))
-            supplied=self.headers.get("X-Nuke-Key") or q.get("k",[""])[0]
-            kh=hashlib.sha256(str(supplied).encode()).hexdigest() if supplied else ""
-            with L: meta=OBF_PUB.get(pid) or {}
-            keyok=bool(meta.get("kh")) and kh==meta.get("kh")
             ranged=bool(self.headers.get("Range"))
-            if len(pid)!=32 or not real or browserish or ranged:
-                b=b'--- UGeT NUKE\nlocal n=0 for i=1,64 do n=n+i end print(n)\n'
-                self.send_response(200)
-                self.send_header("Content-Type","text/plain; charset=utf-8")
-                self.send_header("Cache-Control","no-store")
-                self.send_header("Content-Length",str(len(b)))
-                self.end_headers(); self.wfile.write(b); return
+            supplied=self.headers.get("X-Nuke-Key") or q.get("k",[""])[0]
+            supplied=re.sub(r"[^0-9a-fA-F\-]","",str(supplied))[:40]
+            kh=hashlib.sha256(supplied.replace("-","").lower().encode()).hexdigest() if supplied else ""
+            b=None; deny=False
             with L:
                 rec=OBF_PUB.get(pid)
-                if rec is None: rec={"v":"","ts":time.time(),"size":0}; OBF_PUB[pid]=rec
-                hr=int(time.time()//3600)
-                if rec.get("hour")!=hr: rec["hour"]=hr; rec["hn"]=0
-                rec["hn"]=int(rec.get("hn") or 0)+1
-                rec["n"]=int(rec.get("n") or 0)+1
-                rec["last"]=time.time(); rec["ua"]=ua[:60]; rec["ip"]=ip
-                over=rec["hn"]>OBF_QUOTA
-                save()
-            if over:
-                b=b'--- UGeT NUKE\nprint(0)\n'
-            else:
+                if rec is None:
+                    deny=True
+                else:
+                    hr=int(time.time()//3600)
+                    if rec.get("hour")!=hr: rec["hour"]=hr; rec["hn"]=0
+                    okkey=bool(rec.get("kh")) and kh==rec.get("kh")
+                    if not rec.get("on",True) or not okkey or not real or browserish or ranged or len(pid)!=32:
+                        rec["deny"]=int(rec.get("deny") or 0)+1
+                        rec["last"]=time.time(); rec["ua"]=ua[:60]; rec["ip"]=ip
+                        deny=True
+                    else:
+                        rec["hn"]=int(rec.get("hn") or 0)+1
+                        rec["n"]=int(rec.get("n") or 0)+1
+                        rec["last"]=time.time(); rec["ua"]=ua[:60]; rec["ip"]=ip
+                        if rec["hn"]>OBF_QUOTA: deny=True
+                    save()
+            if not deny:
                 try:
                     with open(os.path.join(pub_dir(),pid+".lua"),"rb") as f: b=f.read()
                 except OSError:
-                    b=b'--- UGeT NUKE\nprint(0)\n'
+                    b=None
+            if b is None:
+                b=b'--- UGeT NUKE\nlocal n=0 for i=1,64 do n=n+i end print(n)\n'
             self.send_response(200)
             self.send_header("Content-Type","text/plain; charset=utf-8")
             self.send_header("Cache-Control","no-store")
@@ -1064,7 +1068,7 @@ class H(BaseHTTPRequestHandler):
         if p=="/api/health": return self._j({"ok":True})
         if p=="/api/obf/pub":
             if not rate(ip,"obfpub",60,60): return self._j({"err":"rate"},429)
-            pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""),str(d.get("kh") or ""),bool(d.get("locked")))
+            pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""),str(d.get("kh") or ""))
             if err: return self._j({"err":err},403 if err=="auth" else 400)
             self._j({"ok":True,"pid":pid})
         if p=="/api/obf/stat":
@@ -1072,10 +1076,19 @@ class H(BaseHTTPRequestHandler):
             v=str(d.get("v") or ""); vh=str(d.get("vh") or "")
             if not obf_ok(v,vh): return self._j({"err":"auth"},403)
             with L:
-                out=[{"pid":k,"n":r.get("n",0),"hn":r.get("hn",0),"last":r.get("last",0),
-                      "ua":r.get("ua",""),"ip":r.get("ip","")}
-                     for k,r in OBF_PUB.items() if r.get("v")==v]
+                out=[{"pid":k,"n":r.get("n",0),"hn":r.get("hn",0),"last":r.get("last",0),"ua":r.get("ua",""),"ip":r.get("ip",""),"on":r.get("on",True),"deny":r.get("deny",0)}
             self._j({"stats":out,"quota":OBF_QUOTA})
+        if p=="/api/obf/toggle":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            v=str(d.get("v") or ""); vh=str(d.get("vh") or "")
+            pid=re.sub(r"[^0-9a-f]","",str(d.get("pid") or ""))[:32]
+            if not obf_ok(v,vh): return self._j({"err":"auth"},403)
+            with L:
+                rec=OBF_PUB.get(pid)
+                if not rec or rec.get("v")!=v: return self._j({"err":"none"},404)
+                rec["on"]=bool(d.get("on"))
+                save()
+            self._j({"ok":True,"on":bool(d.get("on"))})
         if p=="/api/obf/put":
             if not rate(ip,"obfput",60,60): return self._j({"err":"rate"},429)
             oid,err=obf_put(str(d.get("v") or ""),str(d.get("vh") or ""),d.get("name"),d.get("data") or "",d)

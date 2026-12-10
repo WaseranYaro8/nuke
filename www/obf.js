@@ -15,14 +15,14 @@ function pct(v){var p=D("o2Pct"),f=D("o2Fill");
 function stats(){var e=D("o2Stats");if(!e)return;
  e.textContent=S.meta?("入力 "+fmt(S.meta.rawLen)+" → 出力 "+fmt(S.meta.outLen)):("入力 "+fmt(new Blob([S.src]).size));}
 function uuid(k){return (k||"").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5");}
-function snip(pid,key,locked){
- var u=location.origin+"/s/"+pid;
- return locked?('getgenv().SCRIPT_KEY = "'+uuid(key)+'"\n\nloadstring(game:HttpGet("'+u+'"))()')
-              :('loadstring(game:HttpGet("'+u+'"))()');}
+function snip(pid,key){
+ var u=location.origin+"/s/"+pid+"?k="+uuid(key);
+ return 'getgenv().SCRIPT_KEY = "'+uuid(key)+'"\n\nloadstring(game:HttpGet("'+u+'"))()';}
+
 function snippet(){
  var e=D("o2Snip");if(!e)return;
  if(!S.pid){e.style.display="none";e.innerHTML="";return;}
- var code=snip(S.pid,S.key,S.locked);
+ var code=snip(S.pid,S.key);
  e.style.display="block";e.innerHTML="";
  var l=document.createElement("div");l.className="ob2-s";l.style.marginBottom="5px";l.textContent="loadstring";
  var ta=document.createElement("textarea");ta.className="ob2-ta";ta.style.minHeight="56px";ta.readOnly=true;ta.value=code;
@@ -88,20 +88,30 @@ function render(){
    var ta=D("o2Code");if(ta)ta.value=o.src;
    var nm=D("o2Name");if(nm)nm.value=it.name;
    stats();snippet();msg("元コードを復元。編集して再難読化","ok");});});
-  var cp=mk("コピー","",function(){load(it).then(function(o){if(o)copy(snip(o.p||it.pid,o.k,o.lk));});});
+  var cp=mk("コピー","",function(){load(it).then(function(o){if(o)copy(snip(o.p||it.pid,o.k));});});
   var dl=mk("保存","",function(){load(it).then(function(o){
    if(!o)return;
    var a=document.createElement("a");
    a.download=/\.lua$/i.test(it.name)?it.name:it.name+".lua";
-   a.href=URL.createObjectURL(new Blob([snip(o.p||it.pid,o.k,o.lk)],{type:"text/plain;charset=utf-8"}));
+   a.href=URL.createObjectURL(new Blob([snip(o.p||it.pid,o.k)],{type:"text/plain;charset=utf-8"}));
    a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},4000);msg("保存した","ok");});});
+  var st=mk("停止","",function(){
+   st.disabled=true;
+   vault().then(function(v){
+    if(!v){st.disabled=false;return;}
+    var pid=it.pid||"";
+    var cur=st.textContent==="停止";
+    return api("/api/obf/toggle",{v:v.v,vh:v.vh,pid:pid,on:!cur}).then(function(r){
+     st.disabled=false;
+     if(r&&r.ok){st.textContent=r.on?"停止":"再開";msg(r.on?"再開した":"停止した","ok");}
+     else msg("対象なし","err");});});});
   var de=mk("削除","dl",function(){
    de.disabled=true;
    vault().then(function(v){
     if(!v){de.disabled=false;return;}
     return api("/api/obf/del",{v:v.v,vh:v.vh,id:it.id}).then(function(){
      delete S.plain[it.id];msg("削除した","ok");refresh();}).catch(function(){de.disabled=false;});});});
-  row.appendChild(n);row.appendChild(sz);row.appendChild(ed);row.appendChild(cp);row.appendChild(dl);row.appendChild(de);
+  row.appendChild(n);row.appendChild(sz);row.appendChild(ed);row.appendChild(cp);row.appendChild(dl);row.appendChild(st);row.appendChild(de);
   e.appendChild(row);});}
 function load(it){
  if(S.plain[it.id])return Promise.resolve(S.plain[it.id]);
@@ -116,19 +126,19 @@ function load(it){
      S.plain[it.id]=o;return o;
     }).catch(function(){msg("この端末では復号できない","err");return null;});});
   }).catch(function(){msg("通信失敗","err");return null;});});}
-function store(name,text,key,pid,src,locked){
+function store(name,text,key,pid,src){
  return vault().then(function(v){
   if(!v)return false;
   return crypto.subtle.digest("SHA-256",new TextEncoder().encode(key)).then(function(h){
    return api("/api/obf/pub",{v:v.v,vh:v.vh,data:text,kh:hex(h),locked:locked});
   }).then(function(d){
    var p=d.pid||"";
-   var payload=JSON.stringify({s:text,k:key,p:p,src:(src.length<3000000?src:""),lk:locked});
+   var payload=JSON.stringify({s:text,k:key,p:p,src:(src.length<3000000?src:"")});
    return seal(v.sk,payload).then(function(blob){
     return api("/api/obf/put",{v:v.v,vh:v.vh,name:name,data:blob,pid:p});
    }).then(function(r){
     if(r.err){msg(r.err==="size"?"10MBまで":r.err==="count"?"上限":r.err==="total"?"容量上限":"保存できない","err");return null;}
-    S.plain[r.id]={s:text,k:key,p:p,src:src,lk:locked};
+    S.plain[r.id]={s:text,k:key,p:p,src:src};
     return refresh().then(function(){return p;});
    });
   }).catch(function(){msg("保存できない","err");return null;});});}
@@ -152,7 +162,7 @@ function run(){
    S.out=d.text;S.meta=d.meta;S.key=d.key;pct(100);stats();
    var ta=D("o2Code");
    if(ta)ta.value=d.text.length>200000?d.text.slice(0,160000)+"\n\n-- 中略 --\n\n"+d.text.slice(-20000):d.text;
-   store(nameOf(),d.text,d.key,"",src,S.locked).then(function(p){
+   store(nameOf(),d.text,d.key,"",src).then(function(p){
     if(p){S.pid=p;msg("完了","ok");snippet();}
     S.busy=false;if(b)b.disabled=false;
     if(S.worker){S.worker.terminate();S.worker=null;}});
@@ -161,7 +171,7 @@ function run(){
    pct(null);msg(d.m,"err");S.busy=false;if(b)b.disabled=false;
    if(S.worker){S.worker.terminate();S.worker=null;}}};
  S.worker.onerror=function(){pct(null);msg("ワーカー起動失敗","err");S.busy=false;if(b)b.disabled=false;};
- S.worker.postMessage({cmd:"run",src:src,seed:(Math.random()*2e9)|0,layers:2,effort:24,locked:S.locked});}
+ S.worker.postMessage({cmd:"run",src:src,seed:(Math.random()*2e9)|0,layers:2,effort:24,locked:true});}
 function setSrc(tx,nm){
  S.src=tx;S.srcName=(nm||"").replace(/\.(lua|txt)$/i,"");
  var el=D("o2Name");if(el&&S.srcName&&!el.value.trim())el.value=S.srcName;
@@ -185,7 +195,6 @@ function open(){
  if(D("o2Root")){refresh();return;}
  host.innerHTML='<div class="ob2" id="o2Root">'
  +'<div class="ob2-h"><b>難読化</b><span class="sp"></span>'
- +'<label class="ob2-an"><input type="checkbox" id="o2Lock"><i></i>鍵限定</label>'
  +'<label class="ob2-an"><input type="checkbox" id="o2Anon"><i></i>匿名</label>'
  +'<span class="ob2-pct" id="o2Pct">—</span></div>'
  +'<input class="ob2-nm" id="o2Name" placeholder="ファイル名" autocomplete="off">'
@@ -198,8 +207,6 @@ function open(){
  +'<div id="o2Snip" style="display:none;margin-top:8px"></div>'
  +'<textarea class="ob2-ta" id="o2Code" placeholder="-- 結果がここに出る / 直接Luaを貼ってもよい" spellcheck="false"></textarea>'
  +'<div class="ob2-list" id="o2List"></div></div>';
- var lk=D("o2Lock");lk.checked=S.locked;
- lk.onchange=function(){S.locked=this.checked;localStorage.setItem("o2_lock",this.checked?"1":"0");snippet();};
  var an=D("o2Anon");an.checked=S.anon;
  an.onchange=function(){S.anon=this.checked;localStorage.setItem("o2_anon",this.checked?"1":"0");S.plain={};refresh();};
  var dz=D("o2Drop"),fi=D("o2File");
