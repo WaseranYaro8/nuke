@@ -2,12 +2,12 @@
 "use strict";
 var MAX=10485760;
 function D(i){return document.getElementById(i);}
-function fmt(n){return n>=1048576?(n/1048576).toFixed(1)+"M":n>=1024?(n/1024).toFixed(0)+"K":n+"B";}
+function fmt(n){return n>=1048576?(n/1048576).toFixed(2)+"M":n>=1024?(n/1024).toFixed(1)+"K":n+"B";}
 function b64e(buf){var s="",b=new Uint8Array(buf),i,ch=8192;
  for(i=0;i<b.length;i+=ch)s+=String.fromCharCode.apply(null,b.subarray(i,i+ch));
  return btoa(s);}
 function b64d(s){var bin=atob(s),b=new Uint8Array(bin.length),i;for(i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return b;}
-var S={busy:false,worker:null,anon:localStorage.getItem("o2_anon")==="1",items:[],plain:{}};
+var S={busy:false,worker:null,anon:localStorage.getItem("o2_anon")==="1",items:[],plain:{},src:"",srcName:"",out:"",meta:null};
 function msg(t,k){var e=D("o2Msg");if(e){e.className="msg"+(k?" "+k:"");e.textContent=t||"";}}
 function pct(v){var p=D("o2Pct"),f=D("o2Fill");
  if(p)p.textContent=(v===null?"—":Math.round(v)+"%");
@@ -16,51 +16,35 @@ function secret(){
  var sk=localStorage.getItem("o2_sk");
  if(!sk){var b=new Uint8Array(32);crypto.getRandomValues(b);sk=b64e(b);localStorage.setItem("o2_sk",sk);}
  return crypto.subtle.digest("SHA-256",b64d(sk)).then(function(h){
-  return {sk:sk,vh:Array.prototype.map.call(new Uint8Array(h),function(x){return ("0"+x.toString(16)).slice(-2);}).join("")};});
-}
+  return {sk:sk,vh:Array.prototype.map.call(new Uint8Array(h),function(x){return ("0"+x.toString(16)).slice(-2);}).join("")};});}
 function vault(){
  return secret().then(function(s){
   var v;
-  if(S.anon){
-   var a=localStorage.getItem("o2_anon_id");
+  if(S.anon){var a=localStorage.getItem("o2_anon_id");
    if(!a){var b=new Uint8Array(12);crypto.getRandomValues(b);a="anon-"+b64e(b).replace(/[^A-Za-z0-9]/g,"").slice(0,16);localStorage.setItem("o2_anon_id",a);}
-   v=a;
-  }else{
-   v=localStorage.getItem("nuke_key")||"";
-   if(!v){msg("リンクするか匿名をON","err");return null;}
-  }
-  return {v:v,vh:s.vh,sk:s.sk};
- });
-}
+   v=a;}
+  else{v=localStorage.getItem("nuke_key")||"";if(!v){msg("リンクするか匿名をON","err");return null;}}
+  return {v:v,vh:s.vh,sk:s.sk};});}
 function key32(sk,salt){
  return crypto.subtle.importKey("raw",b64d(sk),{name:"PBKDF2"},false,["deriveKey"]).then(function(base){
-  return crypto.subtle.deriveKey({name:"PBKDF2",salt:salt,iterations:120000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);});
-}
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt:salt,iterations:120000,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);});}
 function seal(sk,text){
  var salt=new Uint8Array(16),iv=new Uint8Array(12);
  crypto.getRandomValues(salt);crypto.getRandomValues(iv);
  return key32(sk,salt).then(function(k){
   return crypto.subtle.encrypt({name:"AES-GCM",iv:iv},k,new TextEncoder().encode(text));
- }).then(function(ct){
-  var out=new Uint8Array(28+ct.byteLength);
-  out.set(salt,0);out.set(iv,16);out.set(new Uint8Array(ct),28);
-  return b64e(out);});
-}
-function unseal(sk,b64){
- var b=b64d(b64);
+ }).then(function(ct){var out=new Uint8Array(28+ct.byteLength);
+  out.set(salt,0);out.set(iv,16);out.set(new Uint8Array(ct),28);return b64e(out);});}
+function unseal(sk,b64){var b=b64d(b64);
  return key32(sk,b.subarray(0,16)).then(function(k){
   return crypto.subtle.decrypt({name:"AES-GCM",iv:b.subarray(16,28)},k,b.subarray(28));
- }).then(function(pt){return new TextDecoder().decode(pt);});
-}
+ }).then(function(pt){return new TextDecoder().decode(pt);});}
 function refresh(){
- return vault().then(function(v){
-  if(!v)return;
+ return vault().then(function(v){if(!v)return;
   return fetch("/api/obf/list?v="+encodeURIComponent(v.v)+"&vh="+v.vh).then(function(r){
    if(!r.ok){S.items=[];render();return;}
    return r.json().then(function(d){S.items=d.items||[];render();});
-  }).catch(function(){S.items=[];render();});
- });
-}
+  }).catch(function(){S.items=[];render();});});}
 function render(){
  var e=D("o2List");if(!e)return;
  if(!S.items.length){e.innerHTML='<div class="ob2-e">なし</div>';return;}
@@ -72,137 +56,142 @@ function render(){
   var cp=document.createElement("button");cp.className="gh sm";cp.textContent="コピー";
   var dl=document.createElement("button");dl.className="gh sm";dl.textContent="保存";
   var de=document.createElement("button");de.className="gh sm dl";de.textContent="削除";
-  cp.onclick=function(){load(it).then(function(tx){
-   if(tx==null)return;
+  cp.onclick=function(){load(it).then(function(tx){if(tx==null)return;
    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(tx).then(function(){msg("コピーした","ok");});}
-   else{var ta=document.createElement("textarea");ta.value=tx;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");msg("コピーした","ok");}catch(x){}ta.remove();}
-  });};
-  dl.onclick=function(){load(it).then(function(tx){
-   if(tx==null)return;
-   var a=document.createElement("a");
-   a.download=/\.lua$/i.test(it.name)?it.name:it.name+".lua";
-   a.href=URL.createObjectURL(new Blob([tx],{type:"text/plain;charset=utf-8"}));
-   a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},4000);
-   msg("保存した","ok");});};
-  de.onclick=function(){
-   de.disabled=true;
-   vault().then(function(v){
-    if(!v){de.disabled=false;return;}
+   else{var ta=document.createElement("textarea");ta.value=tx;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");msg("コピーした","ok");}catch(x){}ta.remove();}});};
+  dl.onclick=function(){load(it).then(function(tx){if(tx==null)return;
+   var a=document.createElement("a");a.download=/\.lua$/i.test(it.name)?it.name:it.name+".lua";
+   a.href=URL.createObjectURL(new Blob([tx],{type:"text/plain;charset=utf-8"}));a.click();
+   setTimeout(function(){URL.revokeObjectURL(a.href);},4000);msg("保存した","ok");});};
+  de.onclick=function(){de.disabled=true;
+   vault().then(function(v){if(!v){de.disabled=false;return;}
     return fetch("/api/obf/del",{method:"POST",headers:{"Content-Type":"application/json"},
      body:JSON.stringify({v:v.v,vh:v.vh,id:it.id})}).then(function(){
-      delete S.plain[it.id];msg("削除した","ok");refresh();
-     }).catch(function(){de.disabled=false;});
-   });};
+      delete S.plain[it.id];msg("削除した","ok");refresh();}).catch(function(){de.disabled=false;});});};
   row.appendChild(n);row.appendChild(sz);row.appendChild(cp);row.appendChild(dl);row.appendChild(de);
-  e.appendChild(row);
- });
-}
+  e.appendChild(row);});}
 function load(it){
  if(S.plain[it.id])return Promise.resolve(S.plain[it.id]);
- return vault().then(function(v){
-  if(!v)return null;
+ return vault().then(function(v){if(!v)return null;
   return fetch("/api/obf/get?v="+encodeURIComponent(v.v)+"&vh="+v.vh+"&id="+it.id).then(function(r){
    if(!r.ok){msg("取得できない","err");refresh();return null;}
    return r.json().then(function(d){
     return unseal(v.sk,d.data).then(function(tx){S.plain[it.id]=tx;return tx;})
      .catch(function(){msg("この端末では復号できない","err");return null;});});
-  }).catch(function(){msg("通信失敗","err");return null;});
- });
-}
+  }).catch(function(){msg("通信失敗","err");return null;});});}
 function store(name,text){
- return vault().then(function(v){
-  if(!v)return false;
+ return vault().then(function(v){if(!v)return false;
   return seal(v.sk,text).then(function(blob){
    return fetch("/api/obf/put",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({v:v.v,vh:v.vh,name:name,data:blob})});
   }).then(function(r){return r.json();}).then(function(d){
-   if(d.err){
-    msg(d.err==="size"?"10MBまで":d.err==="count"?"上限に達した":d.err==="total"?"容量上限":"保存できない","err");
-    return false;}
-   S.plain[d.id]=text;
-   return refresh().then(function(){return true;});
-  }).catch(function(){msg("保存できない","err");return false;});
- });
-}
-function nameOf(){
- var el=D("o2Name");
+   if(d.err){msg(d.err==="size"?"10MBまで":d.err==="count"?"上限に達した":d.err==="total"?"容量上限":"保存できない","err");return false;}
+   S.plain[d.id]=text;return refresh().then(function(){return true;});
+  }).catch(function(){msg("保存できない","err");return false;});});}
+function nameOf(){var el=D("o2Name");
  var n=(el&&el.value||"").trim().replace(/[^\w.\-]/g,"-").replace(/^-+|-+$/g,"");
- return n||"UGeT-NUKE";
-}
-function sourceOf(){
- var ta=D("o2Code");
- var v=ta?ta.value:"";
- if(v&&v.trim())return v;
- var main=D("code");
- return main?main.value:"";
-}
-function run(src,name){
+ return n||S.srcName||"UGeT-NUKE";}
+function verify(){
+ var m=S.meta;if(!m||!S.out)return null;
+ try{
+  var region=S.out.slice(m.cs,m.ce),ore=S.out.slice(m.os,m.oe);
+  var chunks=[],re=/"([^"]*)"/g,mm;
+  while((mm=re.exec(region)))chunks.push(mm[1]);
+  var ord=(ore.match(/\d+/g)||[]).map(Number);
+  var enc="";for(var i=0;i<ord.length;i++)enc+=chunks[ord[i]-1];
+  var rev={};for(i=0;i<m.alph.length;i++)rev[m.alph[i]]=i;
+  var by=[];
+  for(i=0;i<enc.length;){
+   var rem=Math.min(5,enc.length-i),v=0,k;
+   for(k=0;k<5;k++)v=v*85+(k<rem?(rev[enc[i+k]]||0):84);
+   i+=rem;var cnt=rem<5?rem-1:4;if(cnt<=0)continue;
+   var bs=[Math.floor(v/16777216)%256,Math.floor(v/65536)%256,Math.floor(v/256)%256,v%256];
+   for(k=0;k<cnt;k++)by.push(bs[k]);}
+  var dec=new Uint8Array(by.length);
+  for(i=0;i<by.length;i++){var k1=m.K1[i%32],k2=m.K2[i%17];dec[i]=(((by[i]^k1)-k2)%256+256)%256;}
+  var out=[],win=new Uint8Array(65536),wp=0,p=0,sm=0;
+  function em(b){out.push(b);win[wp]=b;wp=(wp+1)%65536;sm=(sm+b)%2147483647;}
+  while(p<dec.length){var fg=dec[p++];
+   for(k=0;k<8;k++){var bt=fg&1;fg>>=1;
+    if(bt===1){if(p>=dec.length)break;em(dec[p++]);}
+    else{if(p+2>=dec.length)break;
+     var t1=dec[p++],t2=dec[p++],t3=dec[p++];
+     var vv=t1*65536+t2*256+t3,off=Math.floor(vv/256)+1,len=(vv%256)+3;
+     var sp=(((wp-off)%65536)+65536)%65536;
+     for(var j=0;j<len;j++){em(win[sp]);sp=(sp+1)%65536;}}}}
+  return {len:out.length,chk:sm,ok:(sm===m.chk)};
+ }catch(e){return null;}}
+function stats(){
+ var e=D("o2Stats");if(!e)return;
+ var m=S.meta;
+ if(!m){e.textContent="入力 "+fmt(new Blob([S.src]).size)+" / "+(S.src?S.src.split("\n").length:0)+" 行";return;}
+ var v=verify();
+ e.innerHTML="入力 "+fmt(m.rawLen)+" → 出力 "+fmt(m.outLen)+" / 層 "+m.layers+
+  " / 変数改名 "+m.renamed+" / 文字列暗号 "+m.strings+" / 数値難読 "+m.numbers+
+  "<br>復元検証 "+(v&&v.ok?'<span class="ok">PASS</span>':'<span class="err">FAIL</span>')+
+  " / loadstring "+(/\bloadstring\b/.test(S.out)?"あり":"なし");}
+function run(){
  if(S.busy)return;
- if(!src||!src.trim()){msg("Luaを貼るかファイルを落とせ","err");return;}
+ var src=S.src;
+ if(!src||!src.trim()){msg("ファイルかLuaを入れろ","err");return;}
  if(src.length>MAX){msg("10MBまで","err");return;}
- S.busy=true;
- var b=D("o2Run");if(b)b.disabled=true;
- msg("");pct(0);
+ S.busy=true;var b=D("o2Run");if(b)b.disabled=true;
+ msg("");pct(0);S.out="";S.meta=null;stats();
  S.worker=new Worker("/static/obf-worker.js");
  S.worker.onmessage=function(e){
   var d=e.data;
   if(d.t==="p"){pct(d.v);return;}
   if(d.t==="done"){
-   pct(100);
-   store(name,d.text).then(function(ok){
+   S.out=d.text;S.meta=d.meta;pct(100);stats();
+   var ta=D("o2Code");
+   if(ta)ta.value=d.text.length>200000?d.text.slice(0,160000)+"\n\n-- 中略（コピー/保存は全文） --\n\n"+d.text.slice(-20000):d.text;
+   store(nameOf(),d.text).then(function(ok){
     if(ok)msg("完了","ok");
     S.busy=false;if(b)b.disabled=false;
-    if(S.worker){S.worker.terminate();S.worker=null;}
-   });
-   return;
-  }
-  if(d.t==="error"){
-   pct(null);msg(d.m,"err");
-   S.busy=false;if(b)b.disabled=false;
-   if(S.worker){S.worker.terminate();S.worker=null;}
-  }
- };
+    if(S.worker){S.worker.terminate();S.worker=null;}});
+   return;}
+  if(d.t==="error"){pct(null);msg(d.m,"err");S.busy=false;if(b)b.disabled=false;
+   if(S.worker){S.worker.terminate();S.worker=null;}}};
  S.worker.onerror=function(){pct(null);msg("ワーカー起動失敗","err");S.busy=false;if(b)b.disabled=false;};
- S.worker.postMessage({cmd:"run",src:src,seed:(Math.random()*2e9)|0,effort:24});
-}
+ S.worker.postMessage({cmd:"run",src:src,seed:(Math.random()*2e9)|0,layers:2,effort:24});}
+function setSrc(tx,nm){
+ S.src=tx;S.srcName=(nm||"").replace(/\.(lua|txt)$/i,"");
+ var el=D("o2Name");if(el&&S.srcName&&!el.value.trim())el.value=S.srcName;
+ var ta=D("o2Code");if(ta)ta.value=tx.length>200000?tx.slice(0,160000)+"\n\n-- 中略 --\n\n"+tx.slice(-20000):tx;
+ S.meta=null;stats();}
 function pick(f){
  if(!f)return;
  if(f.size>MAX){msg("10MBまで","err");return;}
- var el=D("o2Name");
- if(el&&!el.value.trim())el.value=f.name.replace(/\.(lua|txt)$/i,"");
+ msg("読込中…");
  var r=new FileReader();
  r.onload=function(){
-  var tx=String(r.result||"");
-  var ta=D("o2Code");if(ta)ta.value=tx;
-  run(tx,nameOf());
- };
+  try{
+   var tx=new TextDecoder("utf-8",{fatal:false}).decode(r.result);
+   setSrc(tx,f.name);
+   msg("読込完了 "+fmt(f.size),"ok");
+   run();
+  }catch(e){msg("読込失敗","err");}};
  r.onerror=function(){msg("読めない","err");};
- r.readAsText(f);
-}
+ r.readAsArrayBuffer(f);}
 function open(){
  var lb=D("loggerBox");if(lb)lb.style.display="none";
  var lc=D("loggerClose");if(lc)lc.style.display="none";
  var host=D("obfBox");if(!host)return;
  host.style.display="block";
- if(D("o2Root")){
-  var ta0=D("o2Code"),m0=D("code");
-  if(ta0&&!ta0.value.trim()&&m0&&m0.value.trim())ta0.value=m0.value;
-  refresh();return;
- }
+ if(D("o2Root")){refresh();return;}
  host.innerHTML='<div class="ob2" id="o2Root">'
  +'<div class="ob2-h"><b>難読化</b><span class="sp"></span>'
  +'<label class="ob2-an"><input type="checkbox" id="o2Anon"><i></i>匿名</label>'
  +'<span class="ob2-pct" id="o2Pct">—</span></div>'
  +'<input class="ob2-nm" id="o2Name" placeholder="ファイル名" autocomplete="off">'
- +'<textarea class="ob2-ta" id="o2Code" placeholder="-- Luaを貼る / .lua .txt をドラッグ&ドロップ" spellcheck="false"></textarea>'
  +'<div class="ob2-drop" id="o2Drop">ファイルをドロップ / タップで選択（10MB）</div>'
  +'<input type="file" id="o2File" accept=".lua,.txt,text/plain" style="display:none">'
  +'<div class="ob2-bar"><span id="o2Fill"></span></div>'
  +'<button class="ob2-run" id="o2Run">難読化</button>'
  +'<div class="msg" id="o2Msg"></div>'
+ +'<div class="ob2-s" id="o2Stats" style="margin-top:6px"></div>'
+ +'<textarea class="ob2-ta" id="o2Code" placeholder="-- 結果がここに出る / 直接Luaを貼ってもよい" spellcheck="false"></textarea>'
  +'<div class="ob2-list" id="o2List"></div></div>';
- var m=D("code"),ta=D("o2Code");
- if(ta&&m&&m.value.trim())ta.value=m.value;
  var an=D("o2Anon");an.checked=S.anon;
  an.onchange=function(){S.anon=this.checked;localStorage.setItem("o2_anon",this.checked?"1":"0");S.plain={};refresh();};
  var dz=D("o2Drop"),fi=D("o2File");
@@ -211,31 +200,21 @@ function open(){
  ["dragenter","dragover"].forEach(function(ev){dz.addEventListener(ev,function(e){e.preventDefault();e.stopPropagation();dz.classList.add("hot");});});
  ["dragleave","drop"].forEach(function(ev){dz.addEventListener(ev,function(e){e.preventDefault();e.stopPropagation();dz.classList.remove("hot");});});
  dz.addEventListener("drop",function(e){var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)pick(f);});
+ var ta=D("o2Code");
+ ta.addEventListener("input",function(){if(!S.meta){S.src=ta.value;stats();}});
  ta.addEventListener("dragover",function(e){e.preventDefault();});
  ta.addEventListener("drop",function(e){e.preventDefault();var f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)pick(f);});
- D("o2Run").onclick=function(){run(sourceOf(),nameOf());};
- refresh();
-}
+ D("o2Run").onclick=function(){if(S.meta){var t=ta.value;if(t&&t.trim()){S.src=t;S.meta=null;}}else{S.src=ta.value||S.src;}run();};
+ var main=D("code");
+ if(main&&main.value.trim()&&!S.src)setSrc(main.value,"");
+ stats();refresh();}
 function ensure(){
  var lb=D("loggerBtn");
- if(lb&&!D("obfBtn")){
-  var b=document.createElement("button");b.id="obfBtn";b.className="gh";b.textContent="難読化";
-  lb.parentNode.insertBefore(b,lb.nextSibling);
- }
+ if(lb&&!D("obfBtn")){var b=document.createElement("button");b.id="obfBtn";b.className="gh";b.textContent="難読化";lb.parentNode.insertBefore(b,lb.nextSibling);}
  var pb=D("obfBtn");if(pb)pb.onclick=open;
  var box=D("loggerBox");
- if(box&&!D("obfBox")){
-  var d=document.createElement("div");d.id="obfBox";d.style.display="none";
-  box.parentNode.insertBefore(d,box.nextSibling);
- }
- var old=D("runPreviewBtn");if(old&&old.parentNode)old.parentNode.removeChild(old);
- var oldp=D("runPreview");if(oldp&&oldp.parentNode)oldp.parentNode.removeChild(oldp);
- if(lb&&!lb.__obfStatic){
-  var o=lb.onclick;
-  lb.onclick=function(){var ob=D("obfBox");if(ob)ob.style.display="none";if(o)o.apply(this,arguments);};
-  lb.__obfStatic=true;
- }
-}
+ if(box&&!D("obfBox")){var d=document.createElement("div");d.id="obfBox";d.style.display="none";box.parentNode.insertBefore(d,box.nextSibling);}
+ if(lb&&!lb.__obf2){var o=lb.onclick;lb.onclick=function(){var ob=D("obfBox");if(ob)ob.style.display="none";if(o)o.apply(this,arguments);};lb.__obf2=true;}}
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",function(){ensure();setTimeout(ensure,600);});
 else{ensure();setTimeout(ensure,600);}
 })();
