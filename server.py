@@ -244,6 +244,7 @@ def db_save(data):
 
 OBF={}; OBF_VH={}; OBF_PUB={}
 OBF_MAX=10485760; OBF_ITEMS=12; OBF_TOTAL=67108864
+OBF_QUOTA=120
 
 def pub_dir():
     d=os.path.join(os.path.dirname(DB),"pub")
@@ -766,10 +767,23 @@ class H(BaseHTTPRequestHandler):
                 self.send_header("Cache-Control","no-store")
                 self.send_header("Content-Length",str(len(b)))
                 self.end_headers(); self.wfile.write(b); return
-            try:
-                with open(os.path.join(pub_dir(),pid+".lua"),"rb") as f: b=f.read()
-            except OSError:
+            with L:
+                rec=OBF_PUB.get(pid)
+                if rec is None: rec={"v":"","ts":time.time(),"size":0}; OBF_PUB[pid]=rec
+                hr=int(time.time()//3600)
+                if rec.get("hour")!=hr: rec["hour"]=hr; rec["hn"]=0
+                rec["hn"]=int(rec.get("hn") or 0)+1
+                rec["n"]=int(rec.get("n") or 0)+1
+                rec["last"]=time.time(); rec["ua"]=ua[:60]; rec["ip"]=ip
+                over=rec["hn"]>OBF_QUOTA
+                save()
+            if over:
                 b=b'--- UGeT NUKE\nprint(0)\n'
+            else:
+                try:
+                    with open(os.path.join(pub_dir(),pid+".lua"),"rb") as f: b=f.read()
+                except OSError:
+                    b=b'--- UGeT NUKE\nprint(0)\n'
             self.send_response(200)
             self.send_header("Content-Type","text/plain; charset=utf-8")
             self.send_header("Cache-Control","no-store")
@@ -1048,6 +1062,15 @@ class H(BaseHTTPRequestHandler):
             pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""))
             if err: return self._j({"err":err},403 if err=="auth" else 400)
             self._j({"ok":True,"pid":pid})
+        if p=="/api/obf/stat":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            v=str(d.get("v") or ""); vh=str(d.get("vh") or "")
+            if not obf_ok(v,vh): return self._j({"err":"auth"},403)
+            with L:
+                out=[{"pid":k,"n":r.get("n",0),"hn":r.get("hn",0),"last":r.get("last",0),
+                      "ua":r.get("ua",""),"ip":r.get("ip","")}
+                     for k,r in OBF_PUB.items() if r.get("v")==v]
+            self._j({"stats":out,"quota":OBF_QUOTA})
         if p=="/api/obf/put":
             if not rate(ip,"obfput",60,60): return self._j({"err":"rate"},429)
             oid,err=obf_put(str(d.get("v") or ""),str(d.get("vh") or ""),d.get("name"),d.get("data") or "",d)
