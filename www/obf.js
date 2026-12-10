@@ -125,7 +125,7 @@ function stats(){
  var e=D("o2Stats");if(!e)return;
  var m=S.meta;
  if(!m){e.textContent="入力 "+fmt(new Blob([S.src]).size)+" / "+(S.src?S.src.split("\n").length:0)+" 行";return;}
- var v=verify();
+ var v=null;
  e.innerHTML="入力 "+fmt(m.rawLen)+" → 出力 "+fmt(m.outLen)+" / 層 "+m.layers+
   " / 変数改名 "+m.renamed+" / 文字列暗号 "+m.strings+" / 数値難読 "+m.numbers+
   "<br>復元検証 "+(v&&v.ok?'<span class="ok">PASS</span>':'<span class="err">FAIL</span>')+
@@ -169,7 +169,6 @@ function pick(f){
    var tx=new TextDecoder("utf-8",{fatal:false}).decode(r.result);
    setSrc(tx,f.name);
    msg("読込完了 "+fmt(f.size),"ok");
-   run();
   }catch(e){msg("読込失敗","err");}};
  r.onerror=function(){msg("読めない","err");};
  r.readAsArrayBuffer(f);}

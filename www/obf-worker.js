@@ -11,8 +11,9 @@ function BW(){this.b=[];this.c=new Uint8Array(65536);this.n=0;this.len=0;}
 BW.prototype.put=function(x){if(this.n===65536){this.b.push(this.c);this.c=new Uint8Array(65536);this.n=0;}this.c[this.n++]=x;this.len++;};
 BW.prototype.out=function(){var r=new Uint8Array(this.len),o=0,i;for(i=0;i<this.b.length;i++){r.set(this.b[i],o);o+=this.b[i].length;}r.set(this.c.subarray(0,this.n),o);return r;};
 var GLOB={};
-("game workspace Workspace Instance Enum UDim2 UDim Color3 Vector2 Vector3 CFrame NumberRange NumberSequence ColorSequence TweenInfo Ray Region3 Rect Font PhysicalProperties Random DateTime Axes Faces BrickColor OverlapParams RaycastParams buffer math string table task os coroutine bit32 debug utf8 wait spawn delay tick time typeof print warn error assert pcall xpcall ipairs pairs next select type tostring tonumber unpack setmetatable getmetatable rawget rawset rawequal rawlen require loadstring load loadfile dofile getfenv setfenv collectgarbage newproxy _G _ENV self _VERSION getgenv getrenv getgc getinstances writefile readfile appendfile isfile isfolder makefolder listfiles delfile delfolder getcustomasset getsynasset syn http request http_request fluxus queue_on_teleport fireclickdetector firetouchinterest fireproximityprompt hookfunction hookmetamethod getrawmetatable setreadonly newcclosure clonefunction checkcaller getnamecallmethod getcallingscript identifyexecutor Drawing WebSocket").split(/\s+/).forEach(function(k){if(k)GLOB[k]=1;});
+("game workspace Workspace Instance Enum UDim2 UDim Color3 Vector2 Vector3 CFrame NumberRange NumberSequence ColorSequence TweenInfo Ray Region3 Rect Font PhysicalProperties Random DateTime Axes Faces BrickColor OverlapParams RaycastParams buffer math string table task os coroutine bit32 debug utf8 wait spawn delay tick time typeof print warn error assert pcall xpcall ipairs pairs next select type tostring tonumber unpack setmetatable getmetatable rawget rawset rawequal rawlen require loadstring load loadfile dofile getfenv setfenv collectgarbage newproxy _G _VERSION getgenv getrenv getgc getinstances writefile readfile appendfile isfile isfolder makefolder listfiles delfile delfolder getcustomasset getsynasset syn http request http_request fluxus queue_on_teleport fireclickdetector firetouchinterest fireproximityprompt hookfunction hookmetamethod getrawmetatable setreadonly newcclosure clonefunction checkcaller getnamecallmethod getcallingscript identifyexecutor Drawing WebSocket").split(/\s+/).forEach(function(k){if(k)GLOB[k]=1;});
 var KW={};("and break do else elseif end false for function goto if in local nil not or repeat return then true until while continue").split(" ").forEach(function(k){KW[k]=1;});
+var PROT={self:1,_ENV:1,_G:1};
 function lex(s){
  var T=[],i=0,n=s.length;
  while(i<n){
@@ -23,7 +24,7 @@ function lex(s){
    if(s[j]==="["){k=j+1;eq=0;while(s[k]==="="){eq++;k++;}
     if(s[k]==="["){cl="]"+Array(eq+1).join("=")+"]";e=s.indexOf(cl,k+1);var end=e<0?n:e+cl.length;T.push({t:"com",v:s.slice(i,end)});i=end;continue;}}
    e=s.indexOf("\n",j);if(e<0)e=n;T.push({t:"com",v:s.slice(i,e)});i=e;continue;}
-  if(c==="["&&src_islong(s,i)){k=i+1;eq=0;while(s[k]==="="){eq++;k++;}
+  if(c==="["&&islong(s,i)){k=i+1;eq=0;while(s[k]==="="){eq++;k++;}
    cl="]"+Array(eq+1).join("=")+"]";e=s.indexOf(cl,k+1);var stop=e<0?n:e;
    T.push({t:"str",v:s.slice(i,stop+cl.length),long:true,raw:s.slice(k+1,stop)});i=stop+cl.length;continue;}
   if(c==='"'||c==="'"){var q=c;j=i+1;
@@ -39,8 +40,9 @@ function lex(s){
   if(["..","==","~=","<=",">=","+=","-=","*=","/=","%=","^=","::","//"].indexOf(two)>=0){T.push({t:"op",v:two});i+=2;continue;}
   T.push({t:"op",v:c});i++;}
  return T;}
-function src_islong(s,i){var k=i+1;while(s[k]==="=")k++;return s[k]==="[";}
+function islong(s,i){var k=i+1;while(s[k]==="=")k++;return s[k]==="[";}
 function sig(T,i){var j=i;while(j<T.length&&(T[j].t==="ws"||T[j].t==="com"))j++;return T[j];}
+function sigIdx(T,i){var j=i;while(j<T.length&&(T[j].t==="ws"||T[j].t==="com"))j++;return j<T.length?j:-1;}
 function prevSig(T,i){var j=i-1;while(j>=0&&(T[j].t==="ws"||T[j].t==="com"))j--;return T[j];}
 function unesc(raw){
  var o=[],i=0;
@@ -71,14 +73,17 @@ function keys(seed){var r=rngf(seed^0x9e3779b9),a=[],b=[],i;
  for(i=0;i<17;i++)b.push(1+Math.floor(r()*254));return [a,b];}
 function encBytes(bytes,K1,K2){var o=[],i;for(i=0;i<bytes.length;i++)o.push((((bytes[i]+K2[i%17])&255)^K1[i%32]));return o;}
 function idgen(r,used){var A="abcdefghijklmnopqrstuvwxyz",B="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
- return function(){for(var a=0;a<3000;a++){var s=A[Math.floor(r()*26)],n=3+Math.floor(r()*4),i;
+ return function(){for(var a=0;a<4000;a++){var s=A[Math.floor(r()*26)],n=3+Math.floor(r()*4),i;
   for(i=0;i<n;i++)s+=(A+B)[Math.floor(r()*(A.length+B.length))];
-  if(!used[s]&&!KW[s]&&!GLOB[s]){used[s]=1;return s;}}return "z"+Math.floor(r()*1e9);};}
+  if(!used[s]&&!KW[s]&&!GLOB[s]&&!PROT[s]){used[s]=1;return s;}}return "z"+Math.floor(r()*1e9);};}
 function mutate(src,seed){
  var T=lex(src),r=rngf(seed^0x5bf03635),used={},i,j;
  for(i=0;i<T.length;i++)if(T[i].t==="name")used[T[i].v]=1;
- var nid=idgen(r,used),decl={};
- function add(nm){if(nm&&!KW[nm]&&!GLOB[nm])decl[nm]=1;}
+ var nid=idgen(r,used),decl={},written={};
+ function add(nm){if(nm&&!KW[nm]&&!GLOB[nm]&&!PROT[nm])decl[nm]=1;}
+ var depth=[],d=0;
+ for(i=0;i<T.length;i++){depth[i]=d;if(T[i].t==="op"){if(T[i].v==="{")d++;else if(T[i].v==="}")d=Math.max(0,d-1);}}
+ var fnRange=[];
  for(i=0;i<T.length;i++){
   var tk=T[i];if(tk.t!=="name")continue;
   if(tk.v==="local"){
@@ -89,47 +94,142 @@ function mutate(src,seed){
     var y=sig(T,T.indexOf(x)+1);if(y&&y.t==="op"&&y.v===","){j=T.indexOf(y)+1;continue;}break;}
    continue;}
   if(tk.v==="function"){
-   j=i+1;var p=sig(T,j);
-   while(p&&((p.t==="name")||(p.t==="op"&&(p.v==="."||p.v===":")))){j=T.indexOf(p)+1;p=sig(T,j);}
+   var s2=sigIdx(T,i+1),k=s2;
+   while(k>=0&&k<T.length){var q=T[k];
+    if(q.t==="ws"||q.t==="com"){k++;continue;}
+    if(q.t==="name"||(q.t==="op"&&(q.v==="."||q.v===":"))){k++;continue;}break;}
+   if(s2>=0)fnRange.push([s2,k]);
+   var p=sig(T,k);
    if(p&&p.t==="op"&&p.v==="("){j=T.indexOf(p)+1;
-    while(true){var q=sig(T,j);if(!q||(q.t==="op"&&q.v===")"))break;
-     if(q.t==="name"&&q.v!=="...")add(q.v);
-     j=T.indexOf(q)+1;}}
+    while(true){var q2=sig(T,j);if(!q2||(q2.t==="op"&&q2.v===")"))break;
+     if(q2.t==="name"&&q2.v!=="...")add(q2.v);
+     j=T.indexOf(q2)+1;}}
    continue;}
   if(tk.v==="for"){
    var f=sig(T,i+1);if(f&&f.t==="name"){add(f.v);j=T.indexOf(f)+1;
     while(true){var c2=sig(T,j);if(c2&&c2.t==="op"&&c2.v===","){var d2=sig(T,T.indexOf(c2)+1);if(d2&&d2.t==="name"){add(d2.v);j=T.indexOf(d2)+1;continue;}}break;}}
    continue;}}
+ function inFn(idx){for(var z=0;z<fnRange.length;z++)if(idx>=fnRange[z][0]&&idx<fnRange[z][1])return true;return false;}
+ var AS=["=","+=","-=","*=","/=","%=","^=","..="];
+ for(i=0;i<T.length;i++){
+  var t2=T[i];if(t2.t!=="name"||KW[t2.v]||PROT[t2.v]||inFn(i))continue;
+  var pv=prevSig(T,i);
+  if(pv&&pv.t==="op"&&(pv.v==="."||pv.v===":"))continue;
+  var nx=sig(T,i+1);
+  if(nx&&nx.t==="op"&&AS.indexOf(nx.v)>=0){
+   var isKey=depth[i]>0&&pv&&pv.t==="op"&&(pv.v==="{"||pv.v===",");
+   if(!isKey){written[t2.v]=1;continue;}}
+  if(nx&&nx.t==="op"&&nx.v===","){
+   var k3=sigIdx(T,i+1),names=[t2.v],ok=false;
+   while(k3>=0){var q3=T[k3];
+    if(q3.t==="op"&&q3.v===","){var n3=sigIdx(T,k3+1);if(n3<0||T[n3].t!=="name")break;names.push(T[n3].v);k3=sigIdx(T,n3+1);continue;}
+    if(q3.t==="op"&&AS.indexOf(q3.v)>=0){ok=true;}break;}
+   if(ok&&depth[i]===0)names.forEach(function(nm){if(!KW[nm]&&!PROT[nm])written[nm]=1;});}
+ }
  var map={},nRen=0;
  Object.keys(decl).forEach(function(k){map[k]=nid();nRen++;});
- var K=keys(seed^0x2545f491),K1=K[0],K2=K[1],SD=nid();
- var out=[],nStr=0,nNum=0,brace=0;
+ var pool=[],pIdx={},pBytes=[];
+ function poolAdd(bytes,key){
+  if(pIdx[key]!==undefined)return pIdx[key];
+  var st=pBytes.length+1;
+  for(var z=0;z<bytes.length;z++)pBytes.push(bytes[z]);
+  var en=pBytes.length;
+  pool.push([st,en]);
+  var id=pool.length;
+  pIdx[key]=id;return id;}
+ function fieldTok(idx){
+  if(inFn(idx))return false;
+  var pv=prevSig(T,idx);
+  return !!(pv&&pv.t==="op"&&(pv.v==="."||pv.v===":"));}
+ var strId={},fldId={},nStr=0;
+ for(i=0;i<T.length;i++){
+  var tk2=T[i];
+  if(tk2.t==="str"){
+   var by=strBytes(tk2);
+   if(by.length>131072)continue;
+   strId[i]=poolAdd(by,"S"+by.join(","));nStr++;continue;}
+  if(tk2.t==="name"&&fieldTok(i)){fldId[i]=poolAdd(utf8(tk2.v),"F"+tk2.v);}
+ }
+ var gnames=[],gIdx={};
+ for(i=0;i<T.length;i++){
+  var tk3=T[i];
+  if(tk3.t!=="name"||KW[tk3.v]||PROT[tk3.v]||decl[tk3.v]||written[tk3.v])continue;
+  if(inFn(i)||fieldTok(i))continue;
+  var pv3=prevSig(T,i),nx3=sig(T,i+1);
+  if(depth[i]>0&&nx3&&nx3.t==="op"&&nx3.v==="="&&pv3&&pv3.t==="op"&&(pv3.v==="{"||pv3.v===","))continue;
+  if(gIdx[tk3.v]===undefined){gnames.push(tk3.v);gIdx[tk3.v]=gnames.length;}
+ }
+ var gPool=gnames.map(function(nm){return poolAdd(utf8(nm),"F"+nm);});
+ var K=keys(seed^0x2545f491),K1=K[0],K2=K[1];
+ var SD=nid(),ST=nid(),GT=nid(),PL=nid(),SS=nid(),EV=nid();
+ var pre="local "+SD+"=(function()local A={"+K1.join(",")+"}local B={"+K2.join(",")+"}local C,T=string.char,table.concat local M={}local function X(a,b)local m=M[a]if not m then m={}M[a]=m end local v=m[b]if v then return v end local x,y,s,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then s=s+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=s return s end return function(t)local o={}for i=1,#t do o[i]=C((X(t[i],A[(i-1)%#A+1])-B[(i-1)%#B+1])%256)end return T(o)end end)() ";
+ pre+="local "+PL+"="+SD+"({"+encBytes(pBytes,K1,K2).join(",")+"}) ";
+ pre+="local "+SS+"=string.sub ";
+ pre+="local "+ST+"={"+pool.map(function(p){return SS+"("+PL+","+p[0]+","+p[1]+")";}).join(",")+"} ";
+ pre+="local "+EV+"=(getfenv and getfenv()) or _ENV ";
+ pre+="local "+GT+"={"+gPool.map(function(id){return EV+"["+ST+"["+id+"]]";}).join(",")+"} ";
+ var recvStart={},i2;
+ for(i=0;i<T.length;i++){
+  if(T[i].t!=="op"||T[i].v!==":")continue;
+  var nm=sigIdx(T,i+1);if(nm<0||T[nm].t!=="name")continue;
+  var k4=i-1,start=-1,good=true;
+  while(k4>=0){var q4=T[k4];
+   if(q4.t==="ws"||q4.t==="com"){k4--;continue;}
+   if(q4.t==="name"&&!KW[q4.v]){start=k4;k4--;continue;}
+   if(q4.t==="op"&&q4.v==="."){k4--;if(k4>=0&&T[k4].t==="name"){continue;}good=false;break;}
+   break;}
+  if(good&&start>=0)recvStart[i]=start;
+ }
+ var out=[],nNum=0,brace=0,recvOut={},lastCh="";
+ function emit(s){
+  if(!s)return;
+  var f=s.charAt(0);
+  var w1=/[A-Za-z0-9_]/.test(lastCh),w2=/[A-Za-z0-9_]/.test(f);
+  var o1=!w1&&lastCh!=="",o2=!w2;
+  if(out.length&&((w1&&w2)||(o1&&o2)))out.push(" ");
+  out.push(s);lastCh=s.charAt(s.length-1);}
+ emit(pre);
  for(i=0;i<T.length;i++){
   var t=T[i];
-  if(t.t==="com"){out.push(" ");continue;}
-  if(t.t==="ws"){out.push(t.v.indexOf("\n")>=0?"\n":" ");continue;}
+  if(t.t==="ws"||t.t==="com")continue;
+  if(recvStart[i]!==undefined){}
+  for(var rs in recvStart){if(recvStart[rs]==i)recvOut[rs]=out.length;}
+  if(t.t==="op"&&(t.v==="."||t.v===":")&&fldId[sigIdx(T,i+1)]!==undefined){
+   var k5=sigIdx(T,i+1);
+   if(t.v==="."){emit("["+ST+"["+fldId[k5]+"]]");i=k5;continue;}
+   if(recvStart[i]!==undefined){
+    var rt=out.slice(recvOut[i]).join("");
+    emit("["+ST+"["+fldId[k5]+"]]");
+    var op=sigIdx(T,k5+1);
+    if(op>=0&&T[op].t==="op"&&T[op].v==="("){
+     var af=sigIdx(T,op+1);
+     if(af>=0&&T[af].t==="op"&&T[af].v===")"){emit("("+rt+")");i=af;}
+     else{emit("("+rt+",");i=op;}
+    }
+    i=Math.max(i,k5);continue;}
+   emit(":");continue;}
   if(t.t==="str"){
-   var bytes=strBytes(t);
-   if(bytes.length>131072||bytes.length===0){out.push(t.v);continue;}
-   out.push(SD+"({"+encBytes(bytes,K1,K2).join(",")+"})");nStr++;continue;}
+   if(strId[i]!==undefined){emit(ST+"["+strId[i]+"]");continue;}
+   emit(t.v);continue;}
   if(t.t==="num"){
    if(/^[0-9]+$/.test(t.v)){
     var N=parseInt(t.v,10);
     if(isFinite(N)&&N>=0&&N<=2147483647){
-     var d=2+Math.floor(r()*95),q=Math.floor(N/d),rem=N-q*d;
-     out.push("("+q+"*"+d+"+"+rem+")");nNum++;continue;}}
-   out.push(t.v);continue;}
+     var dd=2+Math.floor(r()*95),qq=Math.floor(N/dd),rr=N-qq*dd;
+     emit("("+qq+"*"+dd+"+"+rr+")");nNum++;continue;}}
+   emit(t.v);continue;}
   if(t.t==="name"){
-   var pv=prevSig(T,i),nx=sig(T,i+1);
-   var isM=pv&&pv.t==="op"&&(pv.v==="."||pv.v===":");
-   var isK=brace>0&&nx&&nx.t==="op"&&nx.v==="="&&pv&&pv.t==="op"&&(pv.v==="{"||pv.v===",");
-   var isL=pv&&pv.t==="op"&&pv.v==="::";
-   if(!isM&&!isK&&!isL&&map[t.v]){out.push(map[t.v]);continue;}
-   out.push(t.v);continue;}
+   if(inFn(i)){emit(map[t.v]||t.v);continue;}
+   if(fldId[i]!==undefined){emit(t.v);continue;}
+   var nx5=sig(T,i+1),pv5=prevSig(T,i);
+   if(brace>0&&nx5&&nx5.t==="op"&&nx5.v==="="&&pv5&&pv5.t==="op"&&(pv5.v==="{"||pv5.v===",")){
+    emit("["+ST+"["+poolAdd(utf8(t.v),"F"+t.v)+"]]");continue;}
+   if(map[t.v]){emit(map[t.v]);continue;}
+   if(gIdx[t.v]!==undefined&&!written[t.v]){emit(GT+"["+gIdx[t.v]+"]");continue;}
+   emit(t.v);continue;}
   if(t.t==="op"){if(t.v==="{")brace++;else if(t.v==="}")brace=Math.max(0,brace-1);}
-  out.push(t.v);}
- var pre="local "+SD+"=(function()local A={"+K1.join(",")+"}local B={"+K2.join(",")+"}local C,T=string.char,table.concat local M={}local function X(a,b)local m=M[a]if not m then m={}M[a]=m end local v=m[b]if v then return v end local x,y,s,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then s=s+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=s return s end return function(t)local o={}for i=1,#t do o[i]=C((X(t[i],A[(i-1)%#A+1])-B[(i-1)%#B+1])%256)end return T(o)end end)()\n";
- return {text:pre+out.join(""),renamed:nRen,strings:nStr,numbers:nNum};}
+  emit(t.v);}
+ return {text:out.join(""),renamed:nRen,strings:nStr,numbers:nNum,fields:Object.keys(fldId).length,globals:gnames.length};}
 function lz(b,effort,prog){
  var w=new BW(),i=0,k;
  if(effort<=0){while(i<b.length){var n0=Math.min(8,b.length-i),f0=0;for(k=0;k<n0;k++)f0|=(1<<k);w.put(f0);for(k=0;k<n0;k++)w.put(b[i+k]);i+=n0;if((i&524287)===0)prog(i/b.length);}prog(1);return w.out();}
@@ -193,7 +293,7 @@ function b85(bytes,al,prog){var out=[],i,n=bytes.length;
 function encName(nm,K1,K2){return "{"+encBytes(Array.prototype.slice.call(utf8(nm)),K1,K2).join(",")+"}";}
 function loader(payload,seed,alph,K1,K2,chk,inv,tags){
  var r=rngf(seed),id=idgen(r,{}),i;
- var V={};["A","N","E","SC","SB","TC","LD","XM","BX","DB","DS","K1","K2","CH","OR","ST","V","T","X","M","F","U","EN","AL","RV","IP","TD","TJ","TE","SR","SM"].forEach(function(k){V[k]=id();});
+ var V={};["A","N","E","SC","SB","TC","XM","BX","DB","DS","K1","K2","CH","OR","ST","V","T","X","M","F","U","EN","AL","RV","IP","TD","TJ","TE","SR","SM"].forEach(function(k){V[k]=id();});
  var kk=[],jk=[];
  for(i=0;i<6;i++)kk.push(1000+Math.floor(r()*89000));
  for(i=0;i<6;i++)jk.push(1000+Math.floor(r()*89000));
@@ -213,7 +313,6 @@ function loader(payload,seed,alph,K1,K2,chk,inv,tags){
  L.push("local "+V.N+"=select('#',...)");
  L.push("local "+V.E+"=(getfenv and getfenv()) or _ENV");
  L.push("local "+V.SC+","+V.SB+","+V.TC+"=string.char,string.byte,table.concat");
- L.push("local "+V.LD+"=loadstring or load");
  L.push("local "+V.XM+"={}");
  L.push("local function "+V.BX+"(a,b) local m="+V.XM+"[a] if not m then m={} "+V.XM+"[a]=m end local v=m[b] if v then return v end local x,y,s,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then s=s+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=s return s end");
  L.push("local "+V.K1+"={"+K1.join(",")+"}");
@@ -261,18 +360,15 @@ function loader(payload,seed,alph,K1,K2,chk,inv,tags){
  L.push("if nb>0 then out[#out+1]=sc(u(buf,1,nb)) end");
  L.push(V.V+".S=tc(out) "+V.V+".K=sm return "+kk[4]+"+"+V.BX+"(0,0) end");
  L.push(V.ST+"["+kk[4]+"]=function() if "+V.V+".K~="+chk+" then "+V.V+".X('integrity') end return "+kk[5]+"+"+V.BX+"(0,0) end");
- L.push(V.ST+"["+kk[5]+"]=function() local o="+V.V+" local ld,x,u=o.L,o.X,o.U");
- L.push("ld="+V.LD+" if not ld then x('unavailable') end local fn,er=ld(o.S) if not fn then x(er or 'compile') end");
- L.push("local function pk(...) return {n=select('#',...),...} end");
- L.push("o.O=pk(fn(u("+V.A+",1,"+V.N+"))) return "+END+" end");
+ L.push(V.ST+"["+kk[5]+"]=function() "+V.V+".O="+V.V+".S return "+END+" end");
  for(i=0;i<jk.length;i++){
   var arr=[];for(var z=0;z<7;z++)arr.push(Math.floor(r()*255));
   L.push(V.ST+"["+jk[i]+"]=function() local t={"+arr.join(",")+"} local s="+V.DS+"(t) if #s<0 then return "+jk[(i+1)%jk.length]+" end return "+END+" end");}
  L.push("local g=("+GU+"+"+V.BX+"(0,0))");
  L.push("local s0="+kk[0]);
  L.push("while g=="+GU+" do local f="+V.ST+"[s0] if not f then break end s0=f() if s0=="+END+" then break end end");
- L.push("if "+V.V+".O then return "+V.V+".U("+V.V+".O,1,"+V.V+".O.n) end");
- return {text:"return (function(...)\n"+L.join("\n")+"\nend)(...)",cs:chunkLit,os:ordLit};}
+ L.push("return "+V.V+".O");
+ return {text:"loadstring((function(...)\n"+L.join("\n")+"\nend)(...))(...)",cs:chunkLit,os:ordLit};}
 function build(src,seed,layers,effort){
  var P=function(v){postMessage({t:"p",v:v});};
  P(1);
@@ -299,12 +395,12 @@ function build(src,seed,layers,effort){
   cur=ld.text;used=i+1;
   if(cur.length>MAX)break;
  }
- var text="--- UGeT NUKE Obfuscation\n"+cur+"\n--- UGeT NUKE Obfuscation\n";
+ var text="--- UGeT NUKE Obfuscation\nreturn "+cur+"\n--- UGeT NUKE Obfuscation\n";
  if(text.length>MAX)throw new Error("出力が10MBを超えます");
  P(100);
  var cs=text.indexOf(last.ld.cs),os=text.indexOf(last.ld.os);
  return {text:text,meta:{rawLen:raw.length,outLen:text.length,layers:used,
-  renamed:mu.renamed,strings:mu.strings,numbers:mu.numbers,
+  renamed:mu.renamed,strings:mu.strings,numbers:mu.numbers,fields:mu.fields,globals:mu.globals,
   chk:last.chk,alph:last.alph,K1:last.K1,K2:last.K2,inv:last.inv,tags:last.tags,
   cs:cs,ce:cs+last.ld.cs.length,os:os,oe:os+last.ld.os.length}};}
 self.onmessage=function(e){
