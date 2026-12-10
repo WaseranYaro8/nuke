@@ -183,7 +183,7 @@ def _gh_git_save(data):
             time.sleep(1)
     return False
 
-def db_load():
+def _db_load_base():
     global GH_SHA
     own=_ghrepo()
     if not own: return None
@@ -203,6 +203,14 @@ def db_load():
     except Exception:
         return None
     return None
+
+def db_load():
+    g=_db_load_base()
+    if isinstance(g,dict):
+        with L:
+            for k,v in (g.get("obf") or {}).items(): OBF.setdefault(str(k),v)
+            for k,v in (g.get("obf_vh") or {}).items(): OBF_VH.setdefault(str(k),str(v))
+    return g
 
 def db_save(data):
     global GH_SHA
@@ -225,12 +233,80 @@ def db_save(data):
         except Exception:
             GH_SHA=None; GH_COOLDOWN[0]=time.time()+60
 
-def snapshot():
+OBF={}; OBF_VH={}
+OBF_MAX=10485760; OBF_ITEMS=12; OBF_TOTAL=67108864
+
+def obf_dir():
+    d=os.path.join(os.path.dirname(DB),"obf")
+    os.makedirs(d,exist_ok=True)
+    return d
+
+def obf_ok(v,vh):
+    v=str(v or ""); vh=str(vh or "")
+    if not v or len(v)>128 or not re.fullmatch(r"[0-9a-f]{64}",vh): return False
+    with L:
+        cur=OBF_VH.get(v)
+        if cur is None:
+            OBF_VH[v]=vh; save(); return True
+        return cur==vh
+
+def obf_put(v,vh,name,data):
+    if not obf_ok(v,vh): return None,"auth"
+    try: raw=base64.b64decode(data)
+    except Exception: return None,"data"
+    if len(raw)==0 or len(raw)>OBF_MAX: return None,"size"
+    with L:
+        lst=OBF.setdefault(v,[])
+        if len(lst)>=OBF_ITEMS: return None,"count"
+        if sum(x["size"] for x in lst)+len(raw)>OBF_TOTAL: return None,"total"
+    oid=secrets.token_hex(8)
+    try:
+        with open(os.path.join(obf_dir(),oid+".bin"),"wb") as f: f.write(raw)
+    except Exception: return None,"io"
+    nm=re.sub(r"[^\w.\-]","-",str(name or "script"))[:60] or "script"
+    with L:
+        OBF[v].append({"id":oid,"name":nm,"size":len(raw),"ts":time.time()})
+        save()
+    return oid,None
+
+def obf_list(v,vh):
+    if not obf_ok(v,vh): return None
+    with L: return list(OBF.get(v,[]))
+
+def obf_get(v,vh,oid):
+    if not obf_ok(v,vh): return None
+    with L:
+        if not any(x["id"]==oid for x in OBF.get(v,[])): return None
+    try:
+        with open(os.path.join(obf_dir(),oid+".bin"),"rb") as f: raw=f.read()
+    except Exception:
+        with L:
+            OBF[v]=[x for x in OBF.get(v,[]) if x["id"]!=oid]; save()
+        return None
+    return base64.b64encode(raw).decode()
+
+def obf_del(v,vh,oid):
+    if not obf_ok(v,vh): return False
+    with L:
+        OBF[v]=[x for x in OBF.get(v,[]) if x["id"]!=oid]
+        if not OBF[v]: OBF.pop(v,None)
+        save()
+    try: os.remove(os.path.join(obf_dir(),oid+".bin"))
+    except Exception: pass
+    return True
+
+def _snapshot_base():
     ss={}
     for u,v in SESSIONS.items():
         w=dict(v); w.pop("ua",None); ss[str(u)]=w
     return {"keys":KEYS,"scripts":SCRIPTS,"saves":SAVES,"pubblock":PUBBLOCK,"ipbans":IPBANS,
             "msgs":MSGS,"owner":OWNER_ID,"sessions":ss,"seen_uid":SEEN_UID,"opass":OPASS}
+
+def snapshot():
+    d=_snapshot_base()
+    d["obf"]=OBF
+    d["obf_vh"]=OBF_VH
+    return d
 
 def _rebuild_byid():
     newest={}
@@ -241,7 +317,7 @@ def _rebuild_byid():
         if u not in newest or c>=newest[u][1]: newest[u]=(k,c)
     BYID.clear(); BYID.update({u:t[0] for u,t in newest.items()})
 
-def load():
+def _load_base():
     global KEYS,SCRIPTS,SAVES,PUBBLOCK,IPBANS,MSGS,OWNER_ID
     try:
         with open(DB) as f: d=json.load(f)
@@ -263,6 +339,15 @@ def load():
     OWNER_ID=int(OWNER_ENV) if OWNER_ENV.strip().isdigit() else (d.get("owner") or OWNER_UID)
     _rebuild_byid()
     NEED_RESTORE[0]=bool(GIST_TOKEN); WARM[0]=not bool(GIST_TOKEN); RESTORED[0]=not bool(GIST_TOKEN)
+
+def load():
+    _load_base()
+    try:
+        with open(DB) as f: d=json.load(f)
+    except Exception: d={}
+    with L:
+        for k,v in (d.get("obf") or {}).items(): OBF[str(k)]=v
+        for k,v in (d.get("obf_vh") or {}).items(): OBF_VH[str(k)]=str(v)
 
 def save(): DIRTY[0]=True
 
@@ -624,6 +709,29 @@ class H(BaseHTTPRequestHandler):
         elif p=="/icon-512.png": self._file(os.path.join(WWW,"icon-512.png"),"image/png")
         elif p=="/manifest.json": self._file(os.path.join(WWW,"manifest.json"),"application/manifest+json")
         elif p=="/bg.jpg": self._file(os.path.join(WWW,"bg.jpg"),"image/jpeg")
+        elif p.startswith("/static/"):
+            nm=p[8:]
+            allowed={"obf.js":"text/javascript; charset=utf-8","obf.css":"text/css; charset=utf-8","obf-worker.js":"text/javascript; charset=utf-8"}
+            if nm not in allowed: return self._j({"err":"not found"},404)
+            try:
+                with open(os.path.join(WWW,nm),"rb") as f: b=f.read()
+            except OSError:
+                return self._j({"err":"not found"},404)
+            self.send_response(200)
+            self.send_header("Content-Type",allowed[nm])
+            self.send_header("Cache-Control","no-cache")
+            self.send_header("Content-Length",str(len(b)))
+            self.end_headers(); self.wfile.write(b)
+        elif p=="/api/obf/list":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            lst=obf_list(q.get("v",[""])[0],q.get("vh",[""])[0])
+            if lst is None: return self._j({"err":"auth"},403)
+            self._j({"items":lst})
+        elif p=="/api/obf/get":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            dd=obf_get(q.get("v",[""])[0],q.get("vh",[""])[0],q.get("id",[""])[0])
+            if dd is None: return self._j({"err":"none"},404)
+            self._j({"data":dd})
         elif p=="/api/health": self._j({"ok":True,"warm":WARM[0],"t":time.time()})
         elif p=="/api/user":
             raw=str(q.get("q",[""])[0]).strip().lstrip("@")
@@ -869,6 +977,16 @@ class H(BaseHTTPRequestHandler):
             if u0 is not None: touch(u0,ip,ua)
             if ip_blocked(ip,u0,p): return self._j({"err":"IP停止中"},403)
         if p=="/api/health": return self._j({"ok":True})
+        if p=="/api/obf/put":
+            if not rate(ip,"obfput",60,60): return self._j({"err":"rate"},429)
+            oid,err=obf_put(str(d.get("v") or ""),str(d.get("vh") or ""),d.get("name"),d.get("data") or "")
+            if err: return self._j({"err":err},403 if err=="auth" else 400)
+            self._j({"ok":True,"id":oid})
+        if p=="/api/obf/del":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            if not obf_del(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("id") or "")):
+                return self._j({"err":"auth"},403)
+            self._j({"ok":True})
         if p=="/api/oauth":
             if not rate(ip,"oauth",8,300): return self._j({"err":"試行過多。5分後に"},429)
             try: uid=int(d.get("id") or 0)
