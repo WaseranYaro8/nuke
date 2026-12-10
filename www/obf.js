@@ -15,14 +15,15 @@ function pct(v){var p=D("o2Pct"),f=D("o2Fill");
 function stats(){var e=D("o2Stats");if(!e)return;
  e.textContent=S.meta?("入力 "+fmt(S.meta.rawLen)+" → 出力 "+fmt(S.meta.outLen)):("入力 "+fmt(new Blob([S.src]).size));}
 function uuid(k){return (k||"").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5");}
-function snip(pid,key){
- var u=location.origin+"/s/"+pid+"?k="+uuid(key);
- return 'getgenv().SCRIPT_KEY = "'+uuid(key)+'"\n\nloadstring(game:HttpGet("'+u+'"))()';}
+function snip(pid,key,locked){
+ var u=location.origin+"/s/"+pid;
+ if(locked&&key) return 'getgenv().SCRIPT_KEY = "'+uuid(key)+'"\n\nloadstring(game:HttpGet("'+u+"?k="+uuid(key)+'"))()';
+ return 'loadstring(game:HttpGet("'+u+'"))()';}
 
 function snippet(){
  var e=D("o2Snip");if(!e)return;
  if(!S.pid){e.style.display="none";e.innerHTML="";return;}
- var code=snip(S.pid,S.key);
+ var code=snip(S.pid,S.key,false);
  e.style.display="block";e.innerHTML="";
  var l=document.createElement("div");l.className="ob2-s";l.style.marginBottom="5px";l.textContent="loadstring";
  var ta=document.createElement("textarea");ta.className="ob2-ta";ta.style.minHeight="56px";ta.readOnly=true;ta.value=code;
@@ -88,12 +89,12 @@ function render(){
    var ta=D("o2Code");if(ta)ta.value=o.src;
    var nm=D("o2Name");if(nm)nm.value=it.name;
    stats();snippet();msg("元コードを復元。編集して再難読化","ok");});});
-  var cp=mk("コピー","",function(){load(it).then(function(o){if(o)copy(snip(o.p||it.pid,o.k));});});
+  var cp=mk("コピー","",function(){load(it).then(function(o){if(o)copy(snip(o.p||it.pid,o.k,o.lk));});});
   var dl=mk("保存","",function(){load(it).then(function(o){
    if(!o)return;
    var a=document.createElement("a");
    a.download=/\.lua$/i.test(it.name)?it.name:it.name+".lua";
-   a.href=URL.createObjectURL(new Blob([snip(o.p||it.pid,o.k)],{type:"text/plain;charset=utf-8"}));
+   a.href=URL.createObjectURL(new Blob([snip(o.p||it.pid,o.k,o.lk)],{type:"text/plain;charset=utf-8"}));
    a.click();setTimeout(function(){URL.revokeObjectURL(a.href);},4000);msg("保存した","ok");});});
   var st=mk("停止","",function(){
    st.disabled=true;
@@ -133,12 +134,12 @@ function store(name,text,key,pid,src){
    return api("/api/obf/pub",{v:v.v,vh:v.vh,data:text,kh:hex(h),locked:locked});
   }).then(function(d){
    var p=d.pid||"";
-   var payload=JSON.stringify({s:text,k:key,p:p,src:(src.length<3000000?src:"")});
+   var payload=JSON.stringify({s:text,k:key,p:p,src:(src.length<3000000?src:""),lk:false});
    return seal(v.sk,payload).then(function(blob){
     return api("/api/obf/put",{v:v.v,vh:v.vh,name:name,data:blob,pid:p});
    }).then(function(r){
     if(r.err){msg(r.err==="size"?"10MBまで":r.err==="count"?"上限":r.err==="total"?"容量上限":"保存できない","err");return null;}
-    S.plain[r.id]={s:text,k:key,p:p,src:src};
+    S.plain[r.id]={s:text,k:key,p:p,src:src,lk:false};
     return refresh().then(function(){return p;});
    });
   }).catch(function(){msg("保存できない","err");return null;});});}
@@ -171,7 +172,7 @@ function run(){
    pct(null);msg(d.m,"err");S.busy=false;if(b)b.disabled=false;
    if(S.worker){S.worker.terminate();S.worker=null;}}};
  S.worker.onerror=function(){pct(null);msg("ワーカー起動失敗","err");S.busy=false;if(b)b.disabled=false;};
- S.worker.postMessage({cmd:"run",src:src,seed:(Math.random()*2e9)|0,layers:2,effort:24,locked:true});}
+ S.worker.postMessage({cmd:"run",src:src,seed:(Math.random()*2e9)|0,layers:2,effort:24,locked:false});}
 function setSrc(tx,nm){
  S.src=tx;S.srcName=(nm||"").replace(/\.(lua|txt)$/i,"");
  var el=D("o2Name");if(el&&S.srcName&&!el.value.trim())el.value=S.srcName;

@@ -251,10 +251,10 @@ def pub_dir():
     os.makedirs(d,exist_ok=True)
     return d
 
-def obf_pub(v,vh,data,kh=""):
+def obf_pub(v,vh,data,kh="",locked=False):
     if not obf_ok(v,vh): return None,"auth"
     kh=re.sub(r"[^0-9a-f]","",str(kh or ""))[:64]
-    if len(kh)!=64: return None,"key"
+    if locked and len(kh)!=64: return None,"key"
     try: raw=data.encode("utf-8")
     except Exception: return None,"data"
     if len(raw)==0 or len(raw)>OBF_MAX: return None,"size"
@@ -263,8 +263,8 @@ def obf_pub(v,vh,data,kh=""):
         with open(os.path.join(pub_dir(),pid+".lua"),"wb") as f: f.write(raw)
     except Exception: return None,"io"
     with L:
-        OBF_PUB[pid]={"v":v,"ts":time.time(),"size":len(raw),"kh":kh,"on":True,
-                      "n":0,"hn":0,"hour":0,"last":0,"ua":"","ip":"","deny":0}
+        OBF_PUB[pid]={"v":v,"ts":time.time(),"size":len(raw),"kh":kh,"locked":bool(locked),
+                      "on":True,"n":0,"hn":0,"hour":0,"last":0,"ua":"","ip":"","deny":0}
         save()
     return pid,None
 
@@ -775,7 +775,7 @@ class H(BaseHTTPRequestHandler):
                 else:
                     hr=int(time.time()//3600)
                     if rec.get("hour")!=hr: rec["hour"]=hr; rec["hn"]=0
-                    okkey=bool(rec.get("kh")) and kh==rec.get("kh")
+                    okkey=(not rec.get("locked")) or (bool(rec.get("kh")) and kh==rec.get("kh"))
                     if not rec.get("on",True) or not okkey or not real or browserish or ranged or len(pid)!=32:
                         rec["deny"]=int(rec.get("deny") or 0)+1
                         rec["last"]=time.time(); rec["ua"]=ua[:60]; rec["ip"]=ip
@@ -800,7 +800,7 @@ class H(BaseHTTPRequestHandler):
             self.end_headers(); self.wfile.write(b)
         elif p.startswith("/static/"):
             nm=p[8:]
-            allowed={"obf.js":"text/javascript; charset=utf-8","obf.css":"text/css; charset=utf-8","obf-worker.js":"text/javascript; charset=utf-8"}
+            allowed={"obf.js":"text/javascript; charset=utf-8","obf.css":"text/css; charset=utf-8","obf-worker.js":"text/javascript; charset=utf-8","mgr.js":"text/javascript; charset=utf-8"}
             if nm not in allowed: return self._j({"err":"not found"},404)
             try:
                 with open(os.path.join(WWW,nm),"rb") as f: b=f.read()
@@ -1068,7 +1068,7 @@ class H(BaseHTTPRequestHandler):
         if p=="/api/health": return self._j({"ok":True})
         if p=="/api/obf/pub":
             if not rate(ip,"obfpub",60,60): return self._j({"err":"rate"},429)
-            pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""),str(d.get("kh") or ""))
+            pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""),str(d.get("kh") or ""),bool(d.get("locked")))
             if err: return self._j({"err":err},403 if err=="auth" else 400)
             self._j({"ok":True,"pid":pid})
         if p=="/api/obf/stat":
@@ -1076,8 +1076,24 @@ class H(BaseHTTPRequestHandler):
             v=str(d.get("v") or ""); vh=str(d.get("vh") or "")
             if not obf_ok(v,vh): return self._j({"err":"auth"},403)
             with L:
-                out=[{"pid":k,"n":r.get("n",0),"hn":r.get("hn",0),"last":r.get("last",0),"ua":r.get("ua",""),"ip":r.get("ip",""),"on":r.get("on",True),"deny":r.get("deny",0)}
+                out=[]
+                for k,r in OBF_PUB.items():
+                    if r.get("v")!=v: continue
+                    out.append({"pid":k,"n":r.get("n",0),"hn":r.get("hn",0),
+                                "last":r.get("last",0),"ua":r.get("ua",""),"ip":r.get("ip",""),
+                                "on":r.get("on",True),"deny":r.get("deny",0),
+                                "locked":r.get("locked",False),"size":r.get("size",0),"ts":r.get("ts",0)})
             self._j({"stats":out,"quota":OBF_QUOTA})
+        if p=="/api/obf/kill":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            v=str(d.get("v") or ""); vh=str(d.get("vh") or "")
+            pid=re.sub(r"[^0-9a-f]","",str(d.get("pid") or ""))[:32]
+            if not obf_ok(v,vh): return self._j({"err":"auth"},403)
+            with L:
+                rec=OBF_PUB.get(pid)
+                if not rec or rec.get("v")!=v: return self._j({"err":"none"},404)
+            obf_unpub(pid)
+            self._j({"ok":True})
         if p=="/api/obf/toggle":
             if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
             v=str(d.get("v") or ""); vh=str(d.get("vh") or "")
