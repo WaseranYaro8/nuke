@@ -1,0 +1,5 @@
+.gh.act{background:var(--silver2,#c8d0da);color:#0a0c10;font-weight:700;}
+.ob2-it{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--line,rgba(255,255,255,.07));border-radius:10px;margin-bottom:8px;background:rgba(255,255,255,.02);}
+.ob2-n{flex:1;font-size:13px;color:#e8ecf1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.ob2-s{font-size:11px;color:#8b95a5;}
+.ob2-e{padding:20px;text-align:center;color:#6b7585;font-size:12px;}

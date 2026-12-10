@@ -252,7 +252,8 @@ def pub_dir():
     return d
 
 def obf_pub(v,vh,data,kh="",locked=False):
-    if not obf_ok(v,vh): return None,"auth"
+    print(f"[obf_pub] v={v[:20]} locked={locked} data_len={len(data)}", flush=True)
+    if not obf_ok(v,vh): print("[obf_pub] auth failed", flush=True); return None,"auth"
     kh=re.sub(r"[^0-9a-f]","",str(kh or ""))[:64]
     if locked and len(kh)!=64: return None,"key"
     try: raw=data.encode("utf-8")
@@ -800,7 +801,7 @@ class H(BaseHTTPRequestHandler):
             self.end_headers(); self.wfile.write(b)
         elif p.startswith("/static/"):
             nm=p[8:]
-            allowed={"obf.js":"text/javascript; charset=utf-8","obf.css":"text/css; charset=utf-8","obf-worker.js":"text/javascript; charset=utf-8","mgr.js":"text/javascript; charset=utf-8"}
+            allowed={"obf.js":"text/javascript; charset=utf-8","obf.css":"text/css; charset=utf-8","obf-worker.js":"text/javascript; charset=utf-8","mgr.js":"text/javascript; charset=utf-8","nuke.js":"text/javascript; charset=utf-8","nuke.css":"text/css; charset=utf-8"}
             if nm not in allowed: return self._j({"err":"not found"},404)
             try:
                 with open(os.path.join(WWW,nm),"rb") as f: b=f.read()
@@ -1067,6 +1068,7 @@ class H(BaseHTTPRequestHandler):
             if ip_blocked(ip,u0,p): return self._j({"err":"IP停止中"},403)
         if p=="/api/health": return self._j({"ok":True})
         if p=="/api/obf/pub":
+            print(f"[PUB] ip={ip} locked={d.get('locked')} kh={str(d.get('kh'))[:16]}...", flush=True)
             if not rate(ip,"obfpub",60,60): return self._j({"err":"rate"},429)
             pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""),str(d.get("kh") or ""),bool(d.get("locked")))
             if err: return self._j({"err":err},403 if err=="auth" else 400)
@@ -1106,6 +1108,7 @@ class H(BaseHTTPRequestHandler):
                 save()
             self._j({"ok":True,"on":bool(d.get("on"))})
         if p=="/api/obf/put":
+            print(f"[PUT] ip={ip} pid={d.get('pid')} name={d.get('name')} size={len(d.get('data') or '')}", flush=True)
             if not rate(ip,"obfput",60,60): return self._j({"err":"rate"},429)
             oid,err=obf_put(str(d.get("v") or ""),str(d.get("vh") or ""),d.get("name"),d.get("data") or "",d)
             if err: return self._j({"err":err},403 if err=="auth" else 400)
