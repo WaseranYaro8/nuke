@@ -421,6 +421,31 @@ JP=r"[ぁ-んァ-ン一-龯]"
 
 def norm(t):
     t=ZERO.sub("",t or "").lower().translate(LEET)
+    def save(): DIRTY[0]=True
+
+def flush_local():
+    try:
+        with L: data=snapshot()
+        os.makedirs(os.path.dirname(DB),exist_ok=True)
+        tmp=DB+".tmp"
+        with open(tmp,"w") as f: json.dump(data,f)
+        os.replace(tmp,DB)
+    except Exception: pass
+
+HATE=["nigger","nigga","faggot","kys","kill yourself","chink","gook","spic","tranny","rape","死ね","殺す","氏ね","シネ","レイプ","強姦"]
+INSULT=["fuck","shit","bitch","asshole","cunt","retard","whore","slut","bastard","dickhead","idiot","moron","stupid","scum","trash","garbage","loser",
+        "くそ","クソ","糞","きもい","キモい","うざい","ウザい","ばか","バカ","あほ","アホ","ぶす","ブス","くず","クズ","ゴミ","ごみ","カス","ざこ","ザコ","雑魚",
+        "きえろ","消えろ","失せろ","無能","役立たず","くたばれ","きちがい","キチガイ","基地外","うんこ","ウンコ","てめえ","テメエ","貴様","キサマ"]
+RUN=r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{9,}"
+RUNLONG=r"([a-zA-Z0-9ぁ-んァ-ン一-龯])\1{19,}"
+ZERO=re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+LEET=str.maketrans({"1":"i","3":"e","0":"o","@":"a","$":"s","5":"s","7":"t","!":"i"})
+JP=r"[ぁ-んァ-ン一-龯]"
+
+def norm(t):
+    t=ZERO.sub("",t or "").lower().translate(LEET)
+    
+    _save("obf_pub.json", OBF_PUB)
     return re.sub(r"[\s\W_]+","",t,flags=re.UNICODE)
 
 def _hits(t,words):
