@@ -176,7 +176,7 @@ function issueObf(locked){
  S.out="";S.meta=null;S.pid="";S.key="";
  stats();
 
- S.worker=new Worker("/static/obf-worker.js");
+ S.worker=new Worker("/static/obf-worker.js?v=12");
  S.worker.onmessage=function(e){
   var d=e.data;
   if(d.t==="p"){pct(d.v);return;}
@@ -255,7 +255,7 @@ function diagnose(){
  var checks=[];
  function add(n,ok,d){checks.push({n:n,ok:!!ok,d:d||""});}
 
- fetch("/static/obf-worker.js").then(function(r){return r.text();}).then(function(t){
+ fetch("/static/obf-worker.js?v=12").then(function(r){return r.text();}).then(function(t){
   add("worker",t.length>10000);
   add("keyStub",/function keyStub\(/.test(t));
   add("locked embed",/locked\?"":kk/.test(t));
