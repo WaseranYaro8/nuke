@@ -245,6 +245,7 @@ def db_save(data):
 OBF={}; OBF_VH={}; OBF_PUB={}
 OBF_MAX=10485760; OBF_ITEMS=12; OBF_TOTAL=67108864
 OBF_QUOTA=120
+NUKE_VER="v28"
 
 def pub_dir():
     d=os.path.join(os.path.dirname(DB),"pub")
@@ -874,7 +875,7 @@ class H(BaseHTTPRequestHandler):
             dd=obf_get(q.get("v",[""])[0],q.get("vh",[""])[0],q.get("id",[""])[0])
             if dd is None: return self._j({"err":"none"},404)
             self._j({"data":dd})
-        elif p=="/api/health": self._j({"ok":True,"warm":WARM[0],"t":time.time()})
+        elif p=="/api/health": self._j({"ok":True,"warm":WARM,"ver":NUKE_VER[0],"t":time.time()})
         elif p=="/api/user":
             raw=str(q.get("q",[""])[0]).strip().lstrip("@")
             if re.fullmatch(r"\d{1,12}",raw):
