@@ -154,21 +154,16 @@ function mutate(src,seed){
    var isKey=depth[i]>0&&pv&&pv.t==="op"&&(pv.v==="{"||pv.v===",");
    if(!isKey)written[t2.v]=1;}}
  var map={},nRen=0;Object.keys(decl).forEach(function(k){map[k]=nid();nRen++;});
- var frags=[],frBytes=[],frKey={},nFrag=0;
- function fragAdd(bytes){
-  var k=bytes.join(",");
-  if(frKey[k]!==undefined)return frKey[k];
-  frags.push([frBytes.length,bytes.length]);
-  for(var z=0;z<bytes.length;z++)frBytes.push(bytes[z]);
-  var id=frags.length;frKey[k]=id;nFrag++;return id;}
- function splitBytes(bytes){
-  if(bytes.length<=4||bytes.length>65536)return [fragAdd(bytes)];
-  var ids=[],p=0;
-  while(p<bytes.length){
+ var rawF=[],fkey={},nFrag=0;
+ function fragAdd(b){var k=b.join(",");if(fkey[k]!==undefined)return fkey[k];rawF.push(b);var id=rawF.length;fkey[k]=id;nFrag++;return id;}
+ function splitBytes(b){
+  if(b.length<=4||b.length>65536)return [fragAdd(b)];
+  var ids=[],q=0;
+  while(q<b.length){
    var take=2+Math.floor(r()*4);
-   if(bytes.length-p-take<2)take=bytes.length-p;
-   if(take>bytes.length-p)take=bytes.length-p;
-   ids.push(fragAdd(bytes.slice(p,p+take)));p+=take;}
+   if(b.length-q-take<2)take=b.length-q;
+   if(take>b.length-q)take=b.length-q;
+   ids.push(fragAdd(b.slice(q,q+take)));q+=take;}
   return ids;}
  var strId={},fldId={},numId={},keyId={},nStr=0,nNum=0;
  for(i=0;i<T.length;i++){
@@ -185,10 +180,30 @@ function mutate(src,seed){
   if(tk3.t!=="name"||KW[tk3.v]||PROT[tk3.v]||decl[tk3.v]||written[tk3.v])continue;
   if(inFn(i)||fieldTok(i)||keyId[i]!==undefined)continue;
   if(gIdx[tk3.v]===undefined){gIdx[tk3.v]=fragAdd(utf8(tk3.v));nGlob++;}}
- var mk=kbSeed(seed^0x2545f491),ms=sched(mk);
- var eb=new Uint8Array(frBytes.length);
- for(i=0;i<frBytes.length;i++)eb[i]=(((frBytes[i]+ms.K1[i%256])&255)^ms.K2[i%256]);
- var PB=nid(),RG=nid(),ST=nid(),GT=nid(),NV=nid(),EV=nid(),SCn=nid(),TCn=nid(),XMn=nid(),BXn=nid(),DBn=nid(),GG=nid(),LDR=nid(),KAn=nid(),KBn=nid();
+ var ms=sched(kbSeed(seed^0x2545f491));
+ var nDec=Math.max(4,Math.floor(nFrag*0.45));
+ var all=rawF.slice();
+ for(i=0;i<nDec;i++){var L=2+Math.floor(r()*5),bb=[];for(var z=0;z<L;z++)bb.push(Math.floor(r()*256));all.push(bb);}
+ var N=all.length,order=[];
+ for(i=0;i<N;i++)order.push(i);
+ for(i=N-1;i>0;i--){var j4=Math.floor(r()*(i+1)),t4=order[i];order[i]=order[j4];order[j4]=t4;}
+ var slotOf=[];for(i=0;i<N;i++)slotOf[order[i]]=i+1;
+ var ids=[];for(i=0;i<N;i++)ids.push(i+1);
+ for(i=N-1;i>0;i--){var j5=Math.floor(r()*(i+1)),t5=ids[i];ids[i]=ids[j5];ids[j5]=t5;}
+ var pubOf=[],IXarr=[];
+ for(i=0;i<N;i++){pubOf[i+1]=ids[i];IXarr[ids[i]]=i+1;}
+ var PB=[],RG=[],MK=[];
+ for(var sl=1;sl<=N;sl++){
+  var bb2=all[order[sl-1]],st=PB.length;
+  RG.push([st,bb2.length]);
+  var iv=1+Math.floor(r()*255);MK.push(iv);
+  var prev=iv;
+  for(var q3=0;q3<bb2.length;q3++){
+   var k3=st+q3;
+   var c3=((((bb2[q3]+ms.K1[k3%256])&255)^ms.K2[k3%256])^prev)&255;
+   PB.push(c3);prev=c3;}}
+ function PUB(x){return pubOf[slotOf[x-1]];}
+ var PBn=nid(),RGn=nid(),MKn=nid(),IXn=nid(),ST=nid(),GT=nid(),NV=nid(),EV=nid(),SCn=nid(),TCn=nid(),XMn=nid(),BXn=nid(),GG=nid(),LDR=nid(),KAn=nid(),KBn=nid();
  var pre=[];
  pre.push("local "+SCn+","+TCn+"=string.char,table.concat");
  pre.push("local "+LDR+"=loadstring or load");
@@ -203,10 +218,11 @@ function mutate(src,seed){
  pre.push("local function "+BXn+"(a,b) if bit32 and bit32.bxor then return bit32.bxor(a,b) end local m="+XMn+"[a] if not m then m={} "+XMn+"[a]=m end local v=m[b] if v then return v end local x,y,s,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then s=s+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=s return s end");
  pre.push("local "+KAn+"={"+ms.K1.join(",")+"}");
  pre.push("local "+KBn+"={"+ms.K2.join(",")+"}");
- pre.push("local function "+DBn+"(c,i) return ("+BXn+"(c,"+KBn+"[(i%256)+1])-"+KAn+"[(i%256)+1]-"+GG+")%256 end");
- pre.push("local "+PB+"={"+Array.prototype.join.call(eb,",")+"}");
- pre.push("local "+RG+"={"+frags.map(function(x){return "{"+x[0]+","+x[1]+"}";}).join(",")+"}");
- pre.push("local "+ST+"=setmetatable({},{__index=function(t,i) local r="+RG+"[i] if not r then return nil end local o={} for k=r[1],r[1]+r[2]-1 do o[#o+1]="+SCn+"("+DBn+"("+PB+"[k+1],k)) end local s="+TCn+"(o) t[i]=s return s end})");
+ pre.push("local "+PBn+"={"+PB.join(",")+"}");
+ pre.push("local "+RGn+"={"+RG.map(function(x){return "{"+x[0]+","+x[1]+"}";}).join(",")+"}");
+ pre.push("local "+MKn+"={"+MK.join(",")+"}");
+ pre.push("local "+IXn+"={"+IXarr.slice(1).join(",")+"}");
+ pre.push("local "+ST+"=setmetatable({},{__index=function(t,i) local sl="+IXn+"[i] if not sl then return nil end local rr="+RGn+"[sl] local pv="+MKn+"[sl] local o={} for k=rr[1],rr[1]+rr[2]-1 do local c="+PBn+"[k+1] o[#o+1]="+SCn+"(("+BXn+"("+BXn+"(c,pv),"+KBn+"[(k%256)+1])-"+KAn+"[(k%256)+1]-"+GG+")%256) pv=c end local v="+TCn+"(o) t[i]=v return v end})");
  pre.push("local "+EV+"=(getfenv and getfenv()) or _ENV");
  pre.push("local "+GT+"=setmetatable({},{__index=function(t,i) local v="+EV+"["+ST+"[i]] t[i]=v return v end})");
  pre.push("local "+NV+"=setmetatable({},{__index=function(t,i) local v=tonumber("+ST+"[i]) t[i]=v return v end})");
@@ -223,11 +239,11 @@ function mutate(src,seed){
    break;}
   if(good&&start>=0)recvStart[i]=start;}
  var out=[],recvOut={},lastCh="";
- function emit(s){if(!s)return;
-  var f=s.charAt(0),w1=/[A-Za-z0-9_]/.test(lastCh),w2=/[A-Za-z0-9_]/.test(f);
+ function emit(t){if(!t)return;
+  var f=t.charAt(0),w1=/[A-Za-z0-9_]/.test(lastCh),w2=/[A-Za-z0-9_]/.test(f);
   var o1=!w1&&lastCh!=="",o2=!w2;
   if(out.length&&((w1&&w2)||(o1&&o2)))out.push(" ");
-  out.push(s);lastCh=s.charAt(s.length-1);}
+  out.push(t);lastCh=t.charAt(t.length-1);}
  emit(pre.join(" "));
  for(i=0;i<T.length;i++){
   var t=T[i];
@@ -235,10 +251,10 @@ function mutate(src,seed){
   for(var rs in recvStart)if(recvStart[rs]==i)recvOut[rs]=out.length;
   if(t.t==="op"&&(t.v==="."||t.v===":")&&fldId[sigIdx(T,i+1)]!==undefined){
    var k5=sigIdx(T,i+1);
-   if(t.v==="."){emit("["+ST+"["+fldId[k5]+"]]");i=k5;continue;}
+   if(t.v==="."){emit("["+ST+"["+PUB(fldId[k5])+"]]");i=k5;continue;}
    if(recvStart[i]!==undefined){
     var rt=out.slice(recvOut[i]).join("");
-    emit("["+ST+"["+fldId[k5]+"]]");
+    emit("["+ST+"["+PUB(fldId[k5])+"]]");
     var op2=sigIdx(T,k5+1);
     if(op2>=0&&T[op2].t==="op"&&T[op2].v==="("){
      var af=sigIdx(T,op2+1);
@@ -247,18 +263,18 @@ function mutate(src,seed){
     i=Math.max(i,k5);continue;}
    emit(":");continue;}
   if(t.t==="str"){
-   if(strId[i]!==undefined){emit("("+strId[i].map(function(x){return ST+"["+x+"]";}).join("..")+")");continue;}
+   if(strId[i]!==undefined){emit("("+strId[i].map(function(x){return ST+"["+PUB(x)+"]";}).join("..")+")");continue;}
    emit(t.v);continue;}
-  if(t.t==="num"){if(numId[i]!==undefined){emit(NV+"["+numId[i]+"]");continue;}emit(t.v);continue;}
+  if(t.t==="num"){if(numId[i]!==undefined){emit(NV+"["+PUB(numId[i])+"]");continue;}emit(t.v);continue;}
   if(t.t==="name"){
    if(inFn(i)){emit(map[t.v]||t.v);continue;}
    if(fldId[i]!==undefined){emit(t.v);continue;}
-   if(keyId[i]!==undefined){emit("["+ST+"["+keyId[i]+"]]");continue;}
+   if(keyId[i]!==undefined){emit("["+ST+"["+PUB(keyId[i])+"]]");continue;}
    if(map[t.v]){emit(map[t.v]);continue;}
-   if(gIdx[t.v]!==undefined&&!written[t.v]){emit(GT+"["+gIdx[t.v]+"]");continue;}
+   if(gIdx[t.v]!==undefined&&!written[t.v]){emit(GT+"["+PUB(gIdx[t.v])+"]");continue;}
    emit(t.v);continue;}
   emit(t.v);}
- return {text:out.join(""),renamed:nRen,strings:nStr,numbers:nNum,globals:nGlob,frags:nFrag};}
+ return {text:out.join(""),renamed:nRen,strings:nStr,numbers:nNum,globals:nGlob,frags:nFrag,decoys:nDec};}
 var RT = [
 "local SB,SC,TC,FL=string.byte,string.char,table.concat,math.floor",
 "local XM={}",
