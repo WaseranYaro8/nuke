@@ -8,11 +8,11 @@ function b64d(s){var bin=atob(s),b=new Uint8Array(bin.length),i;for(i=0;i<bin.le
 function hex(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return("0"+x.toString(16)).slice(-2);}).join("");}
 function uuid(k){return(k||"").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5");}
 function esc(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
-var S={tab:"obf",busy:false,worker:null,items:[],src:"",srcName:"",out:"",meta:null,pid:"",key:"",filter:"all",q:""};
+var S={hw:true,tab:"obf",busy:false,worker:null,items:[],src:"",srcName:"",out:"",meta:null,pid:"",key:"",filter:"all",q:""};
 function msg(t,k){var e=D("nkMsg");if(!e)return;e.className="nk-msg"+(k?" "+k:"");e.textContent=t||"";e.style.display=t?"block":"none";}
 function pct(v){var p=D("nkPct"),f=D("nkFill");if(p)p.textContent=(v===null?"待機":Math.round(v)+"%");if(f)f.style.width=(v===null?0:Math.max(0,Math.min(100,v)))+"%";}
 function stats(){var e=D("nkStats");if(!e)return;
- if(S.meta){e.innerHTML='<span>入力 <b>'+fmt(S.meta.rawLen)+'</b></span><span class="nk-arrow">→</span><span>出力 <b>'+fmt(S.meta.outLen)+'</b></span><span>断片 <b>'+S.meta.frags+'</b></span><span>暗号 <b>'+(S.meta.passes+1)+'</b>段</span>';}
+ if(S.meta){e.innerHTML='<span>入力 <b>'+fmt(S.meta.rawLen)+'</b></span><span>→</span><span>出力 <b>'+fmt(S.meta.outLen)+'</b></span>';}
  else{e.innerHTML='<span>入力 <b>'+fmt(new Blob([S.src||""]).size)+'</b></span>';}}
 function copy(t,label){
  function done(){msg((label||"コピー")+"した","ok");}
@@ -36,9 +36,16 @@ function seal(sk,text){var salt=new Uint8Array(16),iv=new Uint8Array(12);
 function unseal(sk,b64){var b=b64d(b64);
  return key32(sk,b.subarray(0,16)).then(function(k){return crypto.subtle.decrypt({name:"AES-GCM",iv:b.subarray(16,28)},k,b.subarray(28));})
  .then(function(p){return new TextDecoder().decode(p);});}
-function snip(pid,key,locked){var u=location.origin+"/s/"+pid;
- if(locked&&key)return'getgenv().SCRIPT_KEY = "'+uuid(key)+'"\n\nloadstring(game:HttpGet("'+u+"?k="+uuid(key)+'"))()';
- return'loadstring(game:HttpGet("'+u+'"))()';}
+function snip(pid,key,locked,hw){
+ var u=location.origin+"/s/"+pid;
+ if(!locked||!key)return 'loadstring(game:HttpGet("'+u+'"))()';
+ var k=uuid(key);
+ if(!hw)return '(getgenv and getgenv() or _G).SCRIPT_KEY = "'+k+'"\n\nloadstring(game:HttpGet("'+u+"?k="+k+'"))()';
+ return '(getgenv and getgenv() or _G).SCRIPT_KEY = "'+k+'"\n'
+ +'local ok, H = pcall(function() return (gethwid and gethwid()) or (get_hwid and get_hwid()) or game:GetService("RbxAnalyticsService"):GetClientId() end)\n'
+ +'local ID = ""\n'
+ +'if ok and H then ID = tostring(H):gsub("[^%w%-_]", "") end\n\n'
+ +'loadstring(game:HttpGet("'+u+"?k="+k+'&h=" .. ID))()';}
 function keyStore(){try{return JSON.parse(localStorage.getItem("nk_keys")||"{}");}catch(e){return{};}}
 function setKey(pid,o){var m=keyStore();m[pid]=o;try{localStorage.setItem("nk_keys",JSON.stringify(m));}catch(e){}}
 function delKey(pid){var m=keyStore();delete m[pid];try{localStorage.setItem("nk_keys",JSON.stringify(m));}catch(e){}}
@@ -70,6 +77,7 @@ function render(){var e=D("nkList");if(!e)return;
   var row=document.createElement("div");
   row.className="nk-row"+(it.on===false?" is-off":"");
   var badge=it.locked?'<span class="nk-badge locked">鍵付き</span>':'<span class="nk-badge open">公開</span>';
+  var hwit=(it.hwidlock&&it.hwid)?'<span class="nk-badge locked">端末固定</span>':(it.hwidlock?'<span class="nk-badge">端末未固定</span>':'');
   var off=it.on===false?'<span class="nk-badge off">停止中</span>':'';
   row.innerHTML='<div class="nk-row-main">'
    +'<div class="nk-row-title">'+esc(name)+'</div>'
@@ -81,7 +89,7 @@ function render(){var e=D("nkList");if(!e)return;
   acts.appendChild(mk("コピー","primary",function(){
    var k=meta.k||"";
    if(it.locked&&!k){msg("この端末に鍵がありません","warn");return;}
-   copy(snip(it.pid,k,it.locked),"スニペットをコピー");}));
+   copy(snip(it.pid,k,it.locked,it.hwidlock),"スニペットをコピー");}));
   acts.appendChild(mk(it.on===false?"再開":"停止","",function(ev){
    var b=ev.currentTarget;b.disabled=true;
    vault().then(function(v){return api("/api/obf/toggle",{v:v.v,vh:v.vh,pid:it.pid,on:it.on===false});})
@@ -99,6 +107,11 @@ function render(){var e=D("nkList");if(!e)return;
     var nm=D("nkName");if(nm)nm.value=name;
     switchTab("obf");stats();msg("元コードを復元した","ok");})
    .catch(function(){msg("復元に失敗","warn");});}));
+  if(it.hwidlock&&it.hwid){acts.appendChild(mk("HWID解除","",function(ev){
+   var b=ev.currentTarget;b.disabled=true;
+   vault().then(function(v){return api("/api/obf/unbind",{v:v.v,vh:v.vh,pid:it.pid});})
+   .then(function(r){b.disabled=false;if(r&&r.ok){msg("端末固定を解除した","ok");refresh();}else msg("解除失敗","warn");})
+   .catch(function(){b.disabled=false;});}));}
   acts.appendChild(mk("削除","danger",function(ev){
    var b=ev.currentTarget;b.disabled=true;
    vault().then(function(v){var jobs=[api("/api/obf/kill",{v:v.v,vh:v.vh,pid:it.pid})];
@@ -166,8 +179,8 @@ function publish(locked,name){
   PID=d.pid;S.pid=PID;
   setKey(PID,{k:KEY,name:name,lk:locked});
   msg((locked?"鍵付き":"公開")+"で保存した","ok");
-  copy(snip(PID,KEY,locked),"スニペットをコピー");
-  showResult(PID,KEY,locked);
+  copy(snip(PID,KEY,locked,S.hw),"スニペットをコピー");
+  showResult(PID,KEY,locked,S.hw);
   finish();
   refresh().catch(function(){});
   var payload=JSON.stringify({s:S.out,k:KEY,p:PID,src:(S.src&&S.src.length<2500000?S.src:""),lk:locked});
@@ -176,17 +189,17 @@ function publish(locked,name){
   .then(function(){refresh().catch(function(){});})
   .catch(function(){});})
  .catch(function(){msg("公開に失敗した","err");finish();});}
-function showResult(pid,key,locked){
+function showResult(pid,key,locked,hw){
  var box=D("nkResult");if(!box)return;
- var code=snip(pid,key,locked);
+ var code=snip(pid,key,locked,hw);
  box.hidden=false;
- box.innerHTML='<div class="nk-res-head"><span class="nk-badge '+(locked?"locked":"open")+'">'+(locked?"鍵付き":"公開")+'</span><span>loadstring</span></div>'
+ box.innerHTML='<div class="nk-res-head"><span class="nk-badge '+(locked?"locked":"open")+'">'+(locked?(hw?"鍵付き + HWID固定":"鍵付き"):"公開")+'</span><span>loadstring</span></div>'
  +'<textarea class="nk-res-ta" readonly spellcheck="false"></textarea>'
- +'<div class="nk-res-acts"><button type="button" class="nk-btn primary sm" id="nkResCopy">コピー</button>'
- +'<a class="nk-btn sm" id="nkResOpen" target="_blank" rel="noopener">ソースを開く</a></div>';
+ +'<div class="nk-res-acts"><button type="button" class="nk-btn primary sm" id="nkResCopy">スニペットをコピー</button>'
+ +'<button type="button" class="nk-btn sm" id="nkResRaw">難読化コードをコピー</button></div>';
  box.querySelector("textarea").value=code;
  D("nkResCopy").onclick=function(){copy(code,"スニペットをコピー");};
- D("nkResOpen").href=location.origin+"/s/"+pid+(locked?"?k="+uuid(key):"");}
+ D("nkResRaw").onclick=function(){if(S.out)copy(S.out,"難読化コードをコピー");else msg("データなし","warn");};}
 function open(){
  var lb=D("loggerBox");if(lb)lb.style.display="none";
  var host=D("nkBox");if(!host)return;
@@ -224,6 +237,7 @@ function open(){
  +'<h4>実行</h4>'
  +'<button type="button" class="nk-btn primary block" id="nkRun">難読化して公開</button>'
  +'<button type="button" class="nk-btn ghost block" id="nkKeyed">鍵付きで発行</button>'
+ +'<label class="nk-note" style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="nkHw" checked>鍵付きは最初に実行した端末に固定</label>'
  +'<p class="nk-note">公開はURLだけで動きます。鍵付きは <code>SCRIPT_KEY</code> を持つ人だけが動きます。</p>'
  +'</div>'
  +'<div class="nk-result" id="nkResult" hidden></div>'
@@ -248,6 +262,7 @@ function open(){
  D("nkTabMgr").onclick=function(){switchTab("mgr");};
  D("nkRun").onclick=function(){run(false);};
  D("nkKeyed").onclick=function(){run(true);};
+ var hc=D("nkHw");if(hc){hc.checked=S.hw;hc.onchange=function(){S.hw=hc.checked;};}
  D("nkReload").onclick=function(){refresh();};
  var dz=D("nkDrop"),fi=D("nkFile");
  dz.onclick=function(){fi.click();};

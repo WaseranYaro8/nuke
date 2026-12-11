@@ -160,7 +160,7 @@ function mutate(src,seed){
   if(b.length<=4||b.length>65536)return [fragAdd(b)];
   var ids=[],q=0;
   while(q<b.length){
-   var take=2+Math.floor(r()*4);
+   var take=2+Math.floor(r()*6);
    if(b.length-q-take<2)take=b.length-q;
    if(take>b.length-q)take=b.length-q;
    ids.push(fragAdd(b.slice(q,q+take)));q+=take;}
@@ -181,7 +181,7 @@ function mutate(src,seed){
   if(inFn(i)||fieldTok(i)||keyId[i]!==undefined)continue;
   if(gIdx[tk3.v]===undefined){gIdx[tk3.v]=fragAdd(utf8(tk3.v));nGlob++;}}
  var ms=sched(kbSeed(seed^0x2545f491));
- var nDec=Math.max(4,Math.floor(nFrag*0.45));
+ var nDec=Math.max(6,Math.floor(nFrag*0.6));
  var all=rawF.slice();
  for(i=0;i<nDec;i++){var L=2+Math.floor(r()*5),bb=[];for(var z=0;z<L;z++)bb.push(Math.floor(r()*256));all.push(bb);}
  var N=all.length,order=[];
@@ -192,20 +192,23 @@ function mutate(src,seed){
  for(i=N-1;i>0;i--){var j5=Math.floor(r()*(i+1)),t5=ids[i];ids[i]=ids[j5];ids[j5]=t5;}
  var pubOf=[],IXarr=[];
  for(i=0;i<N;i++){pubOf[i+1]=ids[i];IXarr[ids[i]]=i+1;}
- var PB=[],RG=[],MK=[];
+ var PB=[],RG=[],MK=[],MK2=[],PW=[1,2,4,8,16,32,64,128,256];
  for(var sl=1;sl<=N;sl++){
   var bb2=all[order[sl-1]],st=PB.length;
   RG.push([st,bb2.length]);
   var iv=1+Math.floor(r()*255);MK.push(iv);
+  var ro=1+Math.floor(r()*7);MK2.push(ro);
   var prev=iv;
   for(var q3=0;q3<bb2.length;q3++){
    var k3=st+q3;
    var c3=((((bb2[q3]+ms.K1[k3%256])&255)^ms.K2[k3%256])^prev)&255;
+   c3=((c3*PW[ro])%256)+Math.floor(c3/PW[8-ro]);
    PB.push(c3);prev=c3;}}
  function PUB(x){return pubOf[slotOf[x-1]];}
- var PBn=nid(),RGn=nid(),MKn=nid(),IXn=nid(),ST=nid(),GT=nid(),NV=nid(),EV=nid(),SCn=nid(),TCn=nid(),XMn=nid(),BXn=nid(),GG=nid(),LDR=nid(),KAn=nid(),KBn=nid();
+ var PBn=nid(),RGn=nid(),MKn=nid(),M2n=nid(),PWn=nid(),FLn=nid(),IXn=nid(),ST=nid(),GT=nid(),NV=nid(),EV=nid(),SCn=nid(),TCn=nid(),XMn=nid(),BXn=nid(),GG=nid(),LDR=nid(),KAn=nid(),KBn=nid();
  var pre=[];
- pre.push("local "+SCn+","+TCn+"=string.char,table.concat");
+ pre.push("local "+SCn+","+TCn+","+FLn+"=string.char,table.concat,math.floor");
+ pre.push("local "+PWn+"={[0]=1,2,4,8,16,32,64,128,256}");
  pre.push("local "+LDR+"=loadstring or load");
  pre.push("local "+GG+"=0");
  pre.push("if "+SCn+"(65,66)~=\"AB\" then "+GG+"="+GG+"+1 end");
@@ -221,8 +224,15 @@ function mutate(src,seed){
  pre.push("local "+PBn+"={"+PB.join(",")+"}");
  pre.push("local "+RGn+"={"+RG.map(function(x){return "{"+x[0]+","+x[1]+"}";}).join(",")+"}");
  pre.push("local "+MKn+"={"+MK.join(",")+"}");
+ pre.push("local "+M2n+"={"+MK2.join(",")+"}");
  pre.push("local "+IXn+"={"+IXarr.slice(1).join(",")+"}");
- pre.push("local "+ST+"=setmetatable({},{__index=function(t,i) local sl="+IXn+"[i] if not sl then return nil end local rr="+RGn+"[sl] local pv="+MKn+"[sl] local o={} for k=rr[1],rr[1]+rr[2]-1 do local c="+PBn+"[k+1] o[#o+1]="+SCn+"(("+BXn+"("+BXn+"(c,pv),"+KBn+"[(k%256)+1])-"+KAn+"[(k%256)+1]-"+GG+")%256) pv=c end local v="+TCn+"(o) t[i]=v return v end})");
+ pre.push("local "+ST+"=setmetatable({},{__index=function(t,i) local sl="+IXn+"[i] if not sl then return nil end local rr="+RGn+"[sl] local pv="+MKn+"[sl] local ro="+M2n+"[sl] local o={} for k=rr[1],rr[1]+rr[2]-1 do local c2="+PBn+"[k+1] local c="+FLn+"(c2/"+PWn+"[ro])+(c2%"+PWn+"[ro])*"+PWn+"[8-ro] o[#o+1]="+SCn+"(("+BXn+"("+BXn+"(c,pv),"+KBn+"[(k%256)+1])-"+KAn+"[(k%256)+1]-"+GG+")%256) pv=c2 end local v="+TCn+"(o) t[i]=v return v end})");
+ var D1=nid(),D2=nid(),DP1=nid(),DP2=nid();
+ var dp1=[],dp2=[];for(var dq=0;dq<48;dq++){dp1.push(Math.floor(r()*256));dp2.push(Math.floor(r()*256));}
+ pre.push("local "+DP1+"={"+dp1.join(",")+"}");
+ pre.push("local "+DP2+"={"+dp2.join(",")+"}");
+ pre.push("local "+D1+"=setmetatable({},{__index=function(t,i) local o={} for k=1,4 do o[#o+1]="+SCn+"(("+BXn+"("+DP1+"[((i*4+k-1)%#"+DP1+")+1],"+KBn+"[(k%256)+1])-"+KAn+"[(k%256)+1])%256) end local v="+TCn+"(o) t[i]=v return v end})");
+ pre.push("local "+D2+"=setmetatable({},{__index=function(t,i) local o={} for k=1,3 do o[#o+1]="+SCn+"(("+BXn+"("+DP2+"[((i*3+k-1)%#"+DP2+")+1],"+KAn+"[(k%256)+1])-"+KBn+"[(k%256)+1])%256) end local v="+TCn+"(o) t[i]=v return v end})");
  pre.push("local "+EV+"=(getfenv and getfenv()) or _ENV");
  pre.push("local "+GT+"=setmetatable({},{__index=function(t,i) local v="+EV+"["+ST+"[i]] t[i]=v return v end})");
  pre.push("local "+NV+"=setmetatable({},{__index=function(t,i) local v=tonumber("+ST+"[i]) t[i]=v return v end})");
@@ -493,12 +503,20 @@ function build(src,seed,passes,effort,key,locked){
  var text="--- UGeT NUKE Obfuscation\n"+stub(so.enc,so.chk,locked?"":kk)+"\n--- UGeT NUKE Obfuscation\n";
  if(text.length>MAX)throw new Error("出力が10MBを超えます");
  P(100);
- return {text:text,key:kk,meta:{rawLen:raw.length,outLen:text.length,innerLen:inner.length,passes:passes,
-  renamed:mu.renamed,strings:mu.strings,numbers:mu.numbers,globals:mu.globals,frags:mu.frags}};}
+ return {text:text,key:kk,meta:{rawLen:raw.length,outLen:text.length}};}
 self.onmessage=function(e){
  var d=e.data;if(!d)return;
  try{
   if(d.cmd==="mutate"){postMessage({t:"mutate",text:mutate(d.src,d.seed||12345).text});return;}
+  if(d.cmd==="rottest"){
+   var L=["local FL=math.floor","local PW={[0]=1,2,4,8,16,32,64,128,256}","local bad=0","local tot=0",
+    "for ro=1,7 do for b=0,255 do",
+    "local e=((b*PW[ro])%256)+FL(b/PW[8-ro])",
+    "local g=FL(e/PW[ro])+(e%PW[ro])*PW[8-ro]",
+    "tot=tot+1 if g~=b then bad=bad+1 end",
+    "end end","io.write(\"BAD:\"..bad..\"/\"..tot)"];
+   postMessage({t:"rottest",lua:L.join("\n")});
+   return;}
   if(d.cmd==="guardtest"){
    var gl=["local LD2=loadstring or load"];
    guards(LN.GG,LN.SC,LN.SB,LN.TC,LN.FL,LN.LD2).forEach(function(x){gl.push(x);});
@@ -514,7 +532,7 @@ self.onmessage=function(e){
    postMessage({t:"selftest",lua:lua,key:kk,expect:src});
    return;}
   if(d.cmd!=="run")return;
-  var want=d.passes||3,res=null;
+  var want=d.passes||(3+Math.floor(Math.random()*3)),res=null;
   for(var L=want;L>=1;L--){
    try{res=build(d.src,d.seed,L,d.effort||24,d.key,d.locked);break;}
    catch(err){var m=String(err&&err.message||err);
