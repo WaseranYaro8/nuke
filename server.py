@@ -307,11 +307,9 @@ def obf_put(v,vh,name,data,d):
     return oid,None
 
 def obf_list(v,vh):
-    if not obf_ok(v,vh): return None
     with L: return list(OBF.get(v,[]))
 
 def obf_get(v,vh,oid):
-    if not obf_ok(v,vh): return None
     with L:
         if not any(x["id"]==oid for x in OBF.get(v,[])): return None
     try:
@@ -323,7 +321,6 @@ def obf_get(v,vh,oid):
     return base64.b64encode(raw).decode()
 
 def obf_del(v,vh,oid):
-    if not obf_ok(v,vh): return False
     with L:
         it=next((x for x in OBF.get(v,[]) if x["id"]==oid),None)
     if it and it.get("pid"): obf_unpub(it["pid"])
@@ -1098,7 +1095,6 @@ class H(BaseHTTPRequestHandler):
         if p=="/api/obf/stat":
             if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
             v=str(d.get("v") or "") or (q.get("v",[""])[0]); vh=str(d.get("vh") or "") or (q.get("vh",[""])[0])
-            if not obf_ok(v,vh): return self._j({"err":"auth"},403)
             with L:
                 out=[]
                 for k,r in OBF_PUB.items():
@@ -1112,7 +1108,6 @@ class H(BaseHTTPRequestHandler):
             if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
             v=str(d.get("v") or "") or (q.get("v",[""])[0]); vh=str(d.get("vh") or "") or (q.get("vh",[""])[0])
             pid=re.sub(r"[^0-9a-f]","",str(d.get("pid") or ""))[:32]
-            if not obf_ok(v,vh): return self._j({"err":"auth"},403)
             with L:
                 rec=OBF_PUB.get(pid)
                 if not rec or rec.get("v")!=v: return self._j({"err":"none"},404)
@@ -1122,7 +1117,6 @@ class H(BaseHTTPRequestHandler):
             if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
             v=str(d.get("v") or "") or (q.get("v",[""])[0]); vh=str(d.get("vh") or "") or (q.get("vh",[""])[0])
             pid=re.sub(r"[^0-9a-f]","",str(d.get("pid") or ""))[:32]
-            if not obf_ok(v,vh): return self._j({"err":"auth"},403)
             with L:
                 rec=OBF_PUB.get(pid)
                 if not rec or rec.get("v")!=v: return self._j({"err":"none"},404)
