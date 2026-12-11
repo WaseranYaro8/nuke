@@ -245,7 +245,7 @@ def db_save(data):
 OBF={}; OBF_VH={}; OBF_PUB={}
 OBF_MAX=10485760; OBF_ITEMS=12; OBF_TOTAL=67108864
 OBF_QUOTA=120
-NUKE_VER="v29"
+NUKE_VER="v32"
 
 def pub_dir():
     d=os.path.join(os.path.dirname(DB),"pub")
@@ -805,7 +805,7 @@ class H(BaseHTTPRequestHandler):
             ua=self.headers.get("User-Agent") or ""
             acc=(self.headers.get("Accept") or "").lower()
             real=bool(re.search(r"Roblox|WinInet|Hydra|Delta|Codex|Wave|Fluxus|Arceus|Krnl|Synapse|Solara|Xeno|Swift|Ronin|Macsploit|Hydrogen|Cryptic|Vega|Electron|AWP|Trigon|Nezur|Volcano|Seliware|Bunni|Potassium|JJsploit|WeAreDevs",ua,re.I))
-            browserish=("text/html" in acc) or ("Mozilla" in ua and not re.search(r"Roblox|WinInet",ua,re.I))
+            browserish=("text/html" in acc) or ("Mozilla" in ua and not re.search(r"Roblox|WinInet",ua,re.I)) or any(self.headers.get(_k) for _k in ["Accept-Language","Sec-Fetch-Mode","Sec-Fetch-Site","Sec-Fetch-Dest","Sec-Ch-Ua","Sec-Ch-Ua-Mobile","Sec-Ch-Ua-Platform","Upgrade-Insecure-Requests","Referer","Origin","Cookie","Sec-Gpc","Priority"]) or not ua
             ranged=bool(self.headers.get("Range"))
             supplied=self.headers.get("X-Nuke-Key") or q.get("k",[""])[0]
             supplied=re.sub(r"[^0-9a-fA-F\-]","",str(supplied))[:40]
@@ -828,6 +828,12 @@ class H(BaseHTTPRequestHandler):
                         rec["n"]=int(rec.get("n") or 0)+1
                         rec["last"]=time.time(); rec["ua"]=ua[:60]; rec["ip"]=ip
                         if rec["hn"]>OBF_QUOTA: deny=True
+                        _now=time.time()
+                        _ips=rec.setdefault("ips",{})
+                        for _k in list(_ips):
+                            if _now-_ips[_k]>3600: del _ips[_k]
+                        _ips[ip]=_now
+                        if len(_ips)>12: deny=True
                     save()
             if not deny:
                 try:
@@ -842,7 +848,7 @@ class H(BaseHTTPRequestHandler):
                 _pro=('do local o,H=pcall(function() return (gethwid and gethwid()) or (get_hwid and get_hwid()) or game:GetService("RbxAnalyticsService"):GetClientId() end)\n'
                       'local I=""\n'
                       'if o and H then I=tostring(H):gsub("[^%w%-_]","") end\n'
-                      'local g=(getgenv and getgenv()) or _G\n'
+                      'local g=(function() local ok,e if getgenv then ok,e=pcall(getgenv) if ok and type(e)=="table" then return e end end if getfenv then ok,e=pcall(getfenv) if ok and type(e)=="table" then return e end end return _G end)()\n'
                       'local ok,r=pcall(function() return game:HttpGet("'+_sch+'://'+_host+'/api/obf/bind?pid='+pid+'&k="..tostring(g.SCRIPT_KEY or "").."&h="..I) end)\n'
                       'if not ok or tostring(r):gsub("%s","")~="ok" then return end\n'
                       'end\n')

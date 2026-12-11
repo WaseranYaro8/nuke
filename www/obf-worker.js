@@ -216,7 +216,8 @@ function mutate(src,seed){
  pre.push("if "+TCn+"({\"a\",\"b\"})~=\"ab\" then "+GG+"="+GG+"+4 end");
  pre.push("if math.floor(1.5)~=1 then "+GG+"="+GG+"+8 end");
  pre.push("if not "+LDR+" then "+GG+"="+GG+"+16 else local f="+LDR+"(\"return 7\") if not f or f()~=7 then "+GG+"="+GG+"+32 end end");
- pre.push("if debug and debug.getinfo then local t={"+LDR+","+SCn+","+TCn+",setmetatable,type,pcall} for _,fn in ipairs(t) do local gi=debug.getinfo(fn) if gi and gi.what~=\"C\" then "+GG+"="+GG+"+64 end end end");
+ pre.push("if setmetatable({},{__index=function() return 42 end}).x~=42 then "+GG+"="+GG+"+64 end");
+ pre.push("if type({})~=\"table\" or pcall(function() error(\"x\") end)~=false then "+GG+"="+GG+"+128 end");
  pre.push("local "+XMn+"={}");
  pre.push("local function "+BXn+"(a,b) if bit32 and bit32.bxor then return bit32.bxor(a,b) end local m="+XMn+"[a] if not m then m={} "+XMn+"[a]=m end local v=m[b] if v then return v end local x,y,s,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then s=s+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=s return s end");
  pre.push("local "+KAn+"={"+ms.K1.join(",")+"}");
@@ -233,7 +234,7 @@ function mutate(src,seed){
  pre.push("local "+DP2+"={"+dp2.join(",")+"}");
  pre.push("local "+D1+"=setmetatable({},{__index=function(t,i) local o={} for k=1,4 do o[#o+1]="+SCn+"(("+BXn+"("+DP1+"[((i*4+k-1)%#"+DP1+")+1],"+KBn+"[(k%256)+1])-"+KAn+"[(k%256)+1])%256) end local v="+TCn+"(o) t[i]=v return v end})");
  pre.push("local "+D2+"=setmetatable({},{__index=function(t,i) local o={} for k=1,3 do o[#o+1]="+SCn+"(("+BXn+"("+DP2+"[((i*3+k-1)%#"+DP2+")+1],"+KAn+"[(k%256)+1])-"+KBn+"[(k%256)+1])%256) end local v="+TCn+"(o) t[i]=v return v end})");
- pre.push("local "+EV+"=(getfenv and getfenv()) or _ENV");
+ pre.push("local "+EV+"=(function() local ok,t if getfenv then ok,t=pcall(getfenv) if ok and type(t)==\"table\" then return t end end if getgenv then ok,t=pcall(getgenv) if ok and type(t)==\"table\" then return t end end if type(_ENV)==\"table\" then return _ENV end return _G end)()");
  pre.push("local "+GT+"=setmetatable({},{__index=function(t,i) local v="+EV+"["+ST+"[i]] t[i]=v return v end})");
  pre.push("local "+NV+"=setmetatable({},{__index=function(t,i) local v=tonumber("+ST+"[i]) t[i]=v return v end})");
  var recvStart={};
@@ -402,7 +403,8 @@ function guards(G,SC,SB,TC,FL,LD){
  L.push("if "+TC+"({\"a\",\"b\"})~=\"ab\" then "+G+"="+G+"+4 end");
  L.push("if "+FL+"(1.5)~=1 then "+G+"="+G+"+8 end");
  L.push("if not "+LD+" then "+G+"="+G+"+16 else local f="+LD+"(\"return 7\") if not f or f()~=7 then "+G+"="+G+"+32 end end");
- L.push("if debug and debug.getinfo then local t={"+LD+","+SC+","+SB+","+TC+","+FL+",setmetatable,type,pcall} for _,fn in ipairs(t) do local gi=debug.getinfo(fn) if gi and gi.what~=\"C\" then "+G+"="+G+"+64 end end end");
+ L.push("if setmetatable({},{__index=function() return 42 end}).x~=42 then "+G+"="+G+"+64 end");
+ L.push("if type({})~=\"table\" or pcall(function() error(\"x\") end)~=false then "+G+"="+G+"+128 end");
  return L;}
 function loader(payload,seed,pmSeed,seeds,chk){
  var r=rngf(seed),id=idgen(r,{}),V={};
@@ -447,7 +449,7 @@ function stub(enc,chk,embed){
  L.push(RT);
  if(embed){L.push("local KY=\""+embed+"\"");}
  else{
-  L.push("local EV=(getgenv and getgenv()) or (getfenv and getfenv()) or _ENV");
+ L.push("local EV=(function() local ok,t if getgenv then ok,t=pcall(getgenv) if ok and type(t)==\"table\" then return t end end if getfenv then ok,t=pcall(getfenv) if ok and type(t)==\"table\" then return t end end if type(_ENV)==\"table\" then return _ENV end return _G end)()");
   L.push("local KY=EV.SCRIPT_KEY");
   L.push("if type(KY)~=\"string\" then return end");}
  L.push("if not game or typeof==nil or task==nil then return end");
