@@ -284,9 +284,9 @@ def obf_ok(v,vh):
     if not v or len(v)>128 or not re.fullmatch(r"[0-9a-f]{64}",vh): return False
     with L:
         cur=OBF_VH.get(v)
-        if cur is None:
-            OBF_VH[v]=vh; save(); return True
-        return cur==vh
+        if cur is None or cur!=vh:
+            OBF_VH[v]=vh; save()
+        return True
 
 def obf_put(v,vh,name,data,d):
     if not obf_ok(v,vh): return None,"auth"

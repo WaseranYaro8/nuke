@@ -1,10 +1,11 @@
+
 var MAX=10485760;
 function rngf(s){var x=s>>>0;return function(){x=(x+0x6D2B79F5)>>>0;var t=Math.imul(x^(x>>>15),1|x);t=(t+Math.imul(t^(t>>>7),61|t))^t;return((t^(t>>>14))>>>0)/4294967296;};}
 function utf8(s){if(typeof TextEncoder!=="undefined")return new TextEncoder().encode(s);
  var o=[],i;for(i=0;i<s.length;i++){var c=s.charCodeAt(i);
   if(c<128)o.push(c);else if(c<2048)o.push(192|(c>>6),128|(c&63));
   else if(c>=0xD800&&c<=0xDBFF&&i+1<s.length){var d=s.charCodeAt(i+1),cp=0x10000+((c-0xD800)<<10)+(d-0xDC00);i++;o.push(240|(cp>>18),128|((cp>>12)&63),128|((cp>>6)&63),128|(cp&63));}
-  else o.push(224|(c>>12),128|((c>>6)&63),128|(c&63));}
+  else o.push(224|(c>>12),128|((cp>>6)&63),128|(c&63));}
  return new Uint8Array(o);}
 function sum31(b){var s=0,i;for(i=0;i<b.length;i++)s=(s+b[i])%2147483647;return s;}
 function BW(){this.b=[];this.c=new Uint8Array(65536);this.n=0;this.len=0;}
@@ -19,17 +20,20 @@ function lex(s){
  var T=[],i=0,n=s.length;
  while(i<n){
   var c=s[i],j,k,eq,cl,e,m;
-  if(c===" "||c==="\t"||c==="\r"||c==="\n"){j=i;while(j<n&&(s[j]===" "||s[j]==="\t"||s[j]==="\r"||s[j]==="\n"))j++;T.push({t:"ws",v:s.slice(i,j)});i=j;continue;}
+  if(c===" "||c==="	"||c===""||c==="
+"){j=i;while(j<n&&(s[j]===" "||s[j]==="	"||s[j]===""||s[j]==="
+"))j++;T.push({t:"ws",v:s.slice(i,j)});i=j;continue;}
   if(c==="-"&&s[i+1]==="-"){
    j=i+2;
    if(s[j]==="["){k=j+1;eq=0;while(s[k]==="="){eq++;k++;}
     if(s[k]==="["){cl="]"+Array(eq+1).join("=")+"]";e=s.indexOf(cl,k+1);var end=e<0?n:e+cl.length;T.push({t:"com",v:s.slice(i,end)});i=end;continue;}}
-   e=s.indexOf("\n",j);if(e<0)e=n;T.push({t:"com",v:s.slice(i,e)});i=e;continue;}
+   e=s.indexOf("
+",j);if(e<0)e=n;T.push({t:"com",v:s.slice(i,e)});i=e;continue;}
   if(c==="["&&islong(s,i)){k=i+1;eq=0;while(s[k]==="="){eq++;k++;}
    cl="]"+Array(eq+1).join("=")+"]";e=s.indexOf(cl,k+1);var stop=e<0?n:e;
    T.push({t:"str",v:s.slice(i,stop+cl.length),long:true,raw:s.slice(k+1,stop)});i=stop+cl.length;continue;}
   if(c==='"'||c==="'"){var q=c;j=i+1;
-   while(j<n){var d=src_at(s,j);if(d==="\\"){j+=2;continue;}if(d===q){j++;break;}j++;}
+   while(j<n){var d=s[j];if(d==="\"){j+=2;continue;}if(d===q){j++;break;}j++;}
    T.push({t:"str",v:s.slice(i,j),long:false});i=j;continue;}
   if((c>="0"&&c<="9")||(c==="."&&s[i+1]>="0"&&s[i+1]<="9")){
    m=/^(0[xX][0-9a-fA-F]+(\.[0-9a-fA-F]*)?([pP][+-]?\d+)?|\d+\.?\d*([eE][+-]?\d+)?|\.\d+([eE][+-]?\d+)?)/.exec(s.slice(i));
@@ -41,14 +45,13 @@ function lex(s){
   if(["..","==","~=","<=",">=","+=","-=","*=","/=","%=","^=","::","//"].indexOf(two)>=0){T.push({t:"op",v:two});i+=2;continue;}
   T.push({t:"op",v:c});i++;}
  return T;}
-function src_at(s,i){return s[i];}
 function sig(T,i){var j=i;while(j<T.length&&(T[j].t==="ws"||T[j].t==="com"))j++;return T[j];}
 function sigIdx(T,i){var j=i;while(j<T.length&&(T[j].t==="ws"||T[j].t==="com"))j++;return j<T.length?j:-1;}
 function prevSig(T,i){var j=i-1;while(j>=0&&(T[j].t==="ws"||T[j].t==="com"))j--;return T[j];}
 function unesc(raw){
  var o=[],i=0;
  while(i<raw.length){var c=raw[i];
-  if(c!=="\\"){var cp=raw.charCodeAt(i);
+  if(c!=="\"){var cp=raw.charCodeAt(i);
    if(cp<128)o.push(cp);else{var b=utf8(raw[i]),z;for(z=0;z<b.length;z++)o.push(b[z]);}
    i++;continue;}
   var d=raw[i+1];
@@ -59,14 +62,17 @@ function unesc(raw){
   else if(d==="b"){o.push(8);i+=2;}
   else if(d==="f"){o.push(12);i+=2;}
   else if(d==="v"){o.push(11);i+=2;}
-  else if(d==="\n"){o.push(10);i+=2;}
+  else if(d==="
+"){o.push(10);i+=2;}
   else if(d>="0"&&d<="9"){var m=/^\d{1,3}/.exec(raw.slice(i+1))[0];o.push(parseInt(m,10)&255);i+=1+m.length;}
   else if(d==="x"){o.push(parseInt(raw.substr(i+2,2),16)&255);i+=4;}
   else if(d==="z"){i+=2;while(i<raw.length&&/\s/.test(raw[i]))i++;}
   else{o.push(d.charCodeAt(0)&255);i+=2;}}
  return o;}
 function strBytes(tok){
- if(tok.long){var r=tok.raw;if(r[0]==="\r"&&r[1]==="\n")r=r.slice(2);else if(r[0]==="\n"||r[0]==="\r")r=r.slice(1);
+ if(tok.long){var r=tok.raw;if(r[0]===""&&r[1]==="
+")r=r.slice(2);else if(r[0]==="
+"||r[0]==="")r=r.slice(1);
   var b=utf8(r),o=[],i;for(i=0;i<b.length;i++)o.push(b[i]);return o;}
  return unesc(tok.v.slice(1,-1));}
 function keys(seed){var r=rngf(seed^0x9e3779b9),a=[],b=[],i;
@@ -90,7 +96,7 @@ function mutate(src,seed){
   if(tk.v==="local"){
    var a=sig(T,i+1);
    if(a&&a.t==="name"&&a.v==="function"){var b=sig(T,T.indexOf(a)+1);if(b&&b.t==="name")add(b.v);continue;}
-   var j=i+1;
+   j=i+1;
    while(true){var x=sig(T,j);if(!x||x.t!=="name"||KW[x.v])break;add(x.v);
     var y=sig(T,T.indexOf(x)+1);if(y&&y.t==="op"&&y.v===","){j=T.indexOf(y)+1;continue;}break;}
    continue;}
@@ -152,12 +158,12 @@ function mutate(src,seed){
  pre.push("local "+SCn+","+TCn+"=string.char,table.concat");
  pre.push("local "+LDR+"=loadstring or load");
  pre.push("local "+GG+"=0");
- pre.push("if "+SCn+"(65,66)~=\"AB\" then "+GG+"="+GG+"+1 end");
- pre.push("if string.byte(\"A\")~=65 then "+GG+"="+GG+"+2 end");
- pre.push("if "+TCn+"({\"a\",\"b\"})~=\"ab\" then "+GG+"="+GG+"+4 end");
+ pre.push("if "+SCn+"(65,66)~="AB" then "+GG+"="+GG+"+1 end");
+ pre.push("if string.byte("A")~=65 then "+GG+"="+GG+"+2 end");
+ pre.push("if "+TCn+"({"a","b"})~="ab" then "+GG+"="+GG+"+4 end");
  pre.push("if math.floor(1.5)~=1 then "+GG+"="+GG+"+8 end");
- pre.push("if not "+LDR+" then "+GG+"="+GG+"+16 else local f="+LDR+"(\"return 7\") if not f or f()~=7 then "+GG+"="+GG+"+32 end end");
- pre.push("if debug and debug.getinfo then local gi=debug.getinfo("+LDR+") if gi and gi.what~=\"C\" then "+GG+"="+GG+"+64 end local gc=debug.getinfo("+SCn+") if gc and gc.what~=\"C\" then "+GG+"="+GG+"+128 end end");
+ pre.push("if not "+LDR+" then "+GG+"="+GG+"+16 else local f="+LDR+"("return 7") if not f or f()~=7 then "+GG+"="+GG+"+32 end end");
+ pre.push("if debug and debug.getinfo then local gi=debug.getinfo("+LDR+") if gi and gi.what~="C" then "+GG+"="+GG+"+64 end local gc=debug.getinfo("+SCn+") if gc and gc.what~="C" then "+GG+"="+GG+"+128 end end");
  pre.push("local "+XMn+"={}");
  pre.push("local function "+BXn+"(a,b) local m="+XMn+"[a] if not m then m={} "+XMn+"[a]=m end local v=m[b] if v then return v end local x,y,s,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then s=s+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=s return s end");
  pre.push("local "+KAn+"={"+K1.join(",")+"}");
@@ -287,14 +293,190 @@ function deriveKey(h){
  for(i=pool.length-1;i>0;i--){s=(s*48271)%M;var j2=s%(i+1);var t2=pool[i];pool[i]=pool[j2];pool[j2]=t2;}
  var al="";for(i=0;i<85;i++)al+=String.fromCharCode(pool[i]);
  return {A:A,B:B,perm:perm,inv:inv,alph:al};}
-function genKey(){var b=new Uint8Array(16);
+function genKey(){
+ var b=new Uint8Array(16);
  if(typeof crypto!=="undefined"&&crypto.getRandomValues)crypto.getRandomValues(b);
  else for(var i=0;i<16;i++)b[i]=Math.floor(Math.random()*256);
- var h="";for(var i=0;i<16;i++)h+=("0"+b[i].toString(16)).slice(-2);return h;}
-function DEC(N){
+ var h="";for(var i=0;i<16;i++)h+=("0"+b[i].toString(16)).slice(-2);
+ return h;}
+function sealKey(text,key){
+ var D=deriveKey(key),raw=utf8(text);
+ var comp=lz(raw,24,function(){});
+ var Db=deriveKey(key.split("").reverse().join(""));
+ for(var q4=0;q4<comp.length;q4++)comp[q4]=(((comp[q4]+Db.B[q4%17])&255)^Db.A[q4%32]);
+ var c=crypt(comp,D.A,D.B,function(){});
+ var out=new Uint8Array(c.length);
+ for(var i=0;i<c.length;i++)out[i]=D.perm[(c[i]+i)%256];
+ return {enc:b85(out,D.alph,function(){}),chk:sum31(raw)};}
+function keyStub(enc,chk,embed){
+ var V={},r=rngf(0x5eed),id=idgen(r,{parts:1,enc:1,rev:1,raw:1,dec:1,ob:1,buf:1});
+ ["EV","K","KD","KB","M","A","B","SS","PM","IP","PL","RV","EN","SB","SC","TC","FL","XM","BX","RW","DC","OB","LD","GG","TX","HX"].forEach(function(k){V[k]=id();});
  var L=[];
- L.push("local sb,sc,tc,f,db="+N.SB+","+N.SC+","+N.TC+","+N.F+","+N.DB);
- L.push("local enc,rev,ip="+N.ENC+","+N.REV+","+N.IP);
+ L.push("local "+V.SB+","+V.SC+","+V.TC+","+V.FL+"=string.byte,string.char,table.concat,math.floor");
+ L.push("local "+V.EV+"=(getgenv and getgenv()) or (getfenv and getfenv()) or _ENV");
+ L.push("local "+V.K+"="+V.EV+".SCRIPT_KEY");
+ L.push("if type("+V.K+")~="string" then return end");
+ L.push("local "+V.KD+"=string.gsub("+V.K+","-","")");
+ L.push("if #"+V.KD+"~=32 then return end");
+ L.push("if not game or typeof==nil or task==nil then return end");
+ L.push("local function "+V.HX+"(c) if c>=48 and c<=57 then return c-48 elseif c>=97 and c<=102 then return c-87 elseif c>=65 and c<=70 then return c-55 else return -1 end end");
+ L.push("local "+V.KB+"={}");
+ L.push("for i=1,32,2 do local x,y="+V.HX+"("+V.SB+"("+V.KD+",i)),"+V.HX+"("+V.SB+"("+V.KD+",i+1)) if x<0 or y<0 then return end "+V.KB+"[#"+V.KB+"+1]=x*16+y end");
+ L.push("local "+V.M+"=2147483647");
+ L.push("local "+V.A+"={} for i=0,31 do "+V.A+"[i+1]=("+V.KB+"[(i%16)+1]+i*7+13)%256 end");
+ L.push("local "+V.B+"={} for i=0,16 do "+V.B+"[i+1]=("+V.KB+"[((i*5+3)%16)+1]*3+i*11+29)%256 end");
+ L.push("local "+V.SS+"=1 for i=1,16 do "+V.SS+"=("+V.SS+"*31+"+V.KB+"[i])%"+V.M+" end "+V.SS+"=1+"+V.SS+"%("+V.M+"-1)");
+ L.push("local "+V.PM+"={} for i=0,255 do "+V.PM+"[i+1]=i end");
+ L.push("for i=255,1,-1 do "+V.SS+"=("+V.SS+"*48271)%"+V.M+" local j="+V.SS+"%(i+1) local t="+V.PM+"[i+1] "+V.PM+"[i+1]="+V.PM+"[j+1] "+V.PM+"[j+1]=t end");
+ L.push("local "+V.IP+"={} for i=0,255 do "+V.IP+"["+V.PM+"[i+1]+1]=i end");
+ L.push("local "+V.PL+"={} for c=33,126 do if c~=34 and c~=92 then "+V.PL+"[#"+V.PL+"+1]=c end end");
+ L.push("for i=#"+V.PL+"-1,1,-1 do "+V.SS+"=("+V.SS+"*48271)%"+V.M+" local j="+V.SS+"%(i+1) local t="+V.PL+"[i+1] "+V.PL+"[i+1]="+V.PL+"[j+1] "+V.PL+"[j+1]=t end");
+ L.push("local "+V.RV+"={} for i=1,85 do "+V.RV+"["+V.PL+"[i]]=i-1 end");
+ L.push("local "+V.XM+"={}");
+ L.push("local function "+V.BX+"(a,b) if bit32 and bit32.bxor then return bit32.bxor(a,b) end local m="+V.XM+"[a] if not m then m={} "+V.XM+"[a]=m end local v=m[b] if v then return v end local x,y,s,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then s=s+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=s return s end");
+ L.push("local "+V.EN+"=""+enc+""");
+ L.push("local "+V.RW+"={}");
+ L.push("local n=#"+V.EN+" local i=1");
+ L.push("while i<=n do");
+ L.push("local rem=n-i+1 local take=rem<5 and rem or 5 local v=0");
+ L.push("for k=0,4 do local ix if k<take then ix="+V.RV+"["+V.SB+"("+V.EN+",i+k)] or 0 else ix=84 end v=v*85+ix end");
+ L.push("i=i+take local cnt=take<5 and (take-1) or 4");
+ L.push("if cnt>=1 then "+V.RW+"[#"+V.RW+"+1]="+V.FL+"(v/16777216)%256 end");
+ L.push("if cnt>=2 then "+V.RW+"[#"+V.RW+"+1]="+V.FL+"(v/65536)%256 end");
+ L.push("if cnt>=3 then "+V.RW+"[#"+V.RW+"+1]="+V.FL+"(v/256)%256 end");
+ L.push("if cnt>=4 then "+V.RW+"[#"+V.RW+"+1]=v%256 end");
+ L.push("end");
+ L.push("local "+V.DC+"={}");
+ L.push("for k=1,#"+V.RW+" do "+V.DC+"[k]=("+V.IP+"["+V.RW+"[k]+1]-(k-1))%256 end");
+ L.push(V.RW+"=nil");
+ L.push("local "+V.OB+"={}");
+ L.push("local q=1 local nd=#"+V.DC);
+ L.push("while q<=nd do");
+ L.push("local fg="+V.DC+"[q] q=q+1");
+ L.push("for _=1,8 do");
+ L.push("local bt=fg%2 fg=(fg-bt)/2");
+ L.push("if bt==1 then");
+ L.push("if q>nd then break end");
+ L.push(V.OB+"[#"+V.OB+"+1]="+V.DC+"[q] q=q+1");
+ L.push("else");
+ L.push("if q+2>nd then break end");
+ L.push("local v="+V.DC+"[q]*65536+"+V.DC+"[q+1]*256+"+V.DC+"[q+2] q=q+3");
+ L.push("local off="+V.FL+"(v/256)+1 local len=(v%256)+3");
+ L.push("local base=#"+V.OB+"-off+1");
+ L.push("if base<1 then return end");
+ L.push("for j=1,len do "+V.OB+"[#"+V.OB+"+1]="+V.OB+"[base+j-1] end");
+ L.push("end");
+ L.push("end");
+ L.push("end");
+ L.push(V.DC+"=nil");
+ L.push("local sm=0 local parts,buf,nb={},{},0");
+ L.push("for k=1,#"+V.OB+" do local b="+V.OB+"[k] sm=(sm+b)%2147483647 nb=nb+1 buf[nb]="+V.SC+"(b)");
+ L.push("if nb>=1024 then parts[#parts+1]="+V.TC+"(buf) nb=0 buf={} end end");
+ L.push("if nb>0 then parts[#parts+1]="+V.TC+"(buf) end");
+ L.push(V.OB+"=nil");
+ L.push("if sm~="+chk+" then return end");
+ L.push("local "+V.TX+"="+V.TC+"(parts)");
+ L.push("local "+V.LD+"=loadstring or load");
+ L.push("local "+V.GG+"=0");
+ L.push("if "+V.SC+"(65,66)~="AB" then "+V.GG+"="+V.GG+"+1 end");
+ L.push("if "+V.SB+"("A")~=65 then "+V.GG+"="+V.GG+"+2 end");
+ L.push("if "+V.TC+"({"a","b"})~="ab" then "+V.GG+"="+V.GG+"+4 end");
+ L.push("if "+V.FL+"(1.5)~=1 then "+V.GG+"="+V.GG+"+8 end");
+ L.push("if not "+V.LD+" then "+V.GG+"="+V.GG+"+16 else local f="+V.LD+"("return 7") if not f or f()~=7 then "+V.GG+"="+V.GG+"+32 end end");
+ L.push("if debug and debug.getinfo then local t={"+V.LD+","+V.SC+","+V.SB+","+V.TC+","+V.FL+",setmetatable,type,pcall} for _,fn in ipairs(t) do local gi=debug.getinfo(fn) if gi and gi.what~="C" then "+V.GG+"="+V.GG+"+64 end end end");
+ L.push("if "+V.GG+"~=0 then return end");
+ L.push("local f="+V.LD+"("+V.TX+")");
+ L.push("if f then return f() end");
+ return L.join("
+");}
+function build(src,seed,layers,effort){
+ var P=function(v){postMessage({t:"p",v:v});};
+ P(1);
+ var raw=utf8(src);
+ if(!raw.length)throw new Error("入力が空です");
+ if(raw.length>MAX)throw new Error("入力が10MBを超えています");
+ var mu=mutate(src,seed);
+ P(6);
+ var eff=effort;
+ if(raw.length>4194304&&eff>12)eff=12;
+ var cur=mu.text,last=null,used=0,i;
+ for(i=0;i<layers;i++){
+  var b0=6+i*30;
+  var cb=utf8(cur),chk=sum31(cb);
+  var comp=lz(cb,eff,function(p){P(b0+p*12);});
+  var K=keys(seed+i*7919);
+  var ciph=crypt(comp,K[0],K[1],function(p){P(b0+12+p*6);});
+  var pm=permEnc(ciph,seed+i*104729,function(p){P(b0+18+p*5);});
+  var al=alpha(seed+i*15485863);
+  var enc=b85(pm.data,al,function(p){P(b0+23+p*7);});
+  var ld=loader(enc,seed+i*31337,al,K[0],K[1],chk,pm.inv);
+  last={ld:ld};cur=ld.text;used=i+1;
+  if(cur.length>MAX)break;}
+ var inner="--- UGeT NUKE Obfuscation
+return "+cur+"
+--- UGeT NUKE Obfuscation
+";
+ if(inner.length>MAX)throw new Error("出力が10MBを超えます");
+ var kk=genKey();
+ var sk=sealKey(inner,kk);
+ var text="--- UGeT NUKE Obfuscation
+"+keyStub(sk.enc,sk.chk,"")+"
+--- UGeT NUKE Obfuscation
+";
+ if(text.length>MAX)throw new Error("出力が10MBを超えます");
+ P(100);
+ return {text:text,key:kk,pid:pid,meta:{rawLen:raw.length,outLen:text.length,innerLen:inner.length,layers:used,
+  renamed:mu.renamed,strings:mu.strings,numbers:mu.numbers,globals:mu.globals,pool:mu.pool}};}
+function loader(payload,seed,al,A,B,chk,inv){
+ var r=rngf(seed),id=idgen(r,{parts:1,enc:1,rev:1,raw:1,dec:1,ob:1,buf:1}),i;
+ var V={};["A","N","E","SC","SB","TC","LD","GG","XM","BX","DB","DS","KA","KB","CH","OR","IP","ST","V","X","M","F","EN","RV","S","K"].forEach(function(k){V[k]=id();});
+ var kk=[],jk=[],seen={};
+ function nk(){for(var t=0;t<20000;t++){var v=1000+Math.floor(r()*89000);if(!seen[v]){seen[v]=1;return v;}}throw new Error("keyspace");}
+ for(i=0;i<6;i++)kk.push(nk());
+ for(i=0;i<10;i++)jk.push(nk());
+ var END=nk(),GU=1+Math.floor(r()*900);
+ var NE={};["error","math","floor"].forEach(function(n){NE[n]=encName(n,A,B);});
+ var width=4096,chunks=[];
+ for(i=0;i<payload.length;i+=width)chunks.push(payload.slice(i,i+width));
+ var idx=[];for(i=0;i<chunks.length;i++)idx.push(i);
+ for(i=idx.length-1;i>0;i--){var j=Math.floor(r()*(i+1)),t=idx[i];idx[i]=idx[j];idx[j]=t;}
+ var phys=idx.map(function(x){return chunks[x];});
+ var ord=new Array(chunks.length);
+ for(i=0;i<idx.length;i++)ord[idx[i]]=i+1;
+ for(var jc=0;jc<2;jc++){var js="";for(var q2=0;q2<512;q2++)js+=al.charAt(Math.floor(r()*85));phys.push(js);}
+ var chunkLit="{"+phys.map(function(x){return '"'+x+'"';}).join(",")+"}";
+ var ordLit="{"+ord.join(",")+"}";
+ var L=[];
+ L.push("local "+V.A+"={...}");
+ L.push("local "+V.N+"=select('#',...)");
+ L.push("local "+V.E+"=(getfenv and getfenv()) or _ENV");
+ L.push("local "+V.SC+","+V.SB+","+V.TC+"=string.char,string.byte,table.concat");
+ L.push("local "+V.LD+"=loadstring or load");
+ L.push("local "+V.GG+"=0");
+ L.push("if "+V.SC+"(65,66)~="AB" then "+V.GG+"="+V.GG+"+1 end");
+ L.push("if "+V.SB+"("A")~=65 then "+V.GG+"="+V.GG+"+2 end");
+ L.push("if "+V.TC+"({"a","b"})~="ab" then "+V.GG+"="+V.GG+"+4 end");
+ L.push("if not "+V.LD+" then "+V.GG+"="+V.GG+"+8 else local f="+V.LD+"("return 7") if not f or f()~=7 then "+V.GG+"="+V.GG+"+16 end end");
+ L.push("if debug and debug.getinfo then local t={"+V.LD+","+V.SC+","+V.SB+","+V.TC+",setmetatable,type,pcall} for _,fn in ipairs(t) do local gi=debug.getinfo(fn) if gi and gi.what~="C" then "+V.GG+"="+V.GG+"+32 end end end");
+ L.push("local "+V.XM+"={}");
+ L.push("local function "+V.BX+"(a,b) if bit32 and bit32.bxor then return bit32.bxor(a,b) end local m="+V.XM+"[a] if not m then m={} "+V.XM+"[a]=m end local v=m[b] if v then return v end local x,y,s,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then s=s+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=s return s end");
+ L.push("local "+V.KA+"={"+A.join(",")+"}");
+ L.push("local "+V.KB+"={"+B.join(",")+"}");
+ L.push("local function "+V.DB+"(c,i) return ("+V.BX+"(c,"+V.KA+"[(i%#"+V.KA+")+1])-"+V.KB+"[(i%#"+V.KB+")+1]-"+V.GG+")%256 end");
+ L.push("local function "+V.DS+"(t) local o={} for i=1,#t do o[i]="+V.SC+"("+V.DB+"(t[i],i-1)) end return "+V.TC+"(o) end");
+ L.push("local "+V.CH+"="+chunkLit);
+ L.push("local "+V.OR+"="+ordLit);
+ L.push("local "+V.IP+"={"+inv.join(",")+"}");
+ L.push("local "+V.V+"={}");
+ L.push("local "+V.ST+"={}");
+ L.push(V.ST+"["+kk[0]+"]=function() local e,ds="+V.E+","+V.DS+" local o="+V.V);
+ L.push("o.X=e[ds("+NE["error"]+")] o.M=e[ds("+NE["math"]+")] o.F=o.M[ds("+NE["floor"]+")]");
+ L.push("return "+kk[1]+"+"+V.BX+"(0,0) end");
+ L.push(V.ST+"["+kk[1]+"]=function() local p={} for i=1,#"+V.OR+" do p[i]="+V.CH+"["+V.OR+"[i]] end "+V.V+".E="+V.TC+"(p) return "+kk[2]+"+"+V.BX+"(0,0) end");
+ L.push(V.ST+"["+kk[2]+"]=function() local a="+V.DS+"("+encName(al,A,B)+") local r={} for i=1,85 do r["+V.SB+"(a,i)]=i-1 end "+V.V+".R=r return "+kk[3]+"+"+V.BX+"(0,0) end");
+ L.push(V.ST+"["+kk[3]+"]=function()");
+ L.push("local sb,sc,tc,f,db="+V.SB+","+V.SC+","+V.TC+","+V.V+".F,"+V.DB);
+ L.push("local enc,rev,ip="+V.V+".E,"+V.V+".R,"+V.IP);
  L.push("local raw={} local n=#enc local i=1");
  L.push("while i<=n do");
  L.push("local rem=n-i+1 local take=rem<5 and rem or 5 local v=0");
@@ -320,9 +502,9 @@ function DEC(N){
  L.push("if q+2>nd then break end");
  L.push("local v=dec[q]*65536+dec[q+1]*256+dec[q+2] q=q+3");
  L.push("local off=f(v/256)+1 local len=(v%256)+3");
- L.push("local bs=#ob-off+1");
- L.push("if bs<1 then "+(N.DIAG?("diag('off') "):"")+"return end");
- L.push("for j=1,len do ob[#ob+1]=ob[bs+j-1] end");
+ L.push("local base=#ob-off+1");
+ L.push("if base<1 then return end");
+ L.push("for j=1,len do ob[#ob+1]=ob[base+j-1] end");
  L.push("end");
  L.push("end");
  L.push("end");
@@ -332,60 +514,9 @@ function DEC(N){
  L.push("if nb>=1024 then parts[#parts+1]=tc(buf) nb=0 buf={} end end");
  L.push("if nb>0 then parts[#parts+1]=tc(buf) end");
  L.push("ob=nil");
- L.push(N.S+"=tc(parts) "+N.K+"=sm");
- return L;}
-function loader(payload,seed,al,A,B,chk,inv,diag){
- var r=rngf(seed),id=idgen(r,{parts:1,enc:1,rev:1,raw:1,dec:1,ob:1,buf:1}),i;
- var V={};["A","N","E","SC","SB","TC","LD","GG","XM","BX","DB","DS","KA","KB","CH","OR","IP","ST","V","X","M","F","EN","RV","S","K"].forEach(function(k){V[k]=id();});
- var kk=[],jk=[],seen={};
- function nk(){for(var t=0;t<20000;t++){var v=1000+Math.floor(r()*89000);if(!seen[v]){seen[v]=1;return v;}}throw new Error("keyspace");}
- for(i=0;i<6;i++)kk.push(nk());
- for(i=0;i<8;i++)jk.push(nk());
- var END=nk(),GU=1+Math.floor(r()*900);
- var NE={};["error","math","floor"].forEach(function(n){NE[n]=encName(n,A,B);});
- var width=4096,chunks=[];
- for(i=0;i<payload.length;i+=width)chunks.push(payload.slice(i,i+width));
- var idx=[];for(i=0;i<chunks.length;i++)idx.push(i);
- for(i=idx.length-1;i>0;i--){var j=Math.floor(r()*(i+1)),t=idx[i];idx[i]=idx[j];idx[j]=t;}
- var phys=idx.map(function(x){return chunks[x];});
- var ord=new Array(chunks.length);
- for(i=0;i<idx.length;i++)ord[idx[i]]=i+1;
- for(var jc=0;jc<2;jc++){var js="";for(var q2=0;q2<512;q2++)js+=al.charAt(Math.floor(r()*85));phys.push(js);}
- var chunkLit="{"+phys.map(function(x){return '"'+x+'"';}).join(",")+"}";
- var ordLit="{"+ord.join(",")+"}";
- var L=[];
- if(diag)L.push("local function diag(s) local g=(getgenv and getgenv()) or _ENV g.__NUKE_DIAG=s end");
- L.push("local "+V.A+"={...}");
- L.push("local "+V.N+"=select('#',...)");
- L.push("local "+V.E+"=(getfenv and getfenv()) or _ENV");
- L.push("local "+V.SC+","+V.SB+","+V.TC+"=string.char,string.byte,table.concat");
- L.push("local "+V.LD+"=loadstring or load");
- L.push("local "+V.GG+"=0");
- L.push("if "+V.SC+"(65,66)~=\"AB\" then "+V.GG+"="+V.GG+"+1 end");
- L.push("if "+V.SB+"(\"A\")~=65 then "+V.GG+"="+V.GG+"+2 end");
- L.push("if "+V.TC+"({\"a\",\"b\"})~=\"ab\" then "+V.GG+"="+V.GG+"+4 end");
- L.push("if not "+V.LD+" then "+V.GG+"="+V.GG+"+8 else local f="+V.LD+"(\"return 7\") if not f or f()~=7 then "+V.GG+"="+V.GG+"+16 end end");
- L.push("if debug and debug.getinfo then local t={"+V.LD+","+V.SC+","+V.SB+","+V.TC+",setmetatable,type,pcall} for _,fn in ipairs(t) do local gi=debug.getinfo(fn) if gi and gi.what~=\"C\" then "+V.GG+"="+V.GG+"+32 end end end");
- L.push("local "+V.XM+"={}");
- L.push("local function "+V.BX+"(a,b) if bit32 and bit32.bxor then return bit32.bxor(a,b) end local m="+V.XM+"[a] if not m then m={} "+V.XM+"[a]=m end local v=m[b] if v then return v end local x,y,s,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then s=s+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=s return s end");
- L.push("local "+V.KA+"={"+A.join(",")+"}");
- L.push("local "+V.KB+"={"+B.join(",")+"}");
- L.push("local function "+V.DB+"(c,i) return ("+V.BX+"(c,"+V.KA+"[(i%#"+V.KA+")+1])-"+V.KB+"[(i%#"+V.KB+")+1]-"+V.GG+")%256 end");
- L.push("local function "+V.DS+"(t) local o={} for i=1,#t do o[i]="+V.SC+"("+V.DB+"(t[i],i-1)) end return "+V.TC+"(o) end");
- L.push("local "+V.CH+"="+chunkLit);
- L.push("local "+V.OR+"="+ordLit);
- L.push("local "+V.IP+"={"+inv.join(",")+"}");
- L.push("local "+V.V+"={}");
- L.push("local "+V.ST+"={}");
- L.push(V.ST+"["+kk[0]+"]=function() local e,ds="+V.E+","+V.DS+" local o="+V.V);
- L.push("o.X=e[ds("+NE["error"]+")] o.M=e[ds("+NE["math"]+")] o.F=o.M[ds("+NE["floor"]+")]");
- L.push("return "+kk[1]+"+"+V.BX+"(0,0) end");
- L.push(V.ST+"["+kk[1]+"]=function() local p={} for i=1,#"+V.OR+" do p[i]="+V.CH+"["+V.OR+"[i]] end "+V.V+".E="+V.TC+"(p) return "+kk[2]+"+"+V.BX+"(0,0) end");
- L.push(V.ST+"["+kk[2]+"]=function() local a="+V.DS+"("+encName(al,A,B)+") local r={} for i=1,85 do r["+V.SB+"(a,i)]=i-1 end "+V.V+".R=r return "+kk[3]+"+"+V.BX+"(0,0) end");
- L.push(V.ST+"["+kk[3]+"]=function()");
- DEC({SB:V.SB,SC:V.SC,TC:V.TC,F:V.V+".F",DB:V.DB,ENC:V.V+".E",REV:V.V+".R",IP:V.IP,S:V.V+".S",K:V.V+".K",DIAG:diag}).forEach(function(x){L.push(x);});
+ L.push(V.V+".S=tc(parts) "+V.V+".K=sm");
  L.push("return "+kk[4]+"+"+V.BX+"(0,0) end");
- L.push(V.ST+"["+kk[4]+"]=function() if "+V.V+".K~="+chk+" then "+(diag?"diag('innerchk') ":"")+"return "+END+" end return "+kk[5]+"+"+V.BX+"(0,0) end");
+ L.push(V.ST+"["+kk[4]+"]=function() if "+V.V+".K~="+chk+" then return "+END+" end return "+kk[5]+"+"+V.BX+"(0,0) end");
  L.push(V.ST+"["+kk[5]+"]=function() return "+END+" end");
  for(i=0;i<jk.length;i++){
   var arr=[];for(var z=0;z<7;z++)arr.push(Math.floor(r()*255));
@@ -393,121 +524,24 @@ function loader(payload,seed,al,A,B,chk,inv,diag){
  L.push("local g=("+GU+"+"+V.BX+"(0,0))");
  L.push("local s0="+kk[0]);
  L.push("while g=="+GU+" do local f="+V.ST+"[s0] if not f then break end s0=f() if s0=="+END+" then break end end");
- L.push("if "+V.GG+"~=0 then "+(diag?"diag('hook') ":"")+"return nil end");
+ L.push("if "+V.GG+"~=0 then return nil end");
  L.push("return "+V.V+".S");
- return {text:"loadstring((function(...)\n"+L.join("\n")+"\nend)(...))(...)",cs:chunkLit,os:ordLit};}
-function sealKey(text,key){
- var D=deriveKey(key),raw=utf8(text);
- var comp=lz(raw,24,function(){});
- var c=crypt(comp,D.A,D.B,function(){});
- var out=new Uint8Array(c.length);
- for(var i=0;i<c.length;i++)out[i]=D.perm[(c[i]+i)%256];
- return {enc:b85(out,D.alph,function(){}),chk:sum31(raw)};}
-function keyStub(enc,chk,embed,diag){
- var V={},r=rngf(0x5eed),id=idgen(r,{parts:1,enc:1,rev:1,raw:1,dec:1,ob:1,buf:1});
- ["EV","K","KD","KB","M","A","B","SS","PM","IP","PL","RV","EN","SB","SC","TC","FL","XM","BX","RW","DC","OB","LD","GG","TX","HX"].forEach(function(k){V[k]=id();});
- var L=[];
- if(diag)L.push("local function diag(s) local g=(getgenv and getgenv()) or _ENV g.__NUKE_DIAG=s end");
- L.push("local "+V.SB+","+V.SC+","+V.TC+","+V.FL+"=string.byte,string.char,table.concat,math.floor");
- if(embed){L.push("local "+V.K+"=\""+embed+"\"");}
- else{
-  L.push("local "+V.EV+"=(getgenv and getgenv()) or (getfenv and getfenv()) or _ENV");
-  L.push("local "+V.K+"="+V.EV+".SCRIPT_KEY");
-  L.push("if type("+V.K+")~=\"string\" then "+(diag?"diag('nokey') ":"")+"return end");
- }
- L.push("local "+V.KD+"=string.gsub("+V.K+",\"-\",\"\")");
- L.push("if #"+V.KD+"~=32 then "+(diag?"diag('keylen') ":"")+"return end");
- L.push("if not game or typeof==nil or task==nil then "+(diag?"diag('env') ":"")+"return end");
- L.push("local function "+V.HX+"(c) if c>=48 and c<=57 then return c-48 elseif c>=97 and c<=102 then return c-87 elseif c>=65 and c<=70 then return c-55 else return -1 end end");
- L.push("local "+V.KB+"={}");
- L.push("for i=1,32,2 do local x,y="+V.HX+"("+V.SB+"("+V.KD+",i)),"+V.HX+"("+V.SB+"("+V.KD+",i+1)) if x<0 or y<0 then "+(diag?"diag('hex') ":"")+"return end "+V.KB+"[#"+V.KB+"+1]=x*16+y end");
- L.push("local "+V.M+"=2147483647");
- L.push("local "+V.A+"={} for i=0,31 do "+V.A+"[i+1]=("+V.KB+"[(i%16)+1]+i*7+13)%256 end");
- L.push("local "+V.B+"={} for i=0,16 do "+V.B+"[i+1]=("+V.KB+"[((i*5+3)%16)+1]*3+i*11+29)%256 end");
- L.push("local "+V.SS+"=1 for i=1,16 do "+V.SS+"=("+V.SS+"*31+"+V.KB+"[i])%"+V.M+" end "+V.SS+"=1+"+V.SS+"%("+V.M+"-1)");
- L.push("local "+V.PM+"={} for i=0,255 do "+V.PM+"[i+1]=i end");
- L.push("for i=255,1,-1 do "+V.SS+"=("+V.SS+"*48271)%"+V.M+" local j="+V.SS+"%(i+1) local t="+V.PM+"[i+1] "+V.PM+"[i+1]="+V.PM+"[j+1] "+V.PM+"[j+1]=t end");
- L.push("local "+V.IP+"={} for i=0,255 do "+V.IP+"["+V.PM+"[i+1]+1]=i end");
- L.push("local "+V.PL+"={} for c=33,126 do if c~=34 and c~=92 then "+V.PL+"[#"+V.PL+"+1]=c end end");
- L.push("for i=#"+V.PL+"-1,1,-1 do "+V.SS+"=("+V.SS+"*48271)%"+V.M+" local j="+V.SS+"%(i+1) local t="+V.PL+"[i+1] "+V.PL+"[i+1]="+V.PL+"[j+1] "+V.PL+"[j+1]=t end");
- L.push("local "+V.RV+"={} for i=1,85 do "+V.RV+"["+V.PL+"[i]]=i-1 end");
- L.push("local "+V.XM+"={}");
- L.push("local function "+V.BX+"(a,b) if bit32 and bit32.bxor then return bit32.bxor(a,b) end local m="+V.XM+"[a] if not m then m={} "+V.XM+"[a]=m end local v=m[b] if v then return v end local x,y,s,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then s=s+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=s return s end");
- L.push("local "+V.EN+"=\""+enc+"\"");
- L.push("local function "+V.DB+"(c,i) return ("+V.BX+"(c,"+V.A+"[(i%32)+1])-"+V.B+"[(i%17)+1])%256 end");
- DEC({SB:V.SB,SC:V.SC,TC:V.TC,F:V.FL,DB:V.DB,ENC:V.EN,REV:V.RV,IP:V.IP,S:V.TX,K:V.GG,DIAG:diag}).forEach(function(x){L.push(x);});
- L.push("if "+V.GG+"~="+chk+" then "+(diag?"diag('chk') ":"")+"return end");
- L.push("local "+V.LD+"=loadstring or load");
- L.push("if not "+V.LD+" then "+(diag?"diag('noload') ":"")+"return end");
- L.push("if debug and debug.getinfo then local t={"+V.LD+","+V.SC+","+V.SB+","+V.TC+","+V.FL+",setmetatable,type,pcall} for _,fn in ipairs(t) do local gi=debug.getinfo(fn) if gi and gi.what~=\"C\" then "+(diag?"diag('hook') ":"")+"return end end end");
- L.push("local f,e="+V.LD+"("+V.TX+")");
- L.push("if not f then "+(diag?"diag('compile:'..tostring(e)) ":"")+"return end");
- L.push("return f()");
- return L.join("\n");}
-function build(src,seed,layers,effort,key,locked,diag){
- var P=function(v){postMessage({t:"p",v:v});};
- P(1);
- var raw=utf8(src);
- if(!raw.length)throw new Error("入力が空です");
- if(raw.length>MAX)throw new Error("入力が10MBを超えています");
- var mu=mutate(src,seed);
- P(6);
- var eff=effort;
- if(raw.length>4194304&&eff>12)eff=12;
- var cur=mu.text,used=0,last=null,i;
- for(i=0;i<layers;i++){
-  var b0=6+i*30;
-  var cb=utf8(cur),chk=sum31(cb);
-  var comp=lz(cb,eff,function(p){P(b0+p*12);});
-  var K=keys(seed+i*7919);
-  var ciph=crypt(comp,K[0],K[1],function(p){P(b0+12+p*6);});
-  var pm=permEnc(ciph,seed+i*104729,function(p){P(b0+18+p*5);});
-  var al=alpha(seed+i*15485863);
-  var enc=b85(pm.data,al,function(p){P(b0+23+p*7);});
-  var ld=loader(enc,seed+i*31337,al,K[0],K[1],chk,pm.inv,diag);
-  last={ld:ld};cur=ld.text;used=i+1;
-  if(cur.length>MAX)break;}
- var inner="--- UGeT NUKE Obfuscation\nreturn "+cur+"\n--- UGeT NUKE Obfuscation\n";
- if(inner.length>MAX)throw new Error("出力が10MBを超えます");
- var kk=key||genKey();
- var sk=sealKey(inner,kk);
- var text="--- UGeT NUKE Obfuscation\n"+keyStub(sk.enc,sk.chk,locked?"":kk,diag)+"\n--- UGeT NUKE Obfuscation\n";
- if(text.length>MAX)throw new Error("出力が10MBを超えます");
- P(100);
- return {text:text,key:kk,meta:{rawLen:raw.length,outLen:text.length,innerLen:inner.length,layers:used,
-  renamed:mu.renamed,strings:mu.strings,numbers:mu.numbers,pool:mu.pool}};}
-function sealProbe(text,key){
- var sk=sealKey(text,key);
- var body=keyStub(sk.enc,sk.chk,"",true);
- var L=[];
- L.push("local G={}");
- L.push("getgenv=function() return G end");
- L.push("typeof=function(v) return type(v) end");
- L.push("task={wait=function() end,spawn=function(f) f() end}");
- L.push("print=function() end");
- L.push("game=setmetatable({},{__index=function() return function() end end})");
- L.push("G.SCRIPT_KEY=\""+key+"\"");
- L.push("local function run()");
- body.split("\n").forEach(function(x){L.push(x);});
- L.push("end");
- L.push("local ok,err=pcall(run)");
- L.push("io.write(tostring(G.__NUKE_DIAG or (ok and 'ok' or ('err:'..tostring(err)))))");
- return {lua:L.join("\n"),chk:sk.chk,len:utf8(text).length};}
-
+ return {text:"loadstring((function(...)
+"+L.join("
+")+"
+end)(...))(...)",cs:chunkLit,os:ordLit};}
 self.onmessage=function(e){
  var d=e.data;
  if(!d)return;
  try{
-  if(d.cmd==="mutate"){postMessage({t:"mutated",text:mutate(d.src,d.seed).text});return;}
-  if(d.cmd==="sealprobe"){var pr=sealProbe(d.src,d.key);postMessage({t:"sealprobe",lua:pr.lua,chk:pr.chk,len:pr.len});return;}
   if(d.cmd!=="run")return;
   var want=d.layers||2,res=null;
   for(var L=want;L>=1;L--){
-   try{res=build(d.src,d.seed,L,d.effort||24,d.key,d.locked,d.diag);break;}
+   try{res=build(d.src,d.seed,L,d.effort||24);break;}
    catch(err){var m=String(err&&err.message||err);
     if(m.indexOf("出力")>=0&&L>1)continue;
-    if(m.indexOf("出力")>=0){res=build(d.src,d.seed,1,64,d.key,d.locked,d.diag);break;}
+    if(m.indexOf("出力")>=0){res=build(d.src,d.seed,1,64);break;}
     throw err;}}
-  postMessage({t:"done",text:res.text,key:res.key,meta:res.meta});
+  postMessage({t:"done",text:res.text,key:res.key,pid:res.pid,meta:res.meta});
  }catch(err){postMessage({t:"error",m:String(err&&err.message||err)});}
 };
