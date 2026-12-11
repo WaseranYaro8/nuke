@@ -1,2 +1,7 @@
+server.log
+server-diag.log
+*.backup.*
+.audit/
+nuke/
 __pycache__/
 *.pyc
