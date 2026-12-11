@@ -28,6 +28,7 @@ function vault(){
 function msg(t,k){var e=D("nkMsg");if(e){e.className="msg"+(k?" "+k:"");e.textContent=t||"";}}
 function pct(v){var p=D("nkPct"),f=D("nkFill");if(p)p.textContent=(v===null?"—":Math.round(v)+"%");if(f)f.style.width=(v===null?0:Math.max(0,Math.min(100,v)))+"%";}
 function stats(){var e=D("nkStats");if(!e)return;e.textContent=S.meta?("入力 "+fmt(S.meta.rawLen)+" → 出力 "+fmt(S.meta.outLen)):("入力 "+fmt(new Blob([S.src]).size));}
+function uuid(k){return (k||"").replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/,"$1-$2-$3-$4-$5");}
 function copy(t){if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){msg("コピーしました","ok");});return;}var ta=document.createElement("textarea");ta.value=t;document.body.appendChild(ta);ta.select();try{document.execCommand("copy");msg("コピーしました","ok");}catch(e){}ta.remove();}
 
 var S={tab:"obf",busy:false,worker:null,items:[],src:"",srcName:"",out:"",meta:null,pid:"",key:""};
@@ -132,30 +133,32 @@ var ta=D("nkCode");
 
 function publish(locked){
  var b=D("nkRun"),b2=D("nkKeyed");
- function fin(){S.busy=false;if(b)b.disabled=false;if(b2)b2.disabled=false;if(S.worker){S.worker.terminate();S.worker=null;}}
+ function fin(){S.busy=false;if(b)b.disabled=false;if(b2)b2.disabled=false;if(S.worker){try{S.worker.terminate();}catch(e){}S.worker=null;}}
  if(!S.out){msg("出力が空","err");fin();return;}
  if(!S.key){msg("鍵が未生成","err");fin();return;}
- msg("保存中...");
+ msg("保存中…");
  vault().then(function(v){
-  return fetch("/api/obf/pub?v="+encodeURIComponent(v.v)+"&vh="+v.vh,{
-   method:"POST",
-   headers:{"Content-Type":"application/json"},
-   body:JSON.stringify({data:S.out,locked:locked})
+  return crypto.subtle.digest("SHA-256",new TextEncoder().encode(S.key)).then(function(h){
+   var kh=hex(h);
+   return fetch("/api/obf/pub",{
+    method:"POST",
+    headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({v:v.v,vh:v.vh,data:S.out,kh:kh,locked:locked})
+   });
   });
- }).then(function(r){
-  if(!r.ok)return r.text().then(function(t){throw new Error("公開失敗: "+r.status+" "+t);});
-  return r.json();
- }).then(function(d){
-  if(!d.pid)throw new Error("pidなし");
+ }).then(function(r){return r.json();}).then(function(d){
+  if(!d||!d.pid){msg("発行失敗","err");fin();return;}
   S.pid=d.pid;
-  msg("保存完了","ok");
+  msg((locked?"鍵付き":"公開")+"で保存した","ok");
   var url=location.origin+"/s/"+S.pid;
-  copy('loadstring(game:HttpGet("'+url+'"))()');
-  refresh();
-  fin();
- }).catch(function(e){msg("保存失敗: "+e.message,"err");fin();});
+  if(locked){
+   copy('getgenv().SCRIPT_KEY = "'+uuid(S.key)+'"\n\nloadstring(game:HttpGet("'+url+"?k="+uuid(S.key)+'"))()');
+  }else{
+   copy('loadstring(game:HttpGet("'+url+'"))()');
+  }
+  refresh();fin();
+ }).catch(function(e){msg("保存失敗","err");fin();});
 }
-
 function open(){
  var lb=D("loggerBox");if(lb)lb.style.display="none";
  var host=D("nkBox");if(!host)return;

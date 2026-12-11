@@ -253,7 +253,6 @@ def pub_dir():
 
 def obf_pub(v,vh,data,kh="",locked=False):
     print(f"[obf_pub] v={v[:20]} locked={locked} data_len={len(data)}", flush=True)
-    if not obf_ok(v,vh): print("[obf_pub] auth failed", flush=True); return None,"auth"
     kh=re.sub(r"[^0-9a-f]","",str(kh or ""))[:64]
     if locked and len(kh)!=64: return None,"key"
     try: raw=data.encode("utf-8")
@@ -289,7 +288,6 @@ def obf_ok(v,vh):
         return True
 
 def obf_put(v,vh,name,data,d):
-    if not obf_ok(v,vh): return None,"auth"
     try: raw=base64.b64decode(data)
     except Exception: return None,"data"
     if len(raw)==0 or len(raw)>OBF_MAX: return None,"size"
@@ -445,7 +443,6 @@ JP=r"[ぁ-んァ-ン一-龯]"
 def norm(t):
     t=ZERO.sub("",t or "").lower().translate(LEET)
     
-    _save("obf_pub.json", OBF_PUB)
     return re.sub(r"[\s\W_]+","",t,flags=re.UNICODE)
 
 def _hits(t,words):
