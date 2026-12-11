@@ -263,7 +263,7 @@ def obf_pub(v,vh,data,kh="",locked=False,name="",hwidlock=False):
         with open(os.path.join(pub_dir(),pid+".lua"),"wb") as f: f.write(raw)
     except Exception: return None,"io"
     with L:
-        OBF_PUB[pid]={"v":v,"ts":time.time(),"size":len(raw),"kh":kh,"locked":bool(locked),"name":re.sub(r"[^\w.\-]","-",str(name or ""))[:60],"hwidlock":bool(hwidlock),"hwid":"",
+        OBF_PUB[pid]={"v":v,"ts":time.time(),"size":len(raw),"kh":kh,"locked":bool(locked),"hwidlock":bool(hwidlock),"hwid":"","name":re.sub(r"[^\w.\-]","-",str(name or ""))[:60],
                       "on":True,"n":0,"hn":0,"hour":0,"last":0,"ua":"","ip":"","deny":0}
         save()
     return pid,None
@@ -815,6 +815,605 @@ class H(BaseHTTPRequestHandler):
                                 rec["n"]=max(0,int(rec.get("n") or 0)-1)
                                 rec["hn"]=max(0,int(rec.get("hn") or 0)-1)
                             elif not rec.get("hwid"): rec["hwid"]=_h
+                    save()
+            if not deny:
+                try:
+                    with open(os.path.join(pub_dir(),pid+".lua"),"rb") as f: b=f.read()
+                except OSError:
+                    b=None
+            if b is None:
+                b=b'--- UGeT NUKE\nlocal n=0 for i=1,64 do n=n+i end print(n)\n'
+            self.send_response(200)
+            self.send_header("Content-Type","text/plain; charset=utf-8")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Content-Length",str(len(b)))
+            self.end_headers(); self.wfile.write(b)
+        elif p.startswith("/static/"):
+            nm=p[8:]
+            allowed={"obf.js":"text/javascript; charset=utf-8","obf.css":"text/css; charset=utf-8","obf-worker.js":"text/javascript; charset=utf-8","mgr.js":"text/javascript; charset=utf-8","nuke.js":"text/javascript; charset=utf-8","nuke.css":"text/css; charset=utf-8"}
+            if nm not in allowed: return self._j({"err":"not found"},404)
+            try:
+                with open(os.path.join(WWW,nm),"rb") as f: b=f.read()
+            except OSError:
+                return self._j({"err":"not found"},404)
+            self.send_response(200)
+            self.send_header("Content-Type",allowed[nm])
+            self.send_header("Cache-Control","no-cache")
+            self.send_header("Content-Length",str(len(b)))
+            self.end_headers(); self.wfile.write(b)
+        elif p=="/api/obf/list":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            lst=obf_list(q.get("v",[""])[0],q.get("vh",[""])[0])
+            if lst is None: return self._j({"err":"auth"},403)
+            self._j({"items":lst})
+        elif p=="/api/obf/get":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            dd=obf_get(q.get("v",[""])[0],q.get("vh",[""])[0],q.get("id",[""])[0])
+            if dd is None: return self._j({"err":"none"},404)
+            self._j({"data":dd})
+        elif p=="/api/health": self._j({"ok":True,"warm":WARM[0],"t":time.time()})
+        elif p=="/api/user":
+            raw=str(q.get("q",[""])[0]).strip().lstrip("@")
+            if re.fullmatch(r"\d{1,12}",raw):
+                uid=int(raw)
+                with L: c=UC.get(uid)
+                if not c:
+                    c=_fallback_profile(uid)
+                    with L: UC[uid]=c
+                    threading.Thread(target=_enrich,args=(uid,),daemon=True).start()
+                return self._j({"id":c["id"],"name":c["name"],"display":c["display"],"icon":c.get("icon",""),"partial":bool(c.get("partial")),"guarded":uid==OWNER_UID})
+            try: info=resolve(raw)
+            except Exception: info=None
+            if not info: return self._j({"err":"見つからない。ID(数字)で試して"},404)
+            self._j({"id":info["id"],"name":info["name"],"display":info["display"],"icon":info.get("icon",""),"partial":bool(info.get("partial")),"guarded":info["id"]==OWNER_UID})
+        elif p=="/api/inspect":
+            if not rate(ip,"inspect",400,60): return self._j({"err":"レート制限"},429)
+            u=str(q.get("url",[""])[0]).strip()
+            if not u: return self._j({"err":"url無し"},400)
+            try: depth=max(0,min(2,int(q.get("depth",["1"])[0])))
+            except ValueError: depth=1
+            counter=[0]
+            res=_ins_tree(u,depth,counter)
+            res["nodes"]=counter[0]
+            return self._j(res)
+        elif p=="/api/media":
+            if not rate(ip,"media",120,60): return self._j({"err":"レート制限"},429)
+            u=str(q.get("url",[""])[0]).strip()
+            if u.startswith("rbxassetid://") or u.startswith("rbxasset://"):
+                aid=re.sub(r"\D","",u)
+                if not aid: return self._j({"err":"asset id不正"},400)
+                try:
+                    d=_req_json("https://thumbnails.roblox.com/v1/assets?assetIds=%s&size=420x420&format=Png&isCircular=false"%aid,None,6)
+                    u=(d.get("data") or [{}])[0].get("imageUrl") or ""
+                except Exception:
+                    u=""
+                if not u: return self._j({"err":"アセット解決失敗"},404)
+            if not re.match(r"^https?://",u,re.I): return self._j({"err":"http/httpsのみ"},400)
+            try:
+                host=urllib.parse.urlparse(u).hostname or ""
+                if not host: return self._j({"err":"host不正"},400)
+                for it in socket.getaddrinfo(host,None):
+                    a=ipaddress.ip_address(it[4][0])
+                    if a.is_private or a.is_loopback or a.is_link_local or a.is_reserved or a.is_multicast:
+                        return self._j({"err":"内部アドレスは取得不可"},400)
+            except Exception:
+                return self._j({"err":"名前解決失敗"},400)
+            ent=MEDIA.get(u)
+            if ent and time.time()-ent[0]<900:
+                ct,body=ent[1],ent[2]
+            else:
+                try:
+                    rq=urllib.request.Request(u,headers={"User-Agent":"Mozilla/5.0","Accept":"image/*,*/*"})
+                    with urllib.request.urlopen(rq,timeout=9) as x:
+                        ct=(x.headers.get("Content-Type") or "").split(";")[0].lower()
+                        body=x.read(3145728)
+                except Exception as e:
+                    return self._j({"err":"取得失敗 "+str(e)[:40]},502)
+                magic=body[:4] in (b"\xff\xd8\xff\xe0",b"\xff\xd8\xff\xe1",b"\x89PNG",b"GIF8",b"RIFF") or body[:3]==b"\xff\xd8\xff"
+                if not (ct.startswith("image/") or magic):
+                    return self._j({"err":"画像ではない"},415)
+                if ct.startswith("image/")==False: ct="image/jpeg"
+                if len(MEDIA)>120: MEDIA.clear()
+                MEDIA[u]=(time.time(),ct,body)
+            self.send_response(200)
+            self.send_header("Content-Type",ct)
+            self.send_header("Cache-Control","public, max-age=86400")
+            self.send_header("Content-Length",str(len(body)))
+            self.end_headers(); self.wfile.write(body)
+        elif p=="/api/status":
+            k=q.get("key",[""])[0]
+            with L:
+                v=KEYS.get(k)
+                if not v: return self._j({"err":"キーが違う"},404)
+                on=time.time()-max(SEEN.get(k,0),SEEN_UID.get(v["id"],0))<ONLINE
+                resp={"id":v["id"],"name":v["name"],"display":v["display"],"icon":v.get("icon",""),
+                      "online":on,"owner":is_owner(v["id"]),"ownerSet":OWNER_ID is not None,
+                      "linked":bool(v.get("linked")),"pubblocked":_pub_locked(v["id"]),
+                      "guarded":v["id"]==OWNER_UID,"ounlock":otok_ok(q.get("otok",[""])[0])}
+            self._j(resp)
+        elif p=="/api/poll":
+            k=q.get("key",[""])[0]
+            if not rate(k,"poll",40,10): return self._j({"codes":[]})
+            now=time.time()
+            with L:
+                v=KEYS.get(k)
+                if not v: return self._j({"bad":True})
+                SEEN[k]=now; SEEN_UID[v["id"]]=now
+                linked=bool(v.get("linked")); items=Q.get(k,[])
+                codes=[c for t,c in items if linked or now-t<TTL]
+                ch=False
+                if not linked: v["linked"]=True; ch=True
+                if codes: Q[k]=[]; ch=True
+                if ch: save()
+            self._j({"codes":codes})
+        elif p=="/api/report":
+            with L: r=REP.get(q.get("key",[""])[0])
+            self._j(r or {"t":0})
+        elif p=="/api/inbox":
+            with L:
+                v=KEYS.get(q.get("key",[""])[0])
+                if not v: return self._j({"err":"キーが違う"},404)
+                msgs=list(MSGS.get(v["id"],[]))
+            self._j({"messages":msgs})
+        elif p=="/api/scripts":
+            with L:
+                v=KEYS.get(q.get("key",[""])[0]); uid=v["id"] if v else None
+                out=[{"sid":s["sid"],"title":s["title"],"author":s["author"],
+                      "mine":bool(uid is not None and s.get("owner")==uid),
+                      "ts":s["ts"],"execs":s["execs"],"size":len(s["code"])} for s in reversed(SCRIPTS)]
+                own=is_owner(uid) if uid else False; pb=_pub_locked(uid) if uid else False
+            self._j({"scripts":out,"owner":own,"pubblocked":pb})
+        elif p=="/api/script":
+            sid=q.get("sid",[""])[0]
+            with L: s=next((x for x in SCRIPTS if x["sid"]==sid),None)
+            if not s: return self._j({"err":"無い"},404)
+            self._j({"title":s["title"],"code":s["code"],"author":s["author"]})
+        elif p=="/api/saved":
+            with L:
+                v=KEYS.get(q.get("key",[""])[0])
+                if not v: return self._j({"err":"キーが違う"},404)
+                lst=list(SAVES.get(str(v["id"]),[]))
+            self._j({"saves":lst})
+        elif p=="/api/admin":
+            if not _admin_ok(q.get("key",[""])[0],q.get("otok",[""])[0]): return self._j({"err":"オーナー認証が必要"},403)
+            act=q.get("act",[""])[0]
+            with L:
+                if act=="players":
+                    now=time.time(); out=[]; seen={}
+                    for k,v in KEYS.items():
+                        uid=v["id"]; ss=SESSIONS.get(uid,{})
+                        rec={"id":uid,"name":v["name"],"display":v["display"],
+                             "online":now-max(SEEN.get(k,0),SEEN_UID.get(uid,0))<ONLINE,
+                             "pub":PUBBLOCK.get(uid,0),"ip":ss.get("ip",""),"ips":ss.get("ips",[]),
+                             "device":ss.get("device",""),"model":ss.get("model",""),"os":ss.get("os",""),
+                             "browser":ss.get("browser",""),"t":ss.get("t",0),"info_t":ss.get("info_t",0),
+                             "first":ss.get("first",0),"geo":GEO_CACHE.get(ss.get("ip",""),{}),
+                             "place":ss.get("place",""),"job":ss.get("job",""),"gameid":ss.get("gameid",""),
+                             "locale":ss.get("locale",""),"character":ss.get("character",""),
+                             "executor":ss.get("executor",""),"viewport":ss.get("viewport",""),
+                             "touch":ss.get("touch",""),"keyboard":ss.get("keyboard",""),
+                             "posts":len([x for x in SCRIPTS if x.get("owner")==uid]),
+                             "saves":len(SAVES.get(str(uid),[])),
+                             "savebytes":sum(len(x["code"]) for x in SAVES.get(str(uid),[])),
+                             "msgs":len(MSGS.get(uid,[])),"queue":len(Q.get(k,[])),
+                             "keys":len([1 for kk,vv in KEYS.items() if vv.get("id")==uid]),
+                             "linked":bool(v.get("linked")),"created":v.get("created",0),
+                             "guarded":uid==OWNER_UID}
+                        if uid not in seen or rec["online"]: seen[uid]=rec
+                    self._j({"players":list(seen.values()),"ipbans":IPBANS})
+                elif act=="profile":
+                    try: uid=int(q.get("id",["0"])[0])
+                    except ValueError: return self._j({"err":"id"},400)
+                    ss=SESSIONS.get(uid,{})
+                    self._j({"id":uid,"session":{k:v for k,v in ss.items() if k!="ua"},
+                             "geo":GEO_CACHE.get(ss.get("ip",""),{}),
+                             "keys":[{"key":k,"created":v.get("created",0),"linked":bool(v.get("linked")),
+                                      "online":time.time()-SEEN.get(k,0)<ONLINE,"queue":len(Q.get(k,[]))}
+                                     for k,v in KEYS.items() if v.get("id")==uid],
+                             "saves":[{"id":x["id"],"name":x["name"],"size":len(x["code"]),"ts":x["ts"]} for x in SAVES.get(str(uid),[])],
+                             "posts":[{"sid":x["sid"],"title":x["title"],"ts":x["ts"],"execs":x["execs"]} for x in SCRIPTS if x.get("owner")==uid],
+                             "messages":MSGS.get(uid,[]),"pub":PUBBLOCK.get(uid,0)})
+                elif act=="saves":
+                    try: uid=int(q.get("id",["0"])[0])
+                    except ValueError: return self._j({"err":"id"},400)
+                    self._j({"saves":SAVES.get(str(uid),[])})
+                elif act=="msgs":
+                    try: uid=int(q.get("id",["0"])[0])
+                    except ValueError: return self._j({"err":"id"},400)
+                    self._j({"messages":MSGS.get(uid,[])})
+                elif act=="pubblock": self._j({"pubblock":PUBBLOCK,"ipbans":IPBANS,"owner":OWNER_ID})
+                elif act=="persist": self._j(dict(PERSIST))
+                elif act=="diag":
+                    hist={}
+                    for u0,ss in SESSIONS.items(): hist.setdefault(ss.get("ip") or "?",[]).append(u0)
+                    self._j({"warm":WARM[0],"host":LAST_HOST[0],"keys":len(KEYS),"users":len(BYID),
+                             "sessions":len(SESSIONS),"db_bytes":len(json.dumps(snapshot())),
+                             "gh_cooldown":max(0,int(GH_COOLDOWN[0]-time.time())),
+                             "shared_ip":{k:len(v) for k,v in hist.items() if len(v)>1},
+                             "ipbans":IPBANS,"owner":OWNER_ID,"conn":CONN[0],
+                             "jailed":{k:int(v-time.time()) for k,v in ABUSE.items() if v>time.time()},
+                             "build":BUILD})
+                elif act=="restore":
+                    if not rate("restore","global",2,120): return self._j({"err":"復元は2分に1回まで"},429)
+                    try: lim=int(q.get("limit",["60"])[0])
+                    except ValueError: lim=60
+                    self._j(restore_history(lim))
+                elif act=="history":
+                    own=_ghrepo()
+                    if not own: return self._j({"err":"GITHUB_TOKEN未設定"})
+                    try:
+                        cs=_ghreq("GET","https://api.github.com/repos/%s/%s/commits?path=db.json&sha=%s&per_page=30"%(own,GH_REPO,_gh_branch(own)),None,25)
+                        self._j({"commits":[{"sha":c["sha"][:8],"date":c["commit"]["committer"]["date"],"msg":c["commit"]["message"][:60]} for c in cs]})
+                    except Exception:
+                        self._j({"err":"履歴取得失敗"})
+                elif act=="rejects": self._j({"rejects":REJECT_LOG[-50:]})
+                elif act=="posts": self._j({"posts":[{"sid":s["sid"],"title":s["title"],"owner":s.get("owner")} for s in SCRIPTS]})
+                elif act=="sync":
+                    save(); flush_local()
+                    with L: data=snapshot()
+                    threading.Thread(target=db_save,args=(data,),daemon=True).start()
+                    self._j({"ok":True})
+                else: self._j({"keys":len(KEYS),"posts":len(SCRIPTS),"owner":OWNER_ID})
+        else: self._j({"err":"not found"},404)
+    def do_POST(self):
+        CONN[0]+=1
+        try: self._post()
+        finally: CONN[0]-=1
+    def _post(self):
+        global OWNER_ID,ADMIN_KEY
+        u=urllib.parse.urlparse(self.path); p=u.path; q=urllib.parse.parse_qs(u.query)
+        ip=_client_ip(self.headers,self.client_address[0]); ua=self.headers.get("User-Agent","")
+        if not self._guard(ip): return
+        if p.startswith("/api/") and p!="/api/health" and not WARM[0]:
+            return self._j({"err":"warming","retry":True},503)
+        if p=="/api/sendraw":
+            k=q.get("key",[""])[0]
+            with L: v=KEYS.get(k)
+            uid=v["id"] if v else None
+            if uid is not None: touch(uid,ip,ua)
+            if ip_blocked(ip,uid,p): return self._j({"err":"IP停止中"},403)
+            if not v: return self._j({"err":"キーが違う"},404)
+            if not rate(ip,"send",120): return self._j({"err":"レート制限"},429)
+            n=int(self.headers.get("Content-Length") or 0)
+            if n>33*1024*1024: return self._j({"err":"デカすぎ"},413)
+            try: code=self.rfile.read(n).decode("utf-8",errors="replace")
+            except Exception: return self._j({"err":"読込失敗"},400)
+            if not code.strip(): return self._j({"err":"空"},400)
+            if len(code)>MAXCODE: return self._j({"err":"30MBまで"},413)
+            now=time.time()
+            with L:
+                dq=[x for x in Q.get(k,[]) if now-x[0]<TTL or v.get("linked")]
+                if len(dq)>=MAXQ: return self._j({"err":"キュー満杯"},429)
+                if sum(len(c) for _,c in dq)+len(code)>35*1024*1024: return self._j({"err":"キュー容量超過"},429)
+                dq.append((now,code)); Q[k]=dq
+                on=now-max(SEEN.get(k,0),SEEN_UID.get(uid,0))<ONLINE
+            return self._j({"ok":True,"online":on,"t":now})
+        try: d=self._body()
+        except Exception: return self._j({"err":"bad body"},400)
+        if p.startswith("/api/"):
+            with L: vv=KEYS.get(str(d.get("key") or ""))
+            u0=vv["id"] if vv else None
+            if u0 is not None: touch(u0,ip,ua)
+            if ip_blocked(ip,u0,p): return self._j({"err":"IP停止中"},403)
+        if p=="/api/health": return self._j({"ok":True})
+        if p=="/api/obf/pub":
+            print(f"[PUB] ip={ip} locked={d.get('locked')} kh={str(d.get('kh'))[:16]}...", flush=True)
+            if not rate(ip,"obfpub",60,60): return self._j({"err":"rate"},429)
+            pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""),str(d.get("kh") or ""),bool(d.get("locked")),str(d.get("name") or ""),bool(d.get("hwidlock")))
+            if err: return self._j({"err":err},403 if err=="auth" else 400)
+            self._j({"ok":True,"pid":pid})
+        if p=="/api/obf/stat":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            v=str(d.get("v") or "") or (q.get("v",[""])[0]); vh=str(d.get("vh") or "") or (q.get("vh",[""])[0])
+            with L:
+                out=[]
+                for k,r in OBF_PUB.items():
+                    if r.get("v")!=v: continue
+                    out.append({"pid":k,"n":r.get("n",0),"hn":r.get("hn",0),
+                                "last":r.get("last",0),"ua":r.get("ua",""),"ip":r.get("ip",""),
+                                "on":r.get("on",True),"deny":r.get("deny",0),
+                                "locked":r.get("locked",False),"size":r.get("size",0),"ts":r.get("ts",0),"name":r.get("name",""),"hwidlock":r.get("hwidlock",False),"hwid":r.get("hwid",""),"name":r.get("name","")})
+            self._j({"stats":out,"quota":OBF_QUOTA})
+        if p=="/api/obf/unbind":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            _v=str(d.get("v") or ""); _pid=re.sub(r"[^0-9a-f]","",str(d.get("pid") or ""))[:32]
+            with L:
+                r=OBF_PUB.get(_pid)
+                if not r or r.get("v")!=_v: return self._j({"err":"auth"},403)
+                r["hwid"]=""; save()
+            self._j({"ok":True})
+        if p=="/api/obf/kill":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            v=str(d.get("v") or "") or (q.get("v",[""])[0]); vh=str(d.get("vh") or "") or (q.get("vh",[""])[0])
+            pid=re.sub(r"[^0-9a-f]","",str(d.get("pid") or ""))[:32]
+            with L:
+                rec=OBF_PUB.get(pid)
+                if not rec or rec.get("v")!=v: return self._j({"err":"none"},404)
+            obf_unpub(pid)
+            self._j({"ok":True})
+        if p=="/api/obf/toggle":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            v=str(d.get("v") or "") or (q.get("v",[""])[0]); vh=str(d.get("vh") or "") or (q.get("vh",[""])[0])
+            pid=re.sub(r"[^0-9a-f]","",str(d.get("pid") or ""))[:32]
+            with L:
+                rec=OBF_PUB.get(pid)
+                if not rec or rec.get("v")!=v: return self._j({"err":"none"},404)
+                rec["on"]=bool(d.get("on"))
+                save()
+            self._j({"ok":True,"on":bool(d.get("on"))})
+        if p=="/api/obf/put":
+            print(f"[PUT] ip={ip} pid={d.get('pid')} name={d.get('name')} size={len(d.get('data') or '')}", flush=True)
+            if not rate(ip,"obfput",60,60): return self._j({"err":"rate"},429)
+            oid,err=obf_put(str(d.get("v") or ""),str(d.get("vh") or ""),d.get("name"),d.get("data") or "",d)
+            if err: return self._j({"err":err},403 if err=="auth" else 400)
+            self._j({"ok":True,"id":oid})
+        if p=="/api/obf/del":
+            if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
+            if not obf_del(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("id") or "")):
+                return self._j({"err":"auth"},403)
+            self._j({"ok":True})
+        if p=="/api/oauth":
+            if not rate(ip,"oauth",8,300): return self._j({"err":"試行過多。5分後に"},429)
+            try: uid=int(d.get("id") or 0)
+            except (TypeError,ValueError): uid=0
+            with L: lock=OFAIL.get(ip,0)
+            if lock>time.time(): return self._j({"err":"ロック中。15分後に"},429)
+            if uid!=OWNER_UID or not owner_pass_ok(d.get("pass")):
+                with L:
+                    n=OFAIL.get(str(ip)+":n",0)+1; OFAIL[str(ip)+":n"]=n
+                    if n>=8: OFAIL[ip]=time.time()+900; OFAIL[str(ip)+":n"]=0
+                return self._j({"err":"パスワードが違う"},403)
+            with L: OFAIL[str(ip)+":n"]=0
+            return self._j({"ok":True,"otok":otok_new(),"exp":int(time.time()+OTOK_TTL)})
+        if p=="/api/admin":
+            if not rate(ip,"admin",120): return self._j({"err":"レート制限"},429)
+            if not _admin_ok(str(d.get("key") or ""),str(d.get("otok") or "")): return self._j({"err":"オーナー認証が必要"},403)
+            act=str(d.get("act") or "")
+            if act in ("unbanpub","untimeout","clearmsgs","delposts","revoke","timeout","delmsg","sendmsg"):
+                try: uid=int(d.get("id"))
+                except (TypeError,ValueError): return self._j({"err":"id"},400)
+                if act in ("timeout","revoke","delposts") and (is_owner(uid) or uid==OWNER_UID): return self._j({"err":"オーナーは対象外"},400)
+                with L:
+                    if act in ("unbanpub","untimeout"): PUBBLOCK.pop(uid,None)
+                    elif act=="clearmsgs": MSGS.pop(uid,None)
+                    elif act=="delposts": SCRIPTS[:]=[x for x in SCRIPTS if x.get("owner")!=uid]
+                    elif act=="revoke":
+                        for k in [k for k,v in KEYS.items() if v.get("id")==uid]:
+                            KEYS.pop(k,None); Q.pop(k,None); SEEN.pop(k,None)
+                        BYID.pop(uid,None); SEEN_UID.pop(uid,None)
+                    elif act=="timeout": PUBBLOCK[uid]=time.time()+float(d.get("hours") or 24)*3600
+                    elif act=="delmsg":
+                        mid=str(d.get("mid") or "")
+                        MSGS[uid]=[m for m in MSGS.get(uid,[]) if m.get("mid")!=mid]
+                        if not MSGS[uid]: MSGS.pop(uid,None)
+                    elif act=="sendmsg":
+                        text=str(d.get("text") or "").strip()
+                        if not text or len(text)>2000: return self._j({"err":"テキスト不正"},400)
+                        lst=MSGS.setdefault(uid,[])
+                        if len(lst)>=100: lst.pop(0)
+                        lst.append({"mid":secrets.token_hex(4),"text":text,"ts":time.time(),"from":"admin"})
+                    save()
+                return self._j({"ok":True})
+            if act=="clearpub":
+                with L: PUBBLOCK.clear(); save()
+                return self._j({"ok":True})
+            if act=="ipban":
+                ip0=str(d.get("ip") or "")
+                try: target=int(d.get("id") or 0)
+                except (TypeError,ValueError): target=0
+                if not ip0: return self._j({"err":"ip無し"},400)
+                if not target: return self._j({"err":"対象プレイヤーを選んでから実行"},400)
+                if is_owner(target) or target==OWNER_UID: return self._j({"err":"オーナーは対象外"},400)
+                with L: IPBANS[ip0]={"until":time.time()+float(d.get("hours") or 24)*3600,"uid":target}; save()
+                return self._j({"ok":True})
+            if act=="unbanip":
+                with L: IPBANS.pop(str(d.get("ip") or ""),None); save()
+                return self._j({"ok":True})
+            if act=="clearip":
+                with L: IPBANS.clear(); save()
+                return self._j({"ok":True})
+            return self._j({"err":"act"},400)
+        if p=="/api/opass":
+            if not rate(ip,"opass",5,600): return self._j({"err":"変更は10分に5回まで"},429)
+            k=str(d.get("key") or "")
+            with L: v=KEYS.get(k)
+            if not v or not is_owner(v["id"]): return self._j({"err":"オーナーのみ"},403)
+            old=str(d.get("old") or ""); new=str(d.get("new") or "")
+            if not owner_pass_ok(old): return self._j({"err":"今のパスワードが違う"},403)
+            if len(new)<4 or len(new)>128: return self._j({"err":"新パスワードは4〜128文字"},400)
+            if new==old: return self._j({"err":"今と同じパスワード"},400)
+            tok=set_owner_pass(new)
+            return self._j({"ok":True,"otok":tok})
+        if p=="/api/owner":
+            if not rate(ip,"owner",30): return self._j({"err":"レート制限"},429)
+            if OWNER_ID is not None and OWNER_ID!=OWNER_UID: return self._j({"err":"オーナー設定済み"},403)
+            if not owner_pass_ok(d.get("pass")) and not (ADMIN_KEY and str(d.get("admin") or "")==ADMIN_KEY):
+                return self._j({"err":"パスワードが違う"},403)
+            with L:
+                v=KEYS.get(str(d.get("key") or ""))
+                if not v: return self._j({"err":"キーが違う"},404)
+                OWNER_ID=v["id"]; save()
+            return self._j({"ok":True,"owner":OWNER_ID,"otok":otok_new()})
+        if p=="/api/key":
+            if not rate(ip,"key",120): return self._j({"err":"レート制限"},429)
+            try: uid=int(d.get("id"))
+            except (TypeError,ValueError): return self._j({"err":"id不正"},400)
+            if not 0<uid<10**12: return self._j({"err":"id不正"},400)
+            provided=str(d.get("key") or ""); otok=str(d.get("otok") or "")
+            admin_ok=bool(ADMIN_KEY) and str(d.get("admin") or "")==ADMIN_KEY
+            with L: oldk=BYID.get(uid)
+            if uid==OWNER_UID:
+                if not (otok_ok(otok) or owner_pass_ok(d.get("pass")) or admin_ok or (oldk and provided==oldk)):
+                    return self._j({"err":"このアカウントはパスワード保護中","guarded":True},403)
+            elif is_owner(uid) and oldk and provided!=oldk and not admin_ok:
+                return self._j({"err":"オーナーは現在のキーか管理コードが必要"},403)
+            regen=bool(d.get("regen")) or admin_ok
+            if oldk and provided!=oldk and not is_owner(uid) and uid!=OWNER_UID:
+                if not rate("uid:%d"%uid,"rotate",3): return self._j({"err":"再発行が多すぎ。1時間後に"},429)
+                regen=True
+            with L: c=UC.get(uid)
+            if not c:
+                c=_fallback_profile(uid)
+                with L: UC[uid]=c
+                threading.Thread(target=_enrich,args=(uid,),daemon=True).start()
+            with L:
+                if oldk and not regen: k=oldk
+                else:
+                    k=new_key()
+                    KEYS[k]={"id":uid,"name":c["name"],"display":c["display"],"icon":c.get("icon",""),
+                             "created":time.time(),"linked":bool(KEYS.get(oldk,{}).get("linked"))}
+                    BYID[uid]=k; save()
+            self._j({"key":k,"id":uid,"name":c["name"],"display":c["display"],"icon":c.get("icon","")})
+        if p=="/api/info":
+            k=str(d.get("key") or "")
+            with L:
+                v=KEYS.get(k)
+                if not v: return self._j({"err":"キーが違う"},404)
+                now=time.time(); SEEN[k]=now; SEEN_UID[v["id"]]=now; v["linked"]=True
+                ss=SESSIONS.setdefault(v["id"],{})
+                for f in ("name","display","place","job","gameid","locale","character","executor","viewport","touch","keyboard"):
+                    val=d.get(f)
+                    if val is not None: ss[f]=str(val)[:160]
+                ss["info_t"]=now; ss.setdefault("first",now)
+            return self._j({"ok":True})
+        if p=="/api/inbox/delete":
+            with L:
+                v=KEYS.get(str(d.get("key") or ""))
+                if not v: return self._j({"err":"キーが違う"},404)
+                uid=v["id"]; mid=str(d.get("mid") or "")
+                MSGS[uid]=[m for m in MSGS.get(uid,[]) if m.get("mid")!=mid]
+                if not MSGS[uid]: MSGS.pop(uid,None)
+                save()
+            return self._j({"ok":True})
+        if p=="/api/send":
+            if not rate(ip,"send",120): return self._j({"err":"レート制限"},429)
+            k=str(d.get("key") or ""); code=d.get("code") or ""
+            with L: v=KEYS.get(k)
+            if not v: return self._j({"err":"キーが違う"},404)
+            if not isinstance(code,str) or not code.strip(): return self._j({"err":"空"},400)
+            if len(code)>MAXCODE: return self._j({"err":"30MBまで"},413)
+            now=time.time()
+            with L:
+                dq=[x for x in Q.get(k,[]) if now-x[0]<TTL or v.get("linked")]
+                if len(dq)>=MAXQ: return self._j({"err":"キュー満杯"},429)
+                if sum(len(c) for _,c in dq)+len(code)>35*1024*1024: return self._j({"err":"キュー容量超過"},429)
+                dq.append((now,code)); Q[k]=dq
+                on=now-max(SEEN.get(k,0),SEEN_UID.get(v["id"],0))<ONLINE
+            return self._j({"ok":True,"online":on,"t":now})
+        if p=="/api/report":
+            k=str(d.get("key") or "")
+            with L:
+                if k not in KEYS: return self._j({"err":"キーが違う"},404)
+                REP[k]={"t":time.time(),"ok":bool(d.get("ok")),"err":str(d.get("err") or "")[:300]}
+            return self._j({"ok":True})
+        if p=="/api/scripts":
+            if not rate(ip,"post",30): return self._j({"err":"レート制限"},429)
+            with L: v=KEYS.get(str(d.get("key") or ""))
+            if not v: return self._j({"err":"先にリンクしろ"},401)
+            uid=v["id"]
+            if pubblocked(uid): return self._j({"err":"公開利用停止中。個人タブは使えます","pubblocked":True},403)
+            title=str(d.get("title") or "").strip(); code=d.get("code") or ""; name=str(d.get("name") or "").strip()
+            if not title or len(title)>60: return self._j({"err":"タイトル不正"},400)
+            if len(name)>20: return self._j({"err":"公開名は20文字まで"},400)
+            if not isinstance(code,str) or not code.strip(): return self._j({"err":"空"},400)
+            if len(code)>MAXPUB: return self._j({"err":"公開は3MBまで"},413)
+            author=name or "匿名"
+            if not is_owner(uid):
+                flag,reason,sev=moderate(title,author,code)
+                if flag:
+                    REJECT_LOG.append({"ts":time.time(),"uid":uid,"title":title,"reason":reason,"sev":sev})
+                    del REJECT_LOG[:-100]
+                    if sev=="block":
+                        pub_block(uid,reason)
+                        return self._j({"err":"公開利用停止: "+reason,"pubblocked":True},403)
+                    return self._j({"err":"投稿拒否: "+reason},400)
+                h=hashlib.sha1(code.encode()).hexdigest()
+                with L: dup=any(s.get("owner")==uid and hashlib.sha1(s["code"].encode()).hexdigest()==h for s in SCRIPTS)
+                if dup: return self._j({"err":"同じコードは既に投稿済み"},400)
+            with L:
+                sid=secrets.token_hex(4)
+                SCRIPTS.append({"sid":sid,"title":title,"author":author,"owner":uid,"code":code,"ts":time.time(),"execs":0})
+                del SCRIPTS[:-MAXSCRIPTS]; save()
+            return self._j({"ok":True,"sid":sid})
+        if p=="/api/delete":
+            if not rate(ip,"delete",120): return self._j({"err":"レート制限"},429)
+            sid=str(d.get("sid") or "")
+            with L:
+                v=KEYS.get(str(d.get("key") or ""))
+                if not v: return self._j({"err":"キーが違う"},404)
+                s=next((x for x in SCRIPTS if x["sid"]==sid),None)
+                if not s: return self._j({"err":"スクリプトが無い"},404)
+                mine=s.get("owner")==v["id"]
+                if not mine:
+                    if not (is_owner(v["id"]) and otok_ok(str(d.get("otok") or ""))): return self._j({"err":"オーナー認証が必要"},403)
+                SCRIPTS.remove(s); save()
+            return self._j({"ok":True})
+        if p=="/api/edit":
+            with L: v=KEYS.get(str(d.get("key") or ""))
+            if not v or not is_owner(v["id"]) or not otok_ok(str(d.get("otok") or "")): return self._j({"err":"オーナー認証が必要"},403)
+            sid=str(d.get("sid") or "")
+            with L: s=next((x for x in SCRIPTS if x["sid"]==sid),None)
+            if not s: return self._j({"err":"無い"},404)
+            title=str(d.get("title") or s["title"]).strip(); author=str(d.get("author") or s["author"]).strip(); code=d.get("code")
+            if not title or len(title)>60: return self._j({"err":"タイトル不正"},400)
+            if len(author)>20: return self._j({"err":"公開名不正"},400)
+            if code is not None:
+                if not isinstance(code,str) or not code.strip(): return self._j({"err":"空"},400)
+                if len(code)>MAXPUB: return self._j({"err":"公開は3MBまで"},413)
+                s["code"]=code
+            s["title"]=title; s["author"]=author
+            with L: save()
+            return self._j({"ok":True})
+        if p=="/api/exec":
+            if not rate(ip,"send",120): return self._j({"err":"レート制限"},429)
+            sid=str(d.get("sid") or ""); k=str(d.get("key") or "")
+            now=time.time()
+            with L:
+                v=KEYS.get(k)
+                if not v: return self._j({"err":"キーが違う"},404)
+                if _pub_locked(v["id"]): return self._j({"err":"公開利用停止中","pubblocked":True},403)
+                s=next((x for x in SCRIPTS if x["sid"]==sid),None)
+                if not s: return self._j({"err":"スクリプトが無い"},404)
+                dq=[x for x in Q.get(k,[]) if now-x[0]<TTL or v.get("linked")]
+                if len(dq)>=MAXQ: return self._j({"err":"キュー満杯"},429)
+                dq.append((now,s["code"])); Q[k]=dq; s["execs"]+=1; save()
+                on=now-max(SEEN.get(k,0),SEEN_UID.get(v["id"],0))<ONLINE
+            return self._j({"ok":True,"online":on,"t":now})
+        if p in ("/api/saved","/api/saved/update","/api/saved/delete"):
+            if not rate(ip,"save",180): return self._j({"err":"レート制限"},429)
+            with L: v=KEYS.get(str(d.get("key") or ""))
+            if not v: return self._j({"err":"キーが違う"},404)
+            uk=str(v["id"])
+            if p=="/api/saved":
+                name=str(d.get("name") or "").strip(); code=d.get("code") or ""
+                if not name or len(name)>40: return self._j({"err":"セーブ名不正"},400)
+                if not isinstance(code,str) or not code.strip(): return self._j({"err":"空"},400)
+                if len(code)>MAXSAVE: return self._j({"err":"セーブは3MBまで"},413)
+                with L:
+                    lst=SAVES.setdefault(uk,[])
+                    if len(lst)>=MAXSAVES: return self._j({"err":"セーブ上限"},429)
+                    eid=secrets.token_hex(4)
+                    lst.append({"id":eid,"name":name,"code":code,"ts":time.time()}); save()
+                return self._j({"ok":True,"id":eid})
+            if p=="/api/saved/update":
+                eid=str(d.get("id") or ""); name=str(d.get("name") or "").strip(); code=d.get("code") or ""
+                if len(name)>40: return self._j({"err":"セーブ名不正"},400)
+                if not isinstance(code,str) or not code.strip(): return self._j({"err":"空"},400)
+                if len(code)>MAXSAVE: return self._j({"err":"セーブは3MBまで"},413)
+                with L:
+                    e=next((x for x in SAVES.get(uk,[]) if x["id"]==eid),None)
+                    if not e: return self._j({"err":"無い"},404)
+                    if name: e["name"]=name
+                    e["code"]=code; e["ts"]=time.time(); save()
+                return self._j({"ok":True})
+            eid=str(d.get("id") or "")
+            with L:
+                lst=SAVES.get(uk,[])
+                e=next((x for x in lst if x["id"]==eid),None)
+                if not e: return self._j({"err":"無い"},404)
+                lst.remove(e); save()
+            return self._j({"ok":True})
+        return self._j({"err":"not found"},404)
 
 def _db_at(own, ref):
     try:
