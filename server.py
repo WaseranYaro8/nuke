@@ -1097,7 +1097,7 @@ class H(BaseHTTPRequestHandler):
             self._j({"ok":True,"pid":pid})
         if p=="/api/obf/stat":
             if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
-            v=str(d.get("v") or ""); vh=str(d.get("vh") or "")
+            v=str(d.get("v") or "") or (q.get("v",[""])[0]); vh=str(d.get("vh") or "") or (q.get("vh",[""])[0])
             if not obf_ok(v,vh): return self._j({"err":"auth"},403)
             with L:
                 out=[]
@@ -1110,7 +1110,7 @@ class H(BaseHTTPRequestHandler):
             self._j({"stats":out,"quota":OBF_QUOTA})
         if p=="/api/obf/kill":
             if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
-            v=str(d.get("v") or ""); vh=str(d.get("vh") or "")
+            v=str(d.get("v") or "") or (q.get("v",[""])[0]); vh=str(d.get("vh") or "") or (q.get("vh",[""])[0])
             pid=re.sub(r"[^0-9a-f]","",str(d.get("pid") or ""))[:32]
             if not obf_ok(v,vh): return self._j({"err":"auth"},403)
             with L:
@@ -1120,7 +1120,7 @@ class H(BaseHTTPRequestHandler):
             self._j({"ok":True})
         if p=="/api/obf/toggle":
             if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
-            v=str(d.get("v") or ""); vh=str(d.get("vh") or "")
+            v=str(d.get("v") or "") or (q.get("v",[""])[0]); vh=str(d.get("vh") or "") or (q.get("vh",[""])[0])
             pid=re.sub(r"[^0-9a-f]","",str(d.get("pid") or ""))[:32]
             if not obf_ok(v,vh): return self._j({"err":"auth"},403)
             with L:
