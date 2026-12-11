@@ -251,7 +251,7 @@ def pub_dir():
     os.makedirs(d,exist_ok=True)
     return d
 
-def obf_pub(v,vh,data,kh="",locked=False):
+def obf_pub(v,vh,data,kh="",locked=False,name=""):
     print(f"[obf_pub] v={v[:20]} locked={locked} data_len={len(data)}", flush=True)
     kh=re.sub(r"[^0-9a-f]","",str(kh or ""))[:64]
     if locked and len(kh)!=64: return None,"key"
@@ -263,7 +263,7 @@ def obf_pub(v,vh,data,kh="",locked=False):
         with open(os.path.join(pub_dir(),pid+".lua"),"wb") as f: f.write(raw)
     except Exception: return None,"io"
     with L:
-        OBF_PUB[pid]={"v":v,"ts":time.time(),"size":len(raw),"kh":kh,"locked":bool(locked),
+        OBF_PUB[pid]={"v":v,"ts":time.time(),"size":len(raw),"kh":kh,"locked":bool(locked),"name":re.sub(r"[^\w.\-]","-",str(name or ""))[:60],
                       "on":True,"n":0,"hn":0,"hour":0,"last":0,"ua":"","ip":"","deny":0}
         save()
     return pid,None
@@ -1089,7 +1089,7 @@ class H(BaseHTTPRequestHandler):
         if p=="/api/obf/pub":
             print(f"[PUB] ip={ip} locked={d.get('locked')} kh={str(d.get('kh'))[:16]}...", flush=True)
             if not rate(ip,"obfpub",60,60): return self._j({"err":"rate"},429)
-            pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""),str(d.get("kh") or ""),bool(d.get("locked")))
+            pid,err=obf_pub(str(d.get("v") or ""),str(d.get("vh") or ""),str(d.get("data") or ""),str(d.get("kh") or ""),bool(d.get("locked")),str(d.get("name") or ""))
             if err: return self._j({"err":err},403 if err=="auth" else 400)
             self._j({"ok":True,"pid":pid})
         if p=="/api/obf/stat":
@@ -1102,7 +1102,7 @@ class H(BaseHTTPRequestHandler):
                     out.append({"pid":k,"n":r.get("n",0),"hn":r.get("hn",0),
                                 "last":r.get("last",0),"ua":r.get("ua",""),"ip":r.get("ip",""),
                                 "on":r.get("on",True),"deny":r.get("deny",0),
-                                "locked":r.get("locked",False),"size":r.get("size",0),"ts":r.get("ts",0)})
+                                "locked":r.get("locked",False),"size":r.get("size",0),"ts":r.get("ts",0),"name":r.get("name","")})
             self._j({"stats":out,"quota":OBF_QUOTA})
         if p=="/api/obf/kill":
             if not rate(ip,"obf",180,60): return self._j({"err":"rate"},429)
