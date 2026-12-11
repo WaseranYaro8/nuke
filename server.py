@@ -767,17 +767,6 @@ class H(BaseHTTPRequestHandler):
             host=LAST_HOST[0] or ("127.0.0.1:%d"%PORT)
             proto=self.headers.get("X-Forwarded-Proto") or ("http" if host.startswith(("127.","localhost")) else "https")
             b=LUA.replace("__BASE__",proto+"://"+host).encode()
-            if b is not None and b"local n=0 for i=1,64" not in b and OBF_PUB.get(pid,{}).get("locked"):
-                _host=self.headers.get("Host") or "localhost"
-                _sch=self.headers.get("X-Forwarded-Proto") or "https"
-                _pro=('do local o,H=pcall(function() return (gethwid and gethwid()) or (get_hwid and get_hwid()) or game:GetService("RbxAnalyticsService"):GetClientId() end)\n'
-                      'local I=""\n'
-                      'if o and H then I=tostring(H):gsub("[^%w%-_]","") end\n'
-                      'local g=(getgenv and getgenv()) or _G\n'
-                      'local ok,r=pcall(function() return game:HttpGet("'+_sch+'://'+_host+'/api/obf/bind?pid='+pid+'&k="..tostring(g.SCRIPT_KEY or "").."&h="..I) end)\n'
-                      'if not ok or tostring(r):gsub("%s","")~="ok" then return end\n'
-                      'end\n')
-                b=_pro.encode("utf-8")+b
             self.send_response(200)
             self.send_header("Content-Type","text/plain; charset=utf-8")
             self.send_header("Cache-Control","no-store")
@@ -846,6 +835,17 @@ class H(BaseHTTPRequestHandler):
                     b=None
             if b is None:
                 b=b'--- UGeT NUKE\nlocal n=0 for i=1,64 do n=n+i end print(n)\n'
+            if b is not None and b"local n=0 for i=1,64" not in b and OBF_PUB.get(pid,{}).get("locked"):
+                _host=self.headers.get("Host") or "localhost"
+                _sch=self.headers.get("X-Forwarded-Proto") or "https"
+                _pro=('do local o,H=pcall(function() return (gethwid and gethwid()) or (get_hwid and get_hwid()) or game:GetService("RbxAnalyticsService"):GetClientId() end)\n'
+                      'local I=""\n'
+                      'if o and H then I=tostring(H):gsub("[^%w%-_]","") end\n'
+                      'local g=(getgenv and getgenv()) or _G\n'
+                      'local ok,r=pcall(function() return game:HttpGet("'+_sch+'://'+_host+'/api/obf/bind?pid='+pid+'&k="..tostring(g.SCRIPT_KEY or "").."&h="..I) end)\n'
+                      'if not ok or tostring(r):gsub("%s","")~="ok" then return end\n'
+                      'end\n')
+                b=_pro.encode("utf-8")+b
             self.send_response(200)
             self.send_header("Content-Type","text/plain; charset=utf-8")
             self.send_header("Cache-Control","no-store")
