@@ -435,14 +435,36 @@ function obfNums(t,seed){
   if(f===0)return "("+a+"*"+b+"+"+c+")";
   if(f===1)return "("+(v+c)+"-"+c+")";
   return "("+b+"*"+a+"+"+c+")";});}
-function hideAliases(t){
+function hideAliases(t,seed){
  var a="local SB,SC,TC,FL=string.byte,string.char,table.concat,math.floor";
  if(t.indexOf(a)<0)return t;
- function fmt(s){var c=[];for(var i=0;i<s.length;i++)c.push(s.charCodeAt(i));
+ var r=rngf((seed^0x51ed270b)>>>0);
+ function fmt(x){var c=[];for(var i=0;i<x.length;i++)c.push(x.charCodeAt(i));
   return '("'+c.map(function(){return "%c";}).join("")+'"):format('+c.join(",")+')';}
- var rep="local SC=string["+fmt("char")+"]\nlocal SB=string["+fmt("byte")+"]\n"
-        +"local TC=table["+fmt("concat")+"]\nlocal FL=math["+fmt("floor")+"]";
- return t.replace(a,rep);}
+ var used={},ks=[];
+ for(var i=0;i<4;i++){var v;do{v=1000+Math.floor(r()*89000);}while(used[v]);used[v]=1;ks.push(v);}
+ var tbl="local DSP={["+ks[0]+"]=string["+fmt("char")+"],["+ks[1]+"]=string["+fmt("byte")
+        +"],["+ks[2]+"]=table["+fmt("concat")+"],["+ks[3]+"]=math["+fmt("floor")+"]}";
+ t=t.replace(a,tbl);
+ var map={SC:"(DSP["+ks[0]+"])",SB:"(DSP["+ks[1]+"])",TC:"(DSP["+ks[2]+"])",FL:"(DSP["+ks[3]+"])"};
+ return scanMap(t,function(w,kind){return (kind==="id"&&map[w])?map[w]:w;});}
+function addJunk(t,seed){
+ var r=rngf((seed^0x27d4eb2f)>>>0);
+ var A="abcdefghijklmnopqrstuvwxyz";
+ var B="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+ var AL="!#$%&()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_abcdefghijklmnopqrstuvwxyz{|}~";
+ function id(){var x=A[Math.floor(r()*26)];for(var i=0;i<9;i++)x+=B[Math.floor(r()*63)];return x;}
+ var n=180+Math.floor(r()*80),parts=[];
+ for(var i=0;i<n;i++){var L=120+Math.floor(r()*260),x="";
+  for(var k=0;k<L;k++)x+=AL[Math.floor(r()*AL.length)];
+  parts.push('"'+x+'"');}
+ var jn=id(),cn=id();
+ var blk="\nlocal "+jn+"={"+parts.join(",")+"}\nlocal "+cn+"=0\n"
+   +"for i=1,#"+jn+" do "+cn+"=("+cn+"+#"+jn+"[i])%65536 end\n"
+   +"if "+cn+"==65535 then "+jn+"=nil end\n";
+ var at=t.lastIndexOf("\n--- UGeT NUKE Obfuscation");
+ if(at<0)return t+blk;
+ return t.slice(0,at)+blk+t.slice(at);}
 function hideErrs(t){
  return t.replace(/"keylen"/g,"SC(107,101,121,108,101,110)")
          .replace(/"hex"/g,"SC(104,101,120)")
@@ -476,7 +498,7 @@ function flattenTail(t,seed){
 
 function renameIdents(t,seed){
  var r=rngf((seed^0x1b873593)>>>0);
- var names=["B85D","UNPERM","KBS","SCH","LZD","DEC","SB","SC","TC","FL","XM","BX","HX","RT","GG","LD2","EV","KY","TX","ER","FF"];
+ var names=["B85D","UNPERM","KBS","SCH","LZD","DEC","SB","SC","TC","FL","XM","BX","HX","RT","GG","LD2","EV","KY","TX","ER","FF","DSP"];
  var used={};names.forEach(function(n){used[n]=1;});
  var id=ridGen(r,used),map={};
  names.forEach(function(n){map[n]=id();});
@@ -610,11 +632,12 @@ function build(src,seed,passes,effort,key,locked,mode){
  P(100);
  if(locked){text="do local _e=(getgenv and getgenv()) or (getfenv and getfenv()) or _ENV or _G\nif type(_e.SCRIPT_KEY)~=\"string\" or #_e.SCRIPT_KEY<32 then "+kickLua("string.char")+" return end end\n"+text;}
  var _flat=flattenTail(text,seed);var _didFlat=!!_flat;if(_flat)text=_flat;
- text=hideAliases(text);
  text=hideErrs(text);
  text=hideKey(text,seed);
+ text=hideAliases(text,seed);
  text=renameIdents(text,seed);
  text=obfNums(text,seed);
+ text=addJunk(text,seed);
  var _mt="UGeT-"+Math.floor(rngf((seed^0x1234567)>>>0)()*1e9).toString(36);
  text=text.split("--- UGeT NUKE Obfuscation").join("--- UGeT NUKE Obfuscation "+_mt);
  return {text:text,key:kk,meta:{rawLen:raw.length,outLen:text.length}};}
