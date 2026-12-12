@@ -406,9 +406,77 @@ function ridGen(r,used){
  return function(){for(var t=0;t<9999;t++){var s=A[Math.floor(r()*26)];
   for(var k=0;k<8;k++)s+=B[Math.floor(r()*63)];
   if(!used[s]){used[s]=1;return s;}}throw new Error("idspace");};}
+
+function scanMap(t,fn){
+ var out=[],i=0,n=t.length;
+ function isW(c){return /[A-Za-z0-9_]/.test(c);}
+ while(i<n){
+  var c=t[i];
+  if(c==="-"&&t[i+1]==="-"){var j=t.indexOf("\n",i);if(j<0)j=n;out.push(t.slice(i,j));i=j;continue;}
+  if(c==="["){var m=/^\[(=*)\[/.exec(t.slice(i,i+10));
+   if(m){var cl="]"+m[1]+"]",j=t.indexOf(cl,i+m[0].length);j=(j<0)?n:j+cl.length;out.push(t.slice(i,j));i=j;continue;}}
+  if(c==='"'||c==="'"){var q=c,j=i+1;
+   while(j<n){if(t[j]==="\\"){j+=2;continue;}if(t[j]===q){j++;break;}j++;}
+   out.push(t.slice(i,j));i=j;continue;}
+  if(/[A-Za-z_]/.test(c)){var j=i;while(j<n&&isW(t[j]))j++;out.push(fn(t.slice(i,j),"id"));i=j;continue;}
+  if(/[0-9]/.test(c)){var j=i;while(j<n&&/[0-9]/.test(t[j]))j++;
+   var nx=t[j]||"",pv=i>0?t[i-1]:"";
+   if(nx==="."||nx==="e"||nx==="E"||nx==="x"||nx==="X"||pv==="."||pv==="x"||pv==="X"){out.push(t.slice(i,j));i=j;continue;}
+   out.push(fn(t.slice(i,j),"num"));i=j;continue;}
+  out.push(c);i++;}
+ return out.join("");}
+var NUMWL={"2147483647":1,"48271":1,"16777216":1,"65536":1,"1024":1,"85":1,"256":1};
+function obfNums(t,seed){
+ var r=rngf((seed^0x2545f491)>>>0);
+ return scanMap(t,function(w,kind){
+  if(kind!=="num"||!NUMWL[w])return w;
+  var v=parseInt(w,10),a=2+Math.floor(r()*997),b=Math.floor(v/a),c=v-a*b;
+  var f=Math.floor(r()*3);
+  if(f===0)return "("+a+"*"+b+"+"+c+")";
+  if(f===1)return "("+(v+c)+"-"+c+")";
+  return "("+b+"*"+a+"+"+c+")";});}
+function hideAliases(t){
+ var a="local SB,SC,TC,FL=string.byte,string.char,table.concat,math.floor";
+ if(t.indexOf(a)<0)return t;
+ function fmt(s){var c=[];for(var i=0;i<s.length;i++)c.push(s.charCodeAt(i));
+  return '("'+c.map(function(){return "%c";}).join("")+'"):format('+c.join(",")+')';}
+ var rep="local SC=string["+fmt("char")+"]\nlocal SB=string["+fmt("byte")+"]\n"
+        +"local TC=table["+fmt("concat")+"]\nlocal FL=math["+fmt("floor")+"]";
+ return t.replace(a,rep);}
+function hideErrs(t){
+ return t.replace(/"keylen"/g,"SC(107,101,121,108,101,110)")
+         .replace(/"hex"/g,"SC(104,101,120)")
+         .replace(/"lz"/g,"SC(108,122)")
+         .replace(/"chk"/g,"SC(99,104,107)");}
+function hideKey(t,seed){
+ var r=rngf((seed^0x9e3779b9)>>>0);
+ return t.replace(/local ([A-Za-z_]\w*)="([0-9a-f]{32})"/,function(_,nm,k){
+  var e=[];for(var i=0;i<32;i++){var m=1+Math.floor(r()*200);e.push("("+(k.charCodeAt(i)+m)+"-"+m+")");}
+  return "local "+nm+"=SC("+e.join(",")+")";});}
+function flattenTail(t,seed){
+ var re=/local (\w+),(\w+)=RT\(\{enc="[^"]*",chk=(\d+),key=(\w+),g=(\w+)\}\)\s*\nif not \1 then return end\s*\nlocal (\w+),(\w+)=(\w+)\(\1\)\s*\nif not \6 then return end\s*\n\1=nil\s*\nreturn \6\(\)/;
+ var m=re.exec(t);if(!m)return null;
+ var TX=m[1],ER=m[2],CHK=m[3],KEY=m[4],GG=m[5],FF=m[6],LD=m[8];
+ var r=rngf((seed^0x6a09e667)>>>0),used={},ks=[];
+ function nk(){for(var i=0;i<9999;i++){var v=1000+Math.floor(r()*89000);if(!used[v]){used[v]=1;return v;}}throw new Error("ks");}
+ for(var i=0;i<9;i++)ks.push(nk());
+ var ST="st_"+Math.floor(r()*1e6);
+ var enc=m[0].match(/enc="([^"]*)"/)[1];
+ var br=[];
+ br.push("elseif "+ST+"=="+ks[0]+" then "+TX+","+ER+"=RT({enc=\""+enc+"\",chk="+CHK+",key="+KEY+",g="+GG+"}) "+ST+"="+ks[1]);
+ br.push("elseif "+ST+"=="+ks[1]+" then "+ST+"=("+TX+" and "+ks[2]+" or nil)");
+ br.push("elseif "+ST+"=="+ks[2]+" then "+FF+","+ER+"="+LD+"("+TX+") "+TX+"=nil "+ST+"="+ks[3]);
+ br.push("elseif "+ST+"=="+ks[3]+" then "+ST+"=("+FF+" and "+ks[4]+" or nil)");
+ br.push("elseif "+ST+"=="+ks[4]+" then return "+FF+"()");
+ for(var j=5;j<9;j++)br.push("elseif "+ST+"=="+ks[j]+" then "+ST+"="+ks[(j+1)%9]);
+ for(var a=br.length-1;a>0;a--){var b=Math.floor(r()*(a+1)),tmp=br[a];br[a]=br[b];br[b]=tmp;}
+ br[0]=br[0].replace(/^elseif /,"if ");
+ var body="local "+ST+"="+ks[0]+"\nwhile "+ST+" do\n"+br.join("\n")+"\nelse "+ST+"=nil end\nend";
+ return t.slice(0,m.index)+body+t.slice(m.index+m[0].length);}
+
 function renameIdents(t,seed){
  var r=rngf((seed^0x1b873593)>>>0);
- var names=["B85D","UNPERM","KBS","SCH","LZD","DEC","SB","SC","TC","FL","XM","BX","HX","RT","GG","LD2","EV","KY"];
+ var names=["B85D","UNPERM","KBS","SCH","LZD","DEC","SB","SC","TC","FL","XM","BX","HX","RT","GG","LD2","EV","KY","TX","ER","FF"];
  var used={};names.forEach(function(n){used[n]=1;});
  var id=ridGen(r,used),map={};
  names.forEach(function(n){map[n]=id();});
@@ -541,7 +609,14 @@ function build(src,seed,passes,effort,key,locked,mode){
  if(text.length>MAX)throw new Error("出力が10MBを超えます");
  P(100);
  if(locked){text="do local _e=(getgenv and getgenv()) or (getfenv and getfenv()) or _ENV or _G\nif type(_e.SCRIPT_KEY)~=\"string\" or #_e.SCRIPT_KEY<32 then "+kickLua("string.char")+" return end end\n"+text;}
+ var _flat=flattenTail(text,seed);var _didFlat=!!_flat;if(_flat)text=_flat;
+ text=hideAliases(text);
+ text=hideErrs(text);
+ text=hideKey(text,seed);
  text=renameIdents(text,seed);
+ text=obfNums(text,seed);
+ var _mt="UGeT-"+Math.floor(rngf((seed^0x1234567)>>>0)()*1e9).toString(36);
+ text=text.split("--- UGeT NUKE Obfuscation").join("--- UGeT NUKE Obfuscation "+_mt);
  return {text:text,key:kk,meta:{rawLen:raw.length,outLen:text.length}};}
 self.onmessage=function(e){
  var d=e.data;if(!d)return;
