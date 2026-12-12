@@ -537,7 +537,7 @@ self.onmessage=function(e){
    postMessage({t:"selftest",lua:lua,key:kk,expect:src});
    return;}
   if(d.cmd!=="run")return;
-  var mode=d.mode||'balanced';var want=d.passes||(mode==='strong'?6:(mode==='balanced'?4:3)),res=null;
+  var mode='balanced';var want=d.passes||(mode==='strong'?6:(mode==='balanced'?4:3)),res=null;
   for(var L=want;L>=1;L--){
    try{res=build(d.src,d.seed,L,d.effort||24,d.key,d.locked,mode);break;}
    catch(err){var m=String(err&&err.message||err);

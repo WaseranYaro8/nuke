@@ -153,8 +153,7 @@ function run(locked){
    publish(locked,name);return;}
   if(d.t==="error"){msg("生成失敗: "+d.m,"err");pct(null);finish();}};
  S.worker.onerror=function(){msg("Workerエラー","err");pct(null);finish();};
- var md=(D("nkMode")||{}).value||"balanced";
- S.worker.postMessage({cmd:"run",src:src,seed:(Math.random()*2e9)|0,effort:24,locked:locked,mode:md});
+ S.worker.postMessage({cmd:"run",src:src,seed:(Math.random()*2e9)|0,effort:24,locked:locked});
  function finish(){S.busy=false;if(b1)b1.disabled=false;if(b2)b2.disabled=false;
   if(pane)pane.classList.remove("is-busy");
   if(S.worker){try{S.worker.terminate();}catch(e){}S.worker=null;}}}
@@ -233,8 +232,6 @@ function open(){
  +'<h4>実行</h4>'
  +'<button type="button" class="nk-btn primary block" id="nkRun">難読化して公開</button>'
  +'<button type="button" class="nk-btn ghost block" id="nkKeyed">鍵付きで発行</button>'
- +'<label class="nk-lab" style="margin-top:8px">強度モード</label>'
- +'<select class="nk-inp" id="nkMode"><option value="safe">Safe（互換最優先）</option><option value="balanced" selected>Balanced（推奨）</option><option value="strong">Strong（解析耐性最大）</option></select>'
  +'<p class="nk-note">公開はURLだけで動きます。鍵付きは <code>SCRIPT_KEY</code> を持つ人だけが動きます。</p>'
  +'</div>'
  +'<div class="nk-result" id="nkResult" hidden></div>'
