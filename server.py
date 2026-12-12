@@ -245,12 +245,130 @@ def db_save(data):
 OBF={}; OBF_VH={}; OBF_PUB={}
 OBF_MAX=10485760; OBF_ITEMS=12; OBF_TOTAL=67108864
 OBF_QUOTA=120
-NUKE_VER="v32"
+NUKE_VER="v35"
 
 def pub_dir():
     d=os.path.join(os.path.dirname(DB),"pub")
     os.makedirs(d,exist_ok=True)
     return d
+
+OBF_SESS={}
+def _kb_hex(h):
+    h=re.sub(r"[^0-9a-f]","",str(h or "").lower())
+    if len(h)!=32: return None
+    return [int(h[i:i+2],16) for i in range(0,32,2)]
+def _sched_py(kb):
+    K1=[(kb[i%16]+i*7+13)%256 for i in range(256)]
+    K2=[(kb[(i*5+3)%16]*3+i*11+29)%256 for i in range(256)]
+    IV=(sum(kb)*7+11)%256
+    M=2147483647; s=1
+    for x in kb: s=(s*31+x)%M
+    s=1+s%(M-1)
+    pl=[c for c in range(33,127) if c not in (34,92)]
+    for i in range(len(pl)-1,0,-1):
+        s=(s*48271)%M; j=s%(i+1); pl[i],pl[j]=pl[j],pl[i]
+    return K1,K2,IV,"".join(chr(c) for c in pl[:85])
+def _wrap_py(data,keyhex):
+    kb=_kb_hex(keyhex)
+    if kb is None: return None
+    K1,K2,IV,al=_sched_py(kb)
+    out=bytearray(); prev=IV
+    for i,pv in enumerate(data):
+        c=((((pv+K1[i%256])&255)^K2[i%256])^prev)&255
+        out.append(c); prev=c
+    res=[]
+    for i in range(0,len(out),4):
+        ch=out[i:i+4]; rem=len(ch); v=0
+        for k in range(4): v=v*256+(ch[k] if k<rem else 0)
+        d=[0]*5
+        for k in range(4,-1,-1): d[k]=v%85; v//=85
+        res.append("".join(al[d[k]] for k in range(rem+1)))
+    return "".join(res)
+LUA_DEC=r"""
+local function DEC(enc,key)
+local SB,SC,TC,FL=string.byte,string.char,table.concat,math.floor
+local function HX(c) if c>=48 and c<=57 then return c-48 elseif c>=97 and c<=102 then return c-87 elseif c>=65 and c<=70 then return c-55 else return -1 end end
+local kd=string.gsub(tostring(key or ""),"-","")
+if #kd~=32 then return nil end
+local kb={}
+for i=1,32,2 do local x,y=HX(SB(kd,i)),HX(SB(kd,i+1)) if x<0 or y<0 then return nil end kb[#kb+1]=x*16+y end
+local K1={} for i=0,255 do K1[i+1]=(kb[(i%16)+1]+i*7+13)%256 end
+local K2={} for i=0,255 do K2[i+1]=(kb[((i*5+3)%16)+1]*3+i*11+29)%256 end
+local sm=0 for i=1,16 do sm=sm+kb[i] end
+local IV=(sm*7+11)%256
+local MM=2147483647
+local s=1 for i=1,16 do s=(s*31+kb[i])%MM end s=1+s%(MM-1)
+local pl={} for c=33,126 do if c~=34 and c~=92 then pl[#pl+1]=c end end
+for i=#pl-1,1,-1 do s=(s*48271)%MM local j=s%(i+1) local t=pl[i+1] pl[i+1]=pl[j+1] pl[j+1]=t end
+local rv={} for i=1,85 do rv[pl[i]]=i-1 end
+local XM={}
+local function BX(a,b) if bit32 and bit32.bxor then return bit32.bxor(a,b) end
+local m=XM[a] if not m then m={} XM[a]=m end local v=m[b] if v then return v end
+local x,y,s2,p=a,b,0,1 for _=1,8 do local u=x%2 local w=y%2 if u~=w then s2=s2+p end x=(x-u)/2 y=(y-w)/2 p=p*2 end m[b]=s2 return s2 end
+local raw={} local n=#enc local i=1
+while i<=n do
+local rem=n-i+1 local take=rem<5 and rem or 5 local v=0
+for k=0,4 do local ix if k<take then ix=rv[SB(enc,i+k)] or 0 else ix=84 end v=v*85+ix end
+i=i+take local cnt=take<5 and (take-1) or 4
+if cnt>=1 then raw[#raw+1]=FL(v/16777216)%256 end
+if cnt>=2 then raw[#raw+1]=FL(v/65536)%256 end
+if cnt>=3 then raw[#raw+1]=FL(v/256)%256 end
+if cnt>=4 then raw[#raw+1]=v%256 end
+end
+local out={} local prev=IV
+for k=1,#raw do local c=raw[k] out[#out+1]=SC((BX(BX(c,prev),K2[((k-1)%256)+1])-K1[((k-1)%256)+1])%256) prev=c end
+return TC(out) end
+"""
+def _loader_lua(pid,host,sch):
+    import random as _r
+    def nid():
+        return _r.choice("abcdefghijklmnopqrstuvwxyz")+"".join(_r.choice("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") for _ in range(8))
+    def LIT(t):
+        return "STR({"+",".join(str(x) for x in t.encode("utf-8"))+"})"
+    V=[nid() for _ in range(14)]
+    A,B,C,D,E,F,G,H,I,J,K,LD,STR_,OK=V
+    o=[]
+    o.append("--- UGeT NUKE Obfuscation")
+    o.append("local function "+STR_+"(t) local o={} for i=1,#t do o[i]=string.char(t[i]) end return table.concat(o) end")
+    o.append(LUA_DEC)
+    o.append("local "+A+"="+LIT(sch+"://"+host))
+    o.append("local "+B+"="+LIT(pid))
+    o.append("local "+C+"=(function() local ok,t if getgenv then ok,t=pcall(getgenv) if ok and type(t)=="+LIT("table")+" then return t end end if getfenv then ok,t=pcall(getfenv) if ok and type(t)=="+LIT("table")+" then return t end end if type(_ENV)=="+LIT("table")+" then return _ENV end return _G end)()")
+    o.append("local "+D+"=tostring("+C+"["+LIT("SCRIPT_KEY")+"] or "+LIT("")+")")
+    o.append("local "+E+"="+LIT(""))
+    o.append("do local ok,H=pcall(function() return (gethwid and gethwid()) or (get_hwid and get_hwid()) or game:GetService("+LIT("RbxAnalyticsService")+"):GetClientId() end)")
+    o.append("if ok and H then "+E+"=tostring(H):gsub("+LIT("[^%w%-_]")+","+LIT("")+") end end")
+    o.append("local "+F+"="+LIT(""))
+    o.append("for i=1,16 do "+F+"="+F+"..string.format("+LIT("%02x")+",math.random(0,255)) end")
+    o.append("local "+G+"="+LIT(""))
+    o.append("do local ok,r=pcall(function() return game:HttpGet("+A+".."+LIT("/api/obf/session?pid=")+".."+B+".."+LIT("&k=")+".."+D+".."+LIT("&h=")+".."+E+".."+LIT("&n=")+".."+F+") end)")
+    o.append("if ok and type(r)=="+LIT("string")+" then "+G+"=r:gsub("+LIT("%s")+","+LIT("")+") end end")
+    o.append("if "+G+"=="+LIT("")+" or "+G+"=="+LIT("deny")+" then return end")
+    o.append("local "+H+","+I+"="+G+":match("+LIT("^(%w+)%.(%w+)$")+")")
+    o.append("if not "+H+" then return end")
+    o.append("local "+J+"="+LIT(""))
+    o.append("do local ok,r=pcall(function() return game:HttpGet("+A+".."+LIT("/api/obf/payload?sid=")+".."+H+".."+LIT("&h=")+".."+E+") end)")
+    o.append("if ok and type(r)=="+LIT("string")+" then "+J+"=r end end")
+    o.append("local "+K+"=DEC("+J+","+I+")")
+    o.append("if not "+K+" then return end")
+    o.append("local "+LD+"=(loadstring or load)")
+    o.append("if not "+LD+" then return end")
+    o.append("local ok,fn=pcall("+LD+","+K+")")
+    o.append(K+"=nil "+J+"=nil")
+    o.append("if not ok or type(fn)~="+LIT("function")+" then return end")
+    o.append("return fn()")
+    o.append("--- UGeT NUKE Obfuscation")
+    return ("\n".join(o)+"\n").encode("utf-8")
+
+def _decoy():
+    import random as _r
+    def _id(n=9):
+        return _r.choice("abcdefghijklmnopqrstuvwxyz")+"%s"%"".join(_r.choice("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") for _ in range(n))
+    a,b2,c=_id(),_id(),_id()
+    nums=",".join(str(_r.randrange(256)) for _ in range(72))
+    al="!#$%&()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_abcdefghijklmnopqrstuvwxyz{|}~"
+    blob="".join(_r.choice(al) for _ in range(320))
+    return ("--- UGeT NUKE Obfuscation\nlocal %s={%s}\nlocal %s=\"%s\"\nlocal n=0 for i=1,64 do n=n+i end\nlocal %s=0\nfor i=1,#%s do %s=(%s+%s[i])%%256 end\nprint(n)\n--- UGeT NUKE Obfuscation\n"%(a,nums,b2,blob,c,c,a,c,c,a)).encode("utf-8")
 
 def obf_pub(v,vh,data,kh="",locked=False,name="",hwidlock=False):
     print(f"[obf_pub] v={v[:20]} locked={locked} data_len={len(data)}", flush=True)
@@ -778,6 +896,50 @@ class H(BaseHTTPRequestHandler):
         elif p=="/icon-512.png": self._file(os.path.join(WWW,"icon-512.png"),"image/png")
         elif p=="/manifest.json": self._file(os.path.join(WWW,"manifest.json"),"application/manifest+json")
         elif p=="/bg.jpg": self._file(os.path.join(WWW,"bg.jpg"),"image/jpeg")
+        elif p=="/api/obf/session":
+            _pid=re.sub(r"[^0-9a-f]","",q.get("pid",[""])[0])[:32]
+            _k=q.get("k",[""])[0]; _h=q.get("h",[""])[0]
+            out="deny"
+            with L:
+                r=OBF_PUB.get(_pid)
+                if r and r.get("on",True) and r.get("locked"):
+                    sup=re.sub(r"[^0-9a-fA-F\-]","",str(_k))[:40]
+                    kh=hashlib.sha256(sup.replace("-","").lower().encode()).hexdigest() if sup else ""
+                    hh=re.sub(r"[^A-Za-z0-9\-_]","",str(_h))[:128]
+                    if kh==r.get("kh") and len(hh)>=8:
+                        if not r.get("hwid"): r["hwid"]=hh; save()
+                        if r["hwid"]==hh:
+                            now=time.time()
+                            for kk in list(OBF_SESS):
+                                if OBF_SESS[kk]["exp"]<now: del OBF_SESS[kk]
+                            sid=secrets.token_hex(8); sk=secrets.token_hex(16)
+                            OBF_SESS[sid]={"pid":_pid,"h":hh,"k":sk,"exp":now+90,"used":False}
+                            out=sid+"."+sk
+            bb=out.encode()
+            self.send_response(200)
+            self.send_header("Content-Type","text/plain; charset=utf-8")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Content-Length",str(len(bb)))
+            self.end_headers(); self.wfile.write(bb)
+        elif p=="/api/obf/payload":
+            _sid=re.sub(r"[^0-9a-f]","",q.get("sid",[""])[0])[:16]
+            _h=re.sub(r"[^A-Za-z0-9\-_]","",str(q.get("h",[""])[0]))[:128]
+            bb=None
+            with L:
+                ss=OBF_SESS.get(_sid)
+                if ss and not ss["used"] and ss["exp"]>=time.time() and ss["h"]==_h:
+                    ss["used"]=True
+                    try:
+                        with open(os.path.join(pub_dir(),ss["pid"]+".lua"),"rb") as f: raw=f.read()
+                        w=_wrap_py(raw,ss["k"])
+                        if w: bb=w.encode("utf-8")
+                    except OSError: bb=None
+            if bb is None: bb=_decoy()
+            self.send_response(200)
+            self.send_header("Content-Type","text/plain; charset=utf-8")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Content-Length",str(len(bb)))
+            self.end_headers(); self.wfile.write(bb)
         elif p=="/api/obf/bind":
             _pid=re.sub(r"[^0-9a-f]","",q.get("pid",[""])[0])[:32]
             _k=q.get("k",[""])[0]; _h=q.get("h",[""])[0]
@@ -835,14 +997,21 @@ class H(BaseHTTPRequestHandler):
                         _ips[ip]=_now
                         if len(_ips)>12: deny=True
                     save()
+            _isloader=False
             if not deny:
-                try:
-                    with open(os.path.join(pub_dir(),pid+".lua"),"rb") as f: b=f.read()
-                except OSError:
-                    b=None
+                _r0=OBF_PUB.get(pid)
+                if _r0 and _r0.get("locked"):
+                    _host=self.headers.get("Host") or "localhost"
+                    _sch=self.headers.get("X-Forwarded-Proto") or "https"
+                    b=_loader_lua(pid,_host,_sch); _isloader=True
+                else:
+                    try:
+                        with open(os.path.join(pub_dir(),pid+".lua"),"rb") as f: b=f.read()
+                    except OSError:
+                        b=None
             if b is None:
-                b=b'--- UGeT NUKE\nlocal n=0 for i=1,64 do n=n+i end print(n)\n'
-            if b is not None and b"local n=0 for i=1,64" not in b and OBF_PUB.get(pid,{}).get("locked"):
+                b=_decoy()
+            if b is not None and not _isloader and b"local n=0 for i=1,64" not in b and OBF_PUB.get(pid,{}).get("locked"):
                 _host=self.headers.get("Host") or "localhost"
                 _sch=self.headers.get("X-Forwarded-Proto") or "https"
                 _pro=('do local o,H=pcall(function() return (gethwid and gethwid()) or (get_hwid and get_hwid()) or game:GetService("RbxAnalyticsService"):GetClientId() end)\n'

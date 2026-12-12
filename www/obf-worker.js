@@ -255,7 +255,7 @@ function mutate(src,seed){
   var o1=!w1&&lastCh!=="",o2=!w2;
   if(out.length&&((w1&&w2)||(o1&&o2)))out.push(" ");
   out.push(t);lastCh=t.charAt(t.length-1);}
- emit(pre.join(" "));
+ emit("local "+ST+","+GT+","+NV+"=(function() "+pre.join(" ")+" return "+ST+","+GT+","+NV+" end)()");
  for(i=0;i<T.length;i++){
   var t=T[i];
   if(t.t==="ws"||t.t==="com")continue;
