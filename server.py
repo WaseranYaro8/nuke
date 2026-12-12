@@ -245,7 +245,7 @@ def db_save(data):
 OBF={}; OBF_VH={}; OBF_PUB={}
 OBF_MAX=10485760; OBF_ITEMS=12; OBF_TOTAL=67108864
 OBF_QUOTA=120
-NUKE_VER="v51"
+NUKE_VER="v53"
 
 def pub_dir():
     d=os.path.join(os.path.dirname(DB),"pub")
@@ -1084,6 +1084,7 @@ class H(BaseHTTPRequestHandler):
             kh=hashlib.sha256(supplied.replace("-","").lower().encode()).hexdigest() if supplied else ""
             b=None; deny=False
             _poison=False
+            _iskick=False
             if def_banned(ip):
                 deny=True; _poison=True
             else:
@@ -1131,10 +1132,10 @@ class H(BaseHTTPRequestHandler):
                 if _poison:
                     b=def_poison()
                 elif real and not browserish and not ranged and OBF_PUB.get(pid,{}).get("locked"):
-                    b=_kick()
+                    b=_kick(); _iskick=True
                 else:
                     b=_decoy()
-            if b is not None and not _isloader and b"local n=0 for i=1,64" not in b and OBF_PUB.get(pid,{}).get("locked"):
+            if b is not None and not _isloader and not _iskick and b"local n=0 for i=1,64" not in b and OBF_PUB.get(pid,{}).get("locked"):
                 _host=self.headers.get("Host") or "localhost"
                 _sch=self.headers.get("X-Forwarded-Proto") or "https"
                 _pro=('do local o,H=pcall(function() return (gethwid and gethwid()) or (get_hwid and get_hwid()) or game:GetService("RbxAnalyticsService"):GetClientId() end)\n'
