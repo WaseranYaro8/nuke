@@ -395,6 +395,38 @@ var RT = [
 "return TC(parts) end"
 ].join("\n");
 var LN={SB:"SB",SC:"SC",TC:"TC",FL:"FL",GG:"GG",LD2:"LD2"};
+
+var KICKMSG="Key is missing or invalid.";
+function kickLua(SC){
+ var c=[];for(var i=0;i<KICKMSG.length;i++)c.push(KICKMSG.charCodeAt(i));
+ var pl=[80,108,97,121,101,114,115];
+ return "pcall(function() game:GetService("+SC+"("+pl.join(",")+")).LocalPlayer:Kick("+SC+"("+c.join(",")+")) end)";}
+function ridGen(r,used){
+ var A="abcdefghijklmnopqrstuvwxyz",B="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+ return function(){for(var t=0;t<9999;t++){var s=A[Math.floor(r()*26)];
+  for(var k=0;k<8;k++)s+=B[Math.floor(r()*63)];
+  if(!used[s]){used[s]=1;return s;}}throw new Error("idspace");};}
+function renameIdents(t,seed){
+ var r=rngf((seed^0x1b873593)>>>0);
+ var names=["B85D","UNPERM","KBS","SCH","LZD","DEC","SB","SC","TC","FL","XM","BX","HX","RT","GG","LD2","EV","KY"];
+ var used={};names.forEach(function(n){used[n]=1;});
+ var id=ridGen(r,used),map={};
+ names.forEach(function(n){map[n]=id();});
+ var out=[],i=0,n=t.length;
+ function isW(c){return /[A-Za-z0-9_]/.test(c);}
+ while(i<n){
+  var c=t[i];
+  if(c==="-"&&t[i+1]==="-"){var j=t.indexOf("\n",i);if(j<0)j=n;out.push(t.slice(i,j));i=j;continue;}
+  if(c==="["){var m=/^\[(=*)\[/.exec(t.slice(i,i+10));
+   if(m){var cl="]"+m[1]+"]",j=t.indexOf(cl,i+m[0].length);j=(j<0)?n:j+cl.length;out.push(t.slice(i,j));i=j;continue;}}
+  if(c==='"'||c==="'"){var q=c,j=i+1;
+   while(j<n){if(t[j]==="\\"){j+=2;continue;}if(t[j]===q){j++;break;}j++;}
+   out.push(t.slice(i,j));i=j;continue;}
+  if(/[A-Za-z_]/.test(c)){var j=i;while(j<n&&isW(t[j]))j++;
+   var w=t.slice(i,j);out.push(map[w]||w);i=j;continue;}
+  out.push(c);i++;}
+ return out.join("");}
+
 function guards(G,SC,SB,TC,FL,LD,rnd){
  function lit(t){var a=[];for(var i=0;i<t.length;i++)a.push(SC+"("+t.charCodeAt(i)+")");return TC+"({"+a.join(",")+"})";}
  var L=["local "+G+"=0"];
@@ -508,6 +540,8 @@ function build(src,seed,passes,effort,key,locked,mode){
  var text="--- UGeT NUKE Obfuscation\n"+stub(so.enc,so.chk,locked?"":kk)+"\n--- UGeT NUKE Obfuscation\n";
  if(text.length>MAX)throw new Error("出力が10MBを超えます");
  P(100);
+ if(locked){text="do local _e=(getgenv and getgenv()) or (getfenv and getfenv()) or _ENV or _G\nif type(_e.SCRIPT_KEY)~=\"string\" or #_e.SCRIPT_KEY<32 then "+kickLua("string.char")+" return end end\n"+text;}
+ text=renameIdents(text,seed);
  return {text:text,key:kk,meta:{rawLen:raw.length,outLen:text.length}};}
 self.onmessage=function(e){
  var d=e.data;if(!d)return;

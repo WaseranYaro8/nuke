@@ -245,7 +245,7 @@ def db_save(data):
 OBF={}; OBF_VH={}; OBF_PUB={}
 OBF_MAX=10485760; OBF_ITEMS=12; OBF_TOTAL=67108864
 OBF_QUOTA=120
-NUKE_VER="v48"
+NUKE_VER="v51"
 
 def pub_dir():
     d=os.path.join(os.path.dirname(DB),"pub")
@@ -325,12 +325,14 @@ def _loader_lua(pid,host,sch):
         return _r.choice("abcdefghijklmnopqrstuvwxyz")+"".join(_r.choice("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") for _ in range(8))
     def LIT(t):
         return "STR({"+",".join(str(x) for x in t.encode("utf-8"))+"})"
+    KICK="pcall(function() game:GetService("+LIT("Players")+").LocalPlayer:Kick("+LIT("Key is missing or invalid.")+") end) "
     V=[nid() for _ in range(14)]
     A,B,C,D,E,F,G,H,I,J,K,LD,STR_,OK=V
     o=[]
     o.append("--- UGeT NUKE Obfuscation")
     o.append("local function "+STR_+"(t) local o={} for i=1,#t do o[i]=string.char(t[i]) end return table.concat(o) end")
     o.append(LUA_DEC)
+    o.append("do local ok=pcall(function() local dt=game:GetService("+LIT("RunService")+").Heartbeat:Wait() if type(dt)~="+LIT("number")+" then error(1) end local f=Instance.new("+LIT("Folder")+") if typeof(f)~="+LIT("Instance")+" then error(1) end f:Destroy() end) if not ok then return end end")
     o.append("local "+A+"="+LIT(sch+"://"+host))
     o.append("local "+B+"="+LIT(pid))
     o.append("local "+C+"=(function() local ok,t if getgenv then ok,t=pcall(getgenv) if ok and type(t)=="+LIT("table")+" then return t end end if getfenv then ok,t=pcall(getfenv) if ok and type(t)=="+LIT("table")+" then return t end end if type(_ENV)=="+LIT("table")+" then return _ENV end return _G end)()")
@@ -343,14 +345,14 @@ def _loader_lua(pid,host,sch):
     o.append("local "+G+"="+LIT(""))
     o.append("do local ok,r=pcall(function() return game:HttpGet("+A+".."+LIT("/api/obf/session?pid=")+".."+B+".."+LIT("&k=")+".."+D+".."+LIT("&h=")+".."+E+".."+LIT("&n=")+".."+F+") end)")
     o.append("if ok and type(r)=="+LIT("string")+" then "+G+"=r:gsub("+LIT("%s")+","+LIT("")+") end end")
-    o.append("if "+G+"=="+LIT("")+" or "+G+"=="+LIT("deny")+" then return end")
+    o.append("if "+G+"=="+LIT("")+" or "+G+"=="+LIT("deny")+" then "+KICK+"return end")
     o.append("local "+H+","+I+"="+G+":match("+LIT("^(%w+)%.(%w+)$")+")")
     o.append("if not "+H+" then return end")
     o.append("local "+J+"="+LIT(""))
     o.append("do local ok,r=pcall(function() return game:HttpGet("+A+".."+LIT("/api/obf/payload?sid=")+".."+H+".."+LIT("&h=")+".."+E+") end)")
     o.append("if ok and type(r)=="+LIT("string")+" then "+J+"=r end end")
     o.append("local "+K+"=DEC("+J+","+I+")")
-    o.append("if not "+K+" then return end")
+    o.append("if not "+K+" then "+KICK+"return end")
     o.append("local "+LD+"=(loadstring or load)")
     o.append("if not "+LD+" then return end")
     o.append("local ok,fn=pcall("+LD+","+K+")")
@@ -359,6 +361,92 @@ def _loader_lua(pid,host,sch):
     o.append("return fn()")
     o.append("--- UGeT NUKE Obfuscation")
     return ("\n".join(o)+"\n").encode("utf-8")
+
+
+# ===== UGeT GET DEFENSE (traps + layers) =====
+DEF_BAN={}
+DEF_SUS={}
+DEF_ST={}
+DEF_HONEY={"/api/obf/raw","/api/obf/source","/api/obf/dump","/api/obf/src","/source","/raw","/src","/.env","/backup.sql","/api/script/source"}
+DEF_BOTUA=re.compile(r"python-requests|urllib|curl|wget|Go-http-client|node-fetch|axios|okhttp|java|libwww|scrapy|httpx|aiohttp|postman|insomnia|headless|phantom|puppeteer|selenium",re.I)
+DEF_EXECUA=re.compile(r"Roblox|WinInet|Delta|Hydra|Codex|Wave|Solara|Xeno|Swift|Krnl|Fluxus|Arceus|Synapse|Ronin|Macsploit|Hydrogen|Cryptic|Vega|Electron|AWP|Trigon|Nezur|Volcano|Seliware|Bunni|Potassium|JJsploit|WeAreDevs",re.I)
+DEF_BROWSER_HDR=["Accept-Language","Sec-Fetch-Mode","Sec-Fetch-Site","Sec-Fetch-Dest","Sec-Ch-Ua","Sec-Ch-Ua-Mobile","Sec-Ch-Ua-Platform","Upgrade-Insecure-Requests","Referer","Origin","Cookie","Sec-Gpc","Priority"]
+def def_banned(ip):
+    e=DEF_BAN.get(ip,0)
+    if e>time.time(): return True
+    if e: DEF_BAN.pop(ip,None)
+    return False
+def def_flag(ip,pts):
+    DEF_SUS[ip]=DEF_SUS.get(ip,0)+pts
+    if DEF_SUS[ip]>=20:
+        DEF_BAN[ip]=time.time()+900
+        DEF_SUS[ip]=0
+def def_score(ip,h,ua,acc):
+    bh=0
+    for k in DEF_BROWSER_HDR:
+        if h.get(k): bh+=1
+    sc=bh*5
+    if not ua: sc+=6
+    if DEF_BOTUA.search(ua or ""): sc+=12
+    if bh==0 and DEF_EXECUA.search(ua or ""): sc-=4
+    if "text/html" in (acc or ""): sc+=6
+    ae=(h.get("Accept-Encoding") or "").lower()
+    if not ae: sc+=2
+    if "br" in ae or "zstd" in ae: sc+=3
+    if (h.get("Connection") or "").lower()=="keep-alive": sc+=2
+    try:
+        if len(list(h.keys()))>9: sc+=3
+    except Exception: pass
+    st=DEF_ST.get(ip) or {}
+    now=time.time()
+    if now-st.get("win",0)>60: st["win"]=now; st["n"]=0
+    st["n"]=st.get("n",0)+1
+    if st["n"]>30: sc+=6
+    if len(st.get("pids",[]))>8: sc+=6
+    DEF_ST[ip]=st
+    return max(0,sc)
+def def_touch(ip,stage,pid=""):
+    now=time.time()
+    st=DEF_ST.setdefault(ip,{"win":now,"n":0,"pids":[]})
+    st[stage]=now
+    if pid and pid not in st.get("pids",[]):
+        st["pids"]=st.get("pids",[])[-12:]+[pid]
+def def_order_ok(ip):
+    st=DEF_ST.get(ip) or {}
+    t=st.get("s",0)
+    return t>0 and time.time()-t<180
+def def_poison():
+    import random as _r
+    A="abcdefghijklmnopqrstuvwxyz"
+    B="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+    def _id(n=9):
+        return _r.choice(A)+"".join(_r.choice(B) for _ in range(n))
+    al="!#$%&()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_abcdefghijklmnopqrstuvwxyz{|}~"
+    a,b,c,d,e=[_id() for _ in range(5)]
+    n=_r.randrange(900,2400)
+    blob="".join(_r.choice(al) for _ in range(n))
+    nums=",".join(str(_r.randrange(256)) for _ in range(96))
+    L=[]
+    L.append("--- UGeT NUKE Obfuscation")
+    L.append("local "+a+"={"+nums+"}")
+    L.append("local "+b+'="'+blob+'"')
+    L.append("local "+c+"=0")
+    L.append("local n=0 for i=1,64 do n=n+i end")
+    L.append("local function "+e+"(t,k) local o={} for i=1,#t do o[i]=string.char((t[i]+k) % 256) end return table.concat(o) end")
+    L.append("for i=1,#"+a+" do "+c+"=("+c+"+"+a+"[i]) % 256 end")
+    L.append("local "+d+"="+e+"("+a+","+c+")")
+    L.append("if "+d+" and #"+d+">0 then end")
+    L.append("print(n)")
+    L.append("--- UGeT NUKE Obfuscation")
+    return ("\n".join(L)+"\n").encode("utf-8")
+def def_tarpit():
+    time.sleep(1.5)
+
+def _kick():
+    m="Key is missing or invalid."
+    c=",".join(str(ord(x)) for x in m)
+    pl=",".join(str(ord(x)) for x in "Players")
+    return ("--- UGeT NUKE Obfuscation\npcall(function() game:GetService(string.char("+pl+")).LocalPlayer:Kick(string.char("+c+")) end)\n--- UGeT NUKE Obfuscation\n").encode("utf-8")
 
 def _decoy():
     import random as _r
@@ -886,6 +974,7 @@ class H(BaseHTTPRequestHandler):
             host=LAST_HOST[0] or ("127.0.0.1:%d"%PORT)
             proto=self.headers.get("X-Forwarded-Proto") or ("http" if host.startswith(("127.","localhost")) else "https")
             b=LUA.replace("__BASE__",proto+"://"+host).encode()
+            if _poison: def_tarpit()
             self.send_response(200)
             self.send_header("Content-Type","text/plain; charset=utf-8")
             self.send_header("Cache-Control","no-store")
@@ -897,8 +986,15 @@ class H(BaseHTTPRequestHandler):
         elif p=="/manifest.json": self._file(os.path.join(WWW,"manifest.json"),"application/manifest+json")
         elif p=="/bg.jpg": self._file(os.path.join(WWW,"bg.jpg"),"image/jpeg")
         elif p=="/api/obf/session":
+            if def_banned(ip) or not rate(ip,"obfsess",40,60):
+                bb=b"deny"
+                self.send_response(200); self.send_header("Content-Type","text/plain; charset=utf-8")
+                self.send_header("Content-Length",str(len(bb))); self.end_headers(); self.wfile.write(bb)
+                return
             _pid=re.sub(r"[^0-9a-f]","",q.get("pid",[""])[0])[:32]
             _k=q.get("k",[""])[0]; _h=q.get("h",[""])[0]
+            if not def_order_ok(ip): def_flag(ip,6)
+            def_touch(ip,"sess",_pid)
             out="deny"
             with L:
                 r=OBF_PUB.get(_pid)
@@ -913,7 +1009,7 @@ class H(BaseHTTPRequestHandler):
                             for kk in list(OBF_SESS):
                                 if OBF_SESS[kk]["exp"]<now: del OBF_SESS[kk]
                             sid=secrets.token_hex(8); sk=secrets.token_hex(16)
-                            OBF_SESS[sid]={"pid":_pid,"h":hh,"k":sk,"exp":now+90,"used":False}
+                            OBF_SESS[sid]={"pid":_pid,"h":hh,"k":sk,"exp":now+90,"used":False,"ip":ip}
                             out=sid+"."+sk
             bb=out.encode()
             self.send_response(200)
@@ -927,7 +1023,7 @@ class H(BaseHTTPRequestHandler):
             bb=None
             with L:
                 ss=OBF_SESS.get(_sid)
-                if ss and not ss["used"] and ss["exp"]>=time.time() and ss["h"]==_h:
+                if ss and not ss["used"] and ss["exp"]>=time.time() and ss["h"]==_h and ss.get("ip")==ip:
                     ss["used"]=True
                     try:
                         with open(os.path.join(pub_dir(),ss["pid"]+".lua"),"rb") as f: raw=f.read()
@@ -962,6 +1058,20 @@ class H(BaseHTTPRequestHandler):
             self.send_header("Cache-Control","no-store")
             self.send_header("Content-Length",str(len(bb)))
             self.end_headers(); self.wfile.write(bb)
+        elif p=="/robots.txt":
+            bb=b"User-agent: *\nDisallow: /api/obf/raw\nDisallow: /api/obf/source\nDisallow: /source\nDisallow: /raw\n"
+            self.send_response(200)
+            self.send_header("Content-Type","text/plain; charset=utf-8")
+            self.send_header("Content-Length",str(len(bb)))
+            self.end_headers(); self.wfile.write(bb)
+        elif p in DEF_HONEY or q.get("raw") or q.get("source") or q.get("src"):
+            def_flag(ip,20)
+            bb=def_poison(); def_tarpit()
+            self.send_response(200)
+            self.send_header("Content-Type","text/plain; charset=utf-8")
+            self.send_header("Cache-Control","no-store")
+            self.send_header("Content-Length",str(len(bb)))
+            self.end_headers(); self.wfile.write(bb)
         elif p.startswith("/s/"):
             pid=re.sub(r"[^0-9a-f]","",p[3:])[:32]
             ua=self.headers.get("User-Agent") or ""
@@ -973,6 +1083,14 @@ class H(BaseHTTPRequestHandler):
             supplied=re.sub(r"[^0-9a-fA-F\-]","",str(supplied))[:40]
             kh=hashlib.sha256(supplied.replace("-","").lower().encode()).hexdigest() if supplied else ""
             b=None; deny=False
+            _poison=False
+            if def_banned(ip):
+                deny=True; _poison=True
+            else:
+                _ds=def_score(ip,self.headers,ua,acc)
+                def_touch(ip,"s",pid)
+                if _ds>=10:
+                    def_flag(ip,_ds); deny=True; _poison=True
             with L:
                 rec=OBF_PUB.get(pid)
                 if rec is None:
@@ -1010,7 +1128,12 @@ class H(BaseHTTPRequestHandler):
                     except OSError:
                         b=None
             if b is None:
-                b=_decoy()
+                if _poison:
+                    b=def_poison()
+                elif real and not browserish and not ranged and OBF_PUB.get(pid,{}).get("locked"):
+                    b=_kick()
+                else:
+                    b=_decoy()
             if b is not None and not _isloader and b"local n=0 for i=1,64" not in b and OBF_PUB.get(pid,{}).get("locked"):
                 _host=self.headers.get("Host") or "localhost"
                 _sch=self.headers.get("X-Forwarded-Proto") or "https"
