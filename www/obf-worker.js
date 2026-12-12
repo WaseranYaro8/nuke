@@ -395,24 +395,27 @@ var RT = [
 "return TC(parts) end"
 ].join("\n");
 var LN={SB:"SB",SC:"SC",TC:"TC",FL:"FL",GG:"GG",LD2:"LD2"};
-function guards(G,SC,SB,TC,FL,LD){
- var L=[];
- L.push("local "+G+"=0");
- L.push("if "+SC+"(65,66)~=\"AB\" then "+G+"="+G+"+1 end");
- L.push("if "+SB+"(\"A\")~=65 then "+G+"="+G+"+2 end");
- L.push("if "+TC+"({\"a\",\"b\"})~=\"ab\" then "+G+"="+G+"+4 end");
- L.push("if "+FL+"(1.5)~=1 then "+G+"="+G+"+8 end");
- L.push("if not "+LD+" then "+G+"="+G+"+16 else local f="+LD+"(\"return 7\") if not f or f()~=7 then "+G+"="+G+"+32 end end");
- L.push("if setmetatable({},{__index=function() return 42 end}).x~=42 then "+G+"="+G+"+64 end");
- L.push("if type({})~=\"table\" or pcall(function() error(\"x\") end)~=false then "+G+"="+G+"+128 end");
- return L;}
-function loader(payload,seed,pmSeed,seeds,chk){
+function guards(G,SC,SB,TC,FL,LD,rnd){
+ function lit(t){var a=[];for(var i=0;i<t.length;i++)a.push(SC+"("+t.charCodeAt(i)+")");return TC+"({"+a.join(",")+"})";}
+ var L=["local "+G+"=0"];
+ var C=[];
+ C.push("if "+SC+"(65,66)~="+lit("AB")+" then "+G+"="+G+"+1 end");
+ C.push("if "+SB+"("+lit("A")+")~=65 then "+G+"="+G+"+2 end");
+ C.push("if "+TC+"({"+SC+"(97),"+SC+"(98)})~="+SC+"(97,98) then "+G+"="+G+"+4 end");
+ C.push("if "+FL+"(1.5)~=1 then "+G+"="+G+"+8 end");
+ C.push("if not "+LD+" then "+G+"="+G+"+16 else local f="+LD+"("+lit("return 7")+") if not f or f()~=7 then "+G+"="+G+"+32 end end");
+ C.push("if setmetatable({},{__index=function() return 42 end}).x~=42 then "+G+"="+G+"+64 end");
+ C.push("if type({})~="+lit("table")+" or pcall(function() error("+lit("x")+") end)~=false then "+G+"="+G+"+128 end");
+ var r=rnd||Math.random;
+ for(var k=C.length-1;k>0;k--){var q=Math.floor(r()*(k+1)),t=C[k];C[k]=C[q];C[q]=t;}
+ return L.concat(C);}
+function loader(payload,seed,pmSeed,seeds,chk,njunk,nchunk){
  var r=rngf(seed),id=idgen(r,{}),V={};
  ["CH","OR","VV","ST","TX","ER","LD2"].forEach(function(k){V[k]=id();});
  var kk=[],jk=[],seen={};
  function nk(){for(var t=0;t<40000;t++){var v=1000+Math.floor(r()*89000);if(!seen[v]){seen[v]=1;return v;}}throw new Error("keyspace");}
  for(var i=0;i<4;i++)kk.push(nk());
- for(i=0;i<6;i++)jk.push(nk());
+ for(i=0;i<(njunk||6);i++)jk.push(nk());
  var END=nk(),GU=1+Math.floor(r()*900);
  var width=4096,chunks=[];
  for(i=0;i<payload.length;i+=width)chunks.push(payload.slice(i,i+width));
@@ -422,11 +425,11 @@ function loader(payload,seed,pmSeed,seeds,chk){
  var ord=new Array(chunks.length);
  for(i=0;i<idx.length;i++)ord[idx[i]]=i+1;
  var ms=sched(kbSeed(pmSeed));
- for(var jc=0;jc<2;jc++){var js="";for(var q2=0;q2<512;q2++)js+=ms.al.charAt(Math.floor(r()*85));phys.push(js);}
+ for(var jc=0;jc<(nchunk||2);jc++){var js="";for(var q2=0;q2<512;q2++)js+=ms.al.charAt(Math.floor(r()*85));phys.push(js);}
  var L=[];
  L.push(RT);
  L.push("local LD2=loadstring or load");
- guards(LN.GG,LN.SC,LN.SB,LN.TC,LN.FL,LN.LD2).forEach(function(x){L.push(x);});
+ guards(LN.GG,LN.SC,LN.SB,LN.TC,LN.FL,LN.LD2,r).forEach(function(x){L.push(x);});
  L.push("local "+V.CH+"={"+phys.map(function(x){return '"'+x+'"';}).join(",")+"}");
  L.push("local "+V.OR+"={"+ord.join(",")+"}");
  L.push("local "+V.VV+"={}");
@@ -443,8 +446,9 @@ function loader(payload,seed,pmSeed,seeds,chk){
  L.push("while g=="+GU+" do local f="+V.ST+"[s0] if not f then break end s0=f() if s0=="+END+" then break end end");
  L.push("if GG~=0 then return nil end");
  L.push("return "+V.VV+".S");
- return "loadstring((function(...)\n"+L.join("\n")+"\nend)(...))(...)";}
+ return "(loadstring or load)((function(...)\n"+L.join("\n")+"\nend)(...))(...)";}
 function stub(enc,chk,embed){
+ var r=rngf(0x5eed);
  var L=[];
  L.push(RT);
  if(embed){L.push("local KY=\""+embed+"\"");}
@@ -454,7 +458,7 @@ function stub(enc,chk,embed){
   L.push("if type(KY)~=\"string\" then return end");}
  L.push("if not game or typeof==nil or task==nil then return end");
  L.push("local LD2=loadstring or load");
- guards(LN.GG,LN.SC,LN.SB,LN.TC,LN.FL,LN.LD2).forEach(function(x){L.push(x);});
+ guards(LN.GG,LN.SC,LN.SB,LN.TC,LN.FL,LN.LD2,r).forEach(function(x){L.push(x);});
  L.push("if GG~=0 then return end");
  L.push("local TX,ER=RT({enc=\""+enc+"\",chk="+chk+",key=KY,g=GG})");
  L.push("if not TX then return end");
@@ -474,16 +478,15 @@ function sealOuter(text,key,eff){
  var ie=enc(ilz,ks.K1,ks.K2,ks.IV);
  var ip=permute(ie,ks.pm);
  return {enc:b85(ip,ks.al),chk:ic};}
-function build(src,seed,passes,effort,key,locked){
+function build(src,seed,passes,effort,key,locked,mode){
  var P=function(v){postMessage({t:"p",v:v});};
  P(2);
  var raw=utf8(src);
  if(!raw.length)throw new Error("入力が空です");
  if(raw.length>MAX)throw new Error("入力が10MBを超えています");
- var mu=mutate(src,seed);
  P(16);
  var eff=effort;if(raw.length>4194304&&eff>12)eff=12;
- var cb=utf8(mu.text),chk=sum31(cb);
+ var cb=utf8(src),chk=sum31(cb);
  var data=lz(cb,eff);
  P(36);
  var seeds=[];
@@ -496,7 +499,7 @@ function build(src,seed,passes,effort,key,locked){
  var ms=sched(kbSeed(pmSeed));
  var payload=b85(permute(data,ms.pm),ms.al);
  P(72);
- var cur=loader(payload,seed+31337,pmSeed,seeds,chk);
+ var cur=loader(payload,seed+31337,pmSeed,seeds,chk,mode==='strong'?14:(mode==='balanced'?8:4),mode==='strong'?5:(mode==='balanced'?3:2));
  var inner="--- UGeT NUKE Obfuscation\nreturn "+cur+"\n--- UGeT NUKE Obfuscation\n";
  if(inner.length>MAX)throw new Error("出力が10MBを超えます");
  P(86);
@@ -521,7 +524,7 @@ self.onmessage=function(e){
    return;}
   if(d.cmd==="guardtest"){
    var gl=["local LD2=loadstring or load"];
-   guards(LN.GG,LN.SC,LN.SB,LN.TC,LN.FL,LN.LD2).forEach(function(x){gl.push(x);});
+   guards(LN.GG,LN.SC,LN.SB,LN.TC,LN.FL,LN.LD2,Math.random).forEach(function(x){gl.push(x);});
    gl.push("io.write(\"GG:\"..GG)");
    postMessage({t:"guardtest",lua:RT+"\n"+gl.join("\n")});
    return;}
@@ -534,9 +537,9 @@ self.onmessage=function(e){
    postMessage({t:"selftest",lua:lua,key:kk,expect:src});
    return;}
   if(d.cmd!=="run")return;
-  var want=d.passes||(3+Math.floor(Math.random()*3)),res=null;
+  var mode=d.mode||'balanced';var want=d.passes||(mode==='strong'?6:(mode==='balanced'?4:3)),res=null;
   for(var L=want;L>=1;L--){
-   try{res=build(d.src,d.seed,L,d.effort||24,d.key,d.locked);break;}
+   try{res=build(d.src,d.seed,L,d.effort||24,d.key,d.locked,mode);break;}
    catch(err){var m=String(err&&err.message||err);
     if(m.indexOf("出力")>=0&&L>1)continue;
     throw err;}}

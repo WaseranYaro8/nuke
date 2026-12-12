@@ -245,7 +245,7 @@ def db_save(data):
 OBF={}; OBF_VH={}; OBF_PUB={}
 OBF_MAX=10485760; OBF_ITEMS=12; OBF_TOTAL=67108864
 OBF_QUOTA=120
-NUKE_VER="v35"
+NUKE_VER="v47"
 
 def pub_dir():
     d=os.path.join(os.path.dirname(DB),"pub")
